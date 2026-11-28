@@ -23,6 +23,9 @@ const at=s=>new Date(start+s*1000).toISOString();
 const total=357;
 const mid=i=>`m${String(i).padStart(4,'0')}`;
 const messages=Array.from({length:total},(_,i)=>({id:mid(i),thread_id:'thread',sender:i%2?'user':'agent',origin:'token',body:`Message ${i}`,format:'text',importance:'normal',meta:{},created_at:at(i*30),attachments:[]}));
+// A pasted log line wider than the viewport in a right-aligned user bubble.
+const logMessage = messages[total - 2];
+Object.assign(logMessage, { origin: 'session', format: 'markdown', body: ['```', 'log entry '.repeat(100), '```'].join('\n') });
 const question=(id,i,status)=>({id,thread_id:'thread',prompt:`Question ${id}`,options:[{id:'yes',label:'Yes'}],allow_freeform:false,multi_select:false,status,answer:status==='answered'?{selected:['yes']}:null,meta:{},created_at:at(i*30+10),answered_at:status==='answered'?at(i*30+20):null,expires_at:null});
 // Between messages 20 and 21, and 40 and 41: both older than every message
 // on the first three pages.
@@ -60,6 +63,16 @@ try {
   });
   await page.goto(base+'/tests/artifacts.html?thread');
   await page.locator(`#message-${mid(total-1)}`).waitFor();
+  const logLayout = await page.locator(`#message-${logMessage.id}`).evaluate(message => {
+    const row = message.getBoundingClientRect();
+    const bubble = message.querySelector('.bubble').getBoundingClientRect();
+    const code = message.querySelector('pre');
+    code.scrollLeft = 100;
+    return { rowLeft: row.left, bubbleLeft: bubble.left, rowRight: row.right, bubbleRight: bubble.right, codeScroll: code.scrollLeft };
+  });
+  assert.ok(logLayout.bubbleLeft >= logLayout.rowLeft - 1 && logLayout.bubbleRight <= logLayout.rowRight + 1,
+    `${name}: log bubble extends outside its message row: ${JSON.stringify(logLayout)}`);
+  assert.ok(logLayout.codeScroll > 0, `${name}: long lines must scroll inside the code block`);
   let order=await layout(page);
   // Newest page only: the pending question is held above the button, the
   // answered one waits for its page.
