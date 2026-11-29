@@ -141,7 +141,17 @@ func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"connectors": items})
+	// Each says whether it is online now, as its own page does, so a client
+	// need not open every one to find the few that are.
+	type listed struct {
+		*store.Connector
+		Online bool `json:"online"`
+	}
+	out := make([]listed, len(items))
+	for i, c := range items {
+		out[i] = listed{c, c.Online()}
+	}
+	writeJSON(w, 200, map[string]any{"connectors": out})
 }
 func (s *Server) browserConnector(r *http.Request) (*store.Connector, error) {
 	id, err := parseUUID(r.PathValue("connector"))

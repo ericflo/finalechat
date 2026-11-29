@@ -9,7 +9,8 @@ export interface Grant { key: string; label: string; scope: string; operations: 
 /** A connector's provider as people call it: "Claude Code" for
  * "claude-code"; a provider FinaleChat does not know is shown as given. */
 export const providerName = (p: string) => (p === "claude-code" ? "Claude Code" : p === "codex" ? "Codex" : p === "antigravity" ? "Antigravity" : p);
-export interface Connector { id: string; name: string; provider: string; state: "pending" | "active" | "revoked"; requested_grants: Grant[]; grants: Grant[]; last_seen_at: string | null; expires_at: string }
+/** `online` comes with the connector list (a server before 2026-11-29 gives none). */
+export interface Connector { id: string; name: string; provider: string; state: "pending" | "active" | "revoked"; requested_grants: Grant[]; grants: Grant[]; last_seen_at: string | null; expires_at: string; online?: boolean }
 export interface Shape { type: "string" | "boolean" | "integer" | "number" | "array" | "object"; enum?: unknown[]; minimum?: number; maximum?: number; max_length?: number; items?: Shape; properties?: Record<string, Shape>; required?: string[] }
 export interface Suggest { list: string; group_by?: string }
 export interface Suggestion { value: string; label?: string; group?: string; detail?: string; implies?: Record<string, unknown> }

@@ -4912,11 +4912,11 @@
         "tags": [
           "Integration settings"
         ],
-        "summary": "List paired and pending installations",
+        "summary": "List connected and pending installations (disconnected ones left out), online first, each with `online`",
         "description": "",
         "responses": {
           "200": {
-            "description": "List paired and pending installations",
+            "description": "List connected and pending installations (disconnected ones left out), online first, each with `online`",
             "content": {
               "application/json": {
                 "schema": {

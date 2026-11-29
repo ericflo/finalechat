@@ -69,8 +69,14 @@ func (s *Store) GetConnector(ctx context.Context, userID, id uuid.UUID) (*Connec
 func (s *Store) ResolveConnector(ctx context.Context, hash []byte) (*Connector, error) {
 	return scanConnector(s.pool.QueryRow(ctx, "SELECT "+connectorColumns+" FROM connectors WHERE token_hash=$1 AND state<>'revoked' AND (state='active' OR expires_at>now())", hash))
 }
+
+// ListConnectors lists the account's connectors that are connected or
+// waiting to be: the ones online now first, then the newest. A disconnected
+// one is left out. Nothing more can be done with it, and however many pile
+// up they must not push a live one off the end of the list.
 func (s *Store) ListConnectors(ctx context.Context, userID uuid.UUID) ([]*Connector, error) {
-	rows, err := s.pool.Query(ctx, "SELECT "+connectorColumns+" FROM connectors WHERE user_id=$1 ORDER BY id DESC LIMIT 100", userID)
+	rows, err := s.pool.Query(ctx, "SELECT "+connectorColumns+` FROM connectors WHERE user_id=$1 AND state<>'revoked'
+		ORDER BY COALESCE(state='active' AND last_seen_at>now()-interval '90 seconds',false) DESC, id DESC LIMIT 100`, userID)
 	if err != nil {
 		return nil, err
 	}

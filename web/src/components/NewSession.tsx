@@ -1,52 +1,47 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { APIError, api } from "../lib/api";
-import { controlAPI, providerName, type Connector, type SettingsCommand, type SettingsResource } from "../lib/artifacts";
+import { controlAPI, providerName, type SettingsCommand, type SettingsResource } from "../lib/artifacts";
 import { navigate } from "../lib/router";
+import { sessionStarters, wantStarter, type SessionStarter } from "../lib/sessionStarters";
 import { starterDisplayName } from "../lib/starters";
 import { Sheet } from "./Common";
 import { IconCheck } from "./Icons";
 
-/** A settings resource whose connector can start a new agent session. */
-export interface SessionStarter {
-  resource: SettingsResource;
-  connector: Connector;
-  online: boolean;
-}
+export type { SessionStarter };
 
-/** Every connected integration that advertises `session.start`, refreshed
- * while the page is visible so the button appears when the agent comes up. */
-export function useSessionStarters(): { starters: SessionStarter[]; loaded: boolean } {
-  const [starters, setStarters] = useState<SessionStarter[]>([]);
-  const [loaded, setLoaded] = useState(false);
+/** Every online integration that advertises `session.start`, plus the host
+ * last used on this device and the one named by `want` (a resource id the
+ * page is open on) even when offline. They are shown at once from what the
+ * device saw last, shared by every page that asks, and read again while
+ * the page is visible so the button appears when the agent comes up. */
+export function useSessionStarters(want?: string | null): { starters: SessionStarter[]; loaded: boolean } {
+  const state = useSyncExternalStore(sessionStarters.subscribe, sessionStarters.get);
+  // A page opened on a host that is not among them waits for a pass that
+  // asked for it before saying it is not there.
+  const [asked, setAsked] = useState(false);
   useEffect(() => {
     let alive = true;
-    const refresh = async () => {
-      try {
-        const { connectors } = await controlAPI.connectors();
-        const found: SessionStarter[] = [];
-        for (const c of connectors.filter((c) => c.state === "active")) {
-          const detail = await controlAPI.connector(c.id);
-          for (const r of detail.resources) {
-            if (r.descriptor.actions?.some((a) => a.operation === "session.start")) found.push({ resource: r, connector: detail.connector, online: detail.online });
-          }
-        }
-        if (alive) setStarters(found);
-      } catch {
-        // The inbox works without integrations; the button simply stays hidden.
-      } finally {
-        if (alive) setLoaded(true);
-      }
-    };
-    void refresh();
+    const has = () => !want || sessionStarters.get().starters.some((s) => s.resource.id === want);
+    const release = want ? wantStarter(want) : null;
+    setAsked(false);
+    void (async () => {
+      // What another page read moments ago is used as it is.
+      if (!has() || sessionStarters.age() > 5000) await sessionStarters.refresh();
+      // A pass already under way began before this page asked for its host.
+      if (!has()) await sessionStarters.refresh();
+      if (alive) setAsked(true);
+    })();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") void sessionStarters.refresh();
     }, 20000);
     return () => {
       alive = false;
       window.clearInterval(timer);
+      release?.();
     };
-  }, []);
-  return { starters, loaded };
+  }, [want]);
+  const missing = !!want && !state.starters.some((s) => s.resource.id === want);
+  return { starters: state.starters, loaded: state.loaded && (!missing || asked) };
 }
 
 /** Where a new session may start, as the integration published it. */

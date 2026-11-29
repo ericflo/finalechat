@@ -7,9 +7,9 @@ import { ResourceSettingsSheet } from "../components/ThreadSettings";
 import { SettingsForm, formSummary, startModel, startParameters, type FormModel } from "../components/SettingsForm";
 import { TopBar } from "../components/TopBar";
 import { navigate } from "../lib/router";
+import { STARTER_KEY } from "../lib/sessionStarters";
 import { pickDefaultStarter, pickableStarters, starterDisplayName } from "../lib/starters";
 
-const STARTER_KEY = "fc.draft.starter";
 const home = (p: string) => p.replace(/^\/(?:home|Users)\/[^/]+/, "~");
 /** "~/x" typed on the phone, read on the machine whose project is root. */
 const fromHome = (p: string, root: string) => {
@@ -78,7 +78,7 @@ function rememberRecent(key: string, r: RecentRelay) {
  * what starts the session, born with everything already chosen. Nothing is
  * created until then. */
 export function DraftSessionScreen({ resourceId }: { resourceId: string | null }) {
-  const { starters, loaded } = useSessionStarters();
+  const { starters, loaded } = useSessionStarters(resourceId);
   const [rememberedStarter, setRememberedStarter] = useState<string | null>(() => readStorage(STARTER_KEY));
   const starter = resourceId ? starters.find((s) => s.resource.id === resourceId) : pickDefaultStarter(starters, rememberedStarter);
   const activeId = starter?.resource.id ?? "";
