@@ -271,7 +271,8 @@ message as needing attention; `session_start` and `session_end` on `system`
 rows tell the app whether the agent's session is still running;
 `relay_send` marks what an agent typed to another agent it relays to, which
 the app folds to one line; `relay_report` is that agent's own report of a
-turn, folded to one line until tapped; `relay_screen` is a snapshot of its
+turn (or, with `mid_turn` true, something long it wrote while still
+working), folded to one line until tapped; `relay_screen` is a snapshot of its
 terminal, shown unwrapped) and `via`
 (a short source label shown under the bubble). In a thread with a `relay`,
 the app's user messages carry `eagent.route` (`agent` or `eagent`) and

@@ -265,12 +265,13 @@ export function startParameters(model: FormModel): Record<string, unknown> {
   return out;
 }
 
-/** One line per group (or ungrouped item): what it comes to, and whether it was changed. */
-export function formSummary(model: FormModel): { title: string; text: string; changed: boolean }[] {
+/** One line per group (or ungrouped item): what it comes to, whether it
+ * was changed, and for an ungrouped item what its own description says. */
+export function formSummary(model: FormModel): { title: string; text: string; changed: boolean; hint: string }[] {
   return blocksOf(model.items).map((b) => {
     const targets = new Set(b.items.flatMap((i) => (i.suggest?.group_by ? [i.suggest.group_by] : [])));
     const parts = b.items.filter((i) => !targets.has(i.key) && !i.advanced).map((i) => (model.state(i.key).custom ? `Custom (${labelOf(model, i.key, model.state(i.key).value)})` : labelOf(model, i.key, model.state(i.key).value))).filter((t) => t !== "—");
-    return { title: b.group || b.first.label, text: parts.join(" · "), changed: b.items.some((i) => model.state(i.key).set || model.state(i.key).pending || !!model.state(i.key).custom) };
+    return { title: b.group || b.first.label, text: parts.join(" · "), changed: b.items.some((i) => model.state(i.key).set || model.state(i.key).pending || !!model.state(i.key).custom), hint: b.group ? "" : (b.first.description ?? "") };
   });
 }
 

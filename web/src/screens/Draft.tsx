@@ -195,11 +195,13 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
     }
   };
 
-  // One row per thing it will run with. A relayed agent has one (its model
-  // and effort), under the agent's own name, which the picker above already
-  // says: call that row what it is.
-  const rows = summary.map((l) => ({ ...l, label: relay && summary.length === 1 ? "Model" : l.title }));
+  // One row per thing it will run with. A relayed agent with one (its model
+  // and effort) has it under the agent's own name, which the picker above
+  // already says: call that row what it is. With more, each keeps the name
+  // the host gave it, and a row for a single option says what the host
+  // says of it.
   const optionsTitle = relay ? `${who}'s model and reasoning effort for this session` : "Configuration and models for this session";
+  const rows = summary.map((l) => ({ ...l, label: relay && summary.length === 1 ? "Model" : l.title, tip: l.hint || optionsTitle }));
   return (
     <div className="page thread">
       <TopBar
@@ -271,7 +273,7 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
             <section>
               <div className="setup-list" role="group" aria-label="What it will run with">
                 {rows.map((l) => (
-                  <button key={l.title} type="button" className={`setup-row${l.changed ? " changed" : ""}`} title={optionsTitle} disabled={busy} onClick={() => setOptionsOpen(true)}>
+                  <button key={l.title} type="button" className={`setup-row${l.changed ? " changed" : ""}`} title={l.tip} disabled={busy} onClick={() => setOptionsOpen(true)}>
                     <span className="k">{l.label}</span>
                     <span className="v">{l.text || "—"}</span>
                     <IconChevron aria-hidden="true" />

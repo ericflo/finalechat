@@ -8,7 +8,7 @@ import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
 import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
-import { reportPart, reportText } from "../lib/reports";
+import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { goBack, navigate } from "../lib/router";
 import { AlreadyPostedError, deleteThread, loadOlderMessages, loadThread, markRead, onMessageRemoved, sendMessage, setCurrentThread, setDraft, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
@@ -867,6 +867,7 @@ function shortDuration(ms: number): string {
 
 /** "4m · 23 tool calls · interrupted". */
 function reportStats(meta: Record<string, unknown>): string {
+  if (reportMidTurn(meta)) return "while working";
   const parts: string[] = [];
   if (typeof meta.duration_ms === "number" && meta.duration_ms > 0) parts.push(shortDuration(meta.duration_ms));
   if (typeof meta.tools === "number" && meta.tools > 0) parts.push(`${meta.tools} tool call${meta.tools === 1 ? "" : "s"}`);

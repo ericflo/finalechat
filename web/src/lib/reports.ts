@@ -5,6 +5,13 @@
 
 export type ReportPart = { part: number; parts: number };
 
+/** Whether the agent wrote this while it was still working (meta
+ * `mid_turn`), not as the last word of a turn: there is no turn to count
+ * the time and tool calls of yet. */
+export function reportMidTurn(meta: Record<string, unknown> | null | undefined): boolean {
+  return meta?.mid_turn === true;
+}
+
 /** Which part of a longer report a message is, or null for a whole one. */
 export function reportPart(meta: Record<string, unknown> | null | undefined): ReportPart | null {
   const part = meta?.part;

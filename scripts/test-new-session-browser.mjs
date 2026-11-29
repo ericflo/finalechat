@@ -17,6 +17,12 @@
 // another is remembered, every start sends relay, an empty first message
 // is fine, a fourth profile (pi, with provider/model ids) works like any
 // other, and a start that races a republish is retried once.
+//
+// A host that also offers the configuration it runs the session on itself
+// (today's eagent: one input of its own, "Outer model", and the agent's
+// model and effort under "Inner model"): a row each, then the folder, named
+// as the host named them; the outer one says what the host says of it, and
+// a pick travels with the start.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -90,6 +96,14 @@ const relayResource={...resource,
   {name:'claude',agent:'claude',label:'Claude Code · Opus 5.5 xhigh',model:'claude-opus-5-5',effort:'xhigh'},
   {name:'codex',agent:'codex',label:'Codex · GPT-6.2-Astra xhigh',model:'gpt-6.2-astra',effort:'xhigh'},
   {name:'pi',agent:'pi',label:'Pi · openrouter/qwen3-coder high',model:'openrouter/qwen3-coder',effort:'high'}],relays:[]}}};
+// The same host, also offering the configuration it runs on itself.
+const outerNote='The configuration eagent itself runs on in this session, apart from the agent\'s own model.';
+const outerResource={...relayResource,
+ descriptor:{...relayResource.descriptor,adapter_version:'3',
+  actions:[{operation:'session.start',label:'Start a new session',class:'cost',parameters:{type:'object',properties:{...relayed,config:properties.config},required:['prompt']},
+   inputs:[{name:'config',label:'Outer model',description:outerNote,suggest:{list:'configs'},default:'glm'},...relayedInputs.map(i=>({...i,group:'Inner model',description:'Left alone, the agent uses what its own configuration says.'}))]}],
+  suggestions:{...relayResource.descriptor.suggestions,configs:configs.map(({implies,...c})=>c)}},
+ snapshot:{...relayResource.snapshot,version:'o1'}};
 let current=resource;
 let conflicts=0;
 let multiHost=false;
@@ -325,9 +339,47 @@ try {
   await page.getByRole('button',{name:/^Host: macbook · Development\. Change$/}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow');
   multiHost=false;
+
+  // A host that offers the configuration it runs on itself: Outer model,
+  // Inner model, Folder, in that order.
+  current=outerResource;
+  await page.goto(base+'/tests/artifacts.html?draft');
+  await page.evaluate(()=>localStorage.clear()); await page.reload();
+  const setup=page.getByLabel('What it will run with');
+  await setup.getByText('Outer model',{exact:true}).waitFor();
+  assert.deepEqual(await setup.locator('.setup-row .k').allTextContents(),['Outer model','Inner model','Folder']);
+  // The outer row says what the host says of it; the inner one is the agent's.
+  const outerRow=page.getByTitle(outerNote);
+  assert.equal(await outerRow.locator('.k').textContent(),'Outer model');
+  await outerRow.getByText('glm',{exact:true}).waitFor();
+  assert.equal(await page.getByTitle("Claude Code's model and reasoning effort for this session").locator('.k').textContent(),'Inner model');
+  await page.waitForTimeout(400); await page.screenshot({path:`${shots}/${name}-outer-inner-draft.png`});
+  // Left alone, none is sent: the host starts the session on its own.
+  await page.getByPlaceholder(/^Message Claude Code/).fill('as it is');
+  await page.getByRole('button',{name:'Start the session'}).click();
+  await page.waitForURL(/\/t\/t1/);
+  assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'as it is',relay:'claude'});
+  // A pick travels with the start, beside the agent's own model.
+  await page.goto(base+'/tests/artifacts.html?draft');
+  await page.getByTitle(outerNote).click();
+  {
+   const sheet=page.locator('.start-sheet');
+   await sheet.locator('.sf-card').filter({has:page.locator('label',{hasText:/^Outer model$/})}).getByRole('radio',{name:/^anthropic-med/}).click();
+   await page.getByRole('button',{name:/^Inner model model: /}).click();
+   await page.locator('.sf-picker').getByRole('button',{name:/^Claude Opus 5\.5/}).click();
+   await sheet.getByRole('region',{name:'Inner model',exact:true}).getByRole('radio',{name:'high',exact:true}).click();
+   await page.waitForTimeout(400); await page.screenshot({path:`${shots}/${name}-outer-inner-options.png`});
+   await page.getByRole('button',{name:'Done',exact:true}).click();
+  }
+  await page.getByTitle(outerNote).getByText('anthropic-med',{exact:true}).waitFor();
+  await page.getByPlaceholder(/^Message Claude Code/).fill('on another');
+  await page.getByRole('button',{name:'Start the session'}).click();
+  await page.waitForURL(/\/t\/t1/);
+  assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'on another',relay:'claude',config:'anthropic-med',relay_claude_effort:'high'});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow');
   current=resource;
   await page.close();
  }
  assert.deepEqual(errors,[]);
- console.log(`PASS new session: older host, relay-only host (pi included), and multi-host picker; screenshots in ${shots}`);
+ console.log(`PASS new session: older host, relay-only host (pi included), multi-host picker, and a host's own configuration beside the agent's; screenshots in ${shots}`);
 } finally {await browser.close();await server.close();}

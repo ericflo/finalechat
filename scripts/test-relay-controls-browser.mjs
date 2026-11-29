@@ -88,6 +88,9 @@ try {
       part(2, '```go\n\treturn write(m)\n}\n```\n\nMarch and April needed a second pass.', 2.9),
       part(3, 'All twelve months now match the ledger.', 2.8),
     );
+    // Something long the agent wrote while it was still working: the same
+    // card, with no turn to give the figures of.
+    blockedMessages.push({ ...report('w1', 'Three ways to lay out the export.\n\n1. One file a month.\n2. One file a year.\n3. One file a customer.', 'normal', 2.7), meta: { eagent: 'relay', kind: 'relay_report', relay: 'claude', agent: 'claude', mid_turn: true } });
     const sent = [];
     let projectSettings = true;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, serviceWorkers: 'block' });
@@ -303,6 +306,10 @@ try {
     assert.equal(await reports.nth(0).locator('.important-chip').count(), 0);
     await reports.nth(1).locator('.important-chip', { hasText: 'Important' }).waitFor();
     assert.match(await reports.nth(1).getAttribute('class'), /\bimportant\b/);
+    // What it wrote while still working says so where a report's figures go.
+    const mid = page.locator('.relay-report').filter({ hasText: 'Three ways to lay out the export.' });
+    assert.equal((await mid.locator('.report-stats').textContent()).trim(), 'while working');
+    assert.equal(await mid.locator('.report-part').count(), 0);
     // Each part of the long report says which part it is; the marker is
     // not shown again, in the card, the quote or what is copied.
     const parts = page.locator('.relay-report').filter({ has: page.locator('.report-part') });

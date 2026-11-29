@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { reportPart, reportText } = await import("../src/lib/reports.ts");
+const { reportMidTurn, reportPart, reportText } = await import("../src/lib/reports.ts");
 
 describe("a report part", () => {
   it("is read from meta part and parts", () => {
@@ -44,5 +44,20 @@ describe("a report part's text", () => {
   it("is the body unchanged for a report in one post", () => {
     assert.equal(reportText("Done.\n\n_(part 2 of 3)_", null), "Done.\n\n_(part 2 of 3)_");
     assert.equal(reportText("Done.\n", null), "Done.\n");
+  });
+});
+
+describe("words an agent wrote while it was still working", () => {
+  it("are told from a turn's report by meta mid_turn", () => {
+    assert.equal(reportMidTurn({ kind: "relay_report", mid_turn: true }), true);
+    assert.equal(reportMidTurn({ kind: "relay_report", duration_ms: 26000, tools: 3 }), false);
+  });
+
+  it("are not claimed from anything but true", () => {
+    assert.equal(reportMidTurn({ mid_turn: "true" }), false);
+    assert.equal(reportMidTurn({ mid_turn: 1 }), false);
+    assert.equal(reportMidTurn({}), false);
+    assert.equal(reportMidTurn(null), false);
+    assert.equal(reportMidTurn(undefined), false);
   });
 });

@@ -251,6 +251,9 @@ meta, which the app folds to "Codex's report" with a Reply that quotes it.
 A report too long for one post comes as several, each with meta `part`
 (from 1) and `parts` and the turn's figures on the last; the app labels
 each card "part 2 of 3" and leaves out a closing `_(part 2 of 3)_` line.
+Something long the agent wrote while it was still working comes the same
+way with meta `mid_turn` true and none of the turn's figures; the app marks
+that card "while working".
 A `relay_screen` is a snapshot of its terminal as a fenced block, shown
 unwrapped. Two more commands: `/screen` posts such a snapshot, and
 `/notify-done` arms the buzz (the bell beside the badge sends it). In relay
