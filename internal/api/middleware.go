@@ -134,11 +134,19 @@ func truncateUA(ua string) string {
 	return ua
 }
 
+// explainerOrigin is where the explainer film is hosted. The homepage
+// plays its video file when pressed (web/src/components/ExplainerVideo.tsx,
+// which names the same origin); the poster comes from the bundle, so nothing
+// is fetched from there before that.
+const explainerOrigin = "https://finalechat-explainer.neuralcolumn.com"
+
 // appCSP is the policy for the app shell and every other document the
 // server renders itself. The app is a self-contained bundle: no third-party
 // scripts, styles or connections. Inline style attributes come from React;
-// images may come from markdown posted by agents.
-const appCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+// images may come from markdown posted by agents. The one other origin
+// named is the explainer film's, for media only: default-src would
+// otherwise block the video.
+const appCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; media-src 'self' " + explainerOrigin + "; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

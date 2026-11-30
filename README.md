@@ -75,6 +75,13 @@ and registration then closes. `open` lets anyone create an account (what
 `bin/finalechat vapid` and put them in the environment. Set
 `FINALECHAT_BLOB_STORE=memory` locally to try attachments without B2.
 
+A signed-out visitor to a server that takes sign-ups (`open` or `invite`)
+lands on the homepage, which anyone can also open at `/homepage`. A private
+server (`first` or `closed`) and the installed app open on the sign-in form
+instead. The homepage plays the explainer film from
+`finalechat-explainer.neuralcolumn.com` when its poster is pressed; nothing
+is requested from that host before then.
+
 Every account can use up to `FINALECHAT_ATTACHMENT_QUOTA_BYTES` of attachment
 storage (5 GiB by default; `GET /me` reports usage) and can delete itself from
 Settings → Account. `docs/TERMS.md` and `docs/PRIVACY.md` describe the hosted

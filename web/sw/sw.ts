@@ -36,7 +36,7 @@ interface PushPayload {
 }
 
 // Routes the app renders; only these are cached as the shell.
-const appRoute = /^\/(?:t\/[^/]+|settings(?:\/agents)?|login|register|agents)?\/?$/;
+const appRoute = /^\/(?:t\/[^/]+|settings(?:\/agents)?|login|register|agents|homepage)?\/?$/;
 
 sw.addEventListener("install", (event) => {
   event.waitUntil(

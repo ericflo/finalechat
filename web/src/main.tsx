@@ -3,10 +3,12 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { ErrorBoundary, ToastHost } from "./components/Common";
 import { parseInboxView } from "./lib/inbox";
+import { isStandalone } from "./lib/push";
 import { match, navigate, useRoute } from "./lib/router";
 import { bootstrap, toast, useStore } from "./lib/store";
 import { AuthScreen } from "./screens/Auth";
 import { DocsScreen } from "./screens/Docs";
+import { HomeScreen } from "./screens/Home";
 import { Inbox } from "./screens/Inbox";
 import { AgentsScreen, SettingsScreen } from "./screens/Settings";
 import { ThreadScreen } from "./screens/Thread";
@@ -17,6 +19,7 @@ import { DraftSessionScreen } from "./screens/Draft";
 function App() {
   const route = useRoute();
   const user = useStore((s) => s.user);
+  const signup = useStore((s) => s.signup);
 
   useEffect(() => {
     void bootstrap();
@@ -49,8 +52,15 @@ function App() {
     );
   }
 
+  // The homepage has an address of its own, signed in or not.
+  if (path === "/homepage" || path === "/homepage/") return <HomeScreen />;
+
   if (user === false) {
     if (path === "/register") return <AuthScreen mode="register" />;
+    // A visitor to a server that takes sign-ups lands on the homepage. A
+    // private server (registration closed, or not yet claimed) and the
+    // installed app go straight to the form.
+    if (path === "/" && (signup === "open" || signup === "invite") && !isStandalone()) return <HomeScreen />;
     if (path !== "/login") {
       // Remember where the user wanted to go.
       try {

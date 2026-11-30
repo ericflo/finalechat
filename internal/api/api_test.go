@@ -32,6 +32,7 @@ import (
 	"github.com/ericflo/finalechat/internal/db"
 	"github.com/ericflo/finalechat/internal/push"
 	"github.com/ericflo/finalechat/internal/store"
+	"github.com/ericflo/finalechat/internal/webassets"
 )
 
 // The suite runs against a throwaway PostgreSQL named by
@@ -746,6 +747,38 @@ func TestDocumentsAndStatic(t *testing.T) {
 			t.Fatalf("%s: base URL was not rewritten for this deployment", path)
 		}
 	}
+	// The app shell, when the web app has been built: client-side routes,
+	// the homepage's included, all serve it, and its link-preview tags name
+	// this deployment rather than the production one.
+	if webassets.Built() {
+		for _, path := range []string{"/", "/homepage", "/login"} {
+			req, _ := http.NewRequest("GET", testSrv.URL+path, nil)
+			req.Header.Set("Accept", "text/html")
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(res.Body)
+			res.Body.Close()
+			if res.StatusCode != http.StatusOK || !strings.Contains(string(body), `<div id="root">`) {
+				t.Fatalf("%s: status %d, not the app shell", path, res.StatusCode)
+			}
+			if strings.Contains(string(body), "https://www.finalechat.com") {
+				t.Fatalf("%s: base URL was not rewritten in the app shell", path)
+			}
+			if !strings.Contains(string(body), `property="og:image" content="http://finalechat.test/og.jpg"`) {
+				t.Fatalf("%s: no link-preview image for this deployment", path)
+			}
+		}
+		res, err := http.Get(testSrv.URL + "/og.jpg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "image/jpeg" {
+			t.Fatalf("/og.jpg: status %d, type %q", res.StatusCode, res.Header.Get("Content-Type"))
+		}
+	}
 	res, err := http.Get(testSrv.URL + "/api")
 	if err != nil {
 		t.Fatal(err)
@@ -777,6 +810,34 @@ func TestDocumentsAndStatic(t *testing.T) {
 	}
 	if got := csp("/api/v1/auth/status", "application/json"); got != "" {
 		t.Errorf("API response carries the app CSP: %q", got)
+	}
+	// The explainer film on the homepage plays from its own host.
+	// That host may serve media and nothing else.
+	for _, directive := range strings.Split(root, ";") {
+		directive = strings.TrimSpace(directive)
+		if strings.Contains(directive, explainerOrigin) != (directive == "media-src 'self' "+explainerOrigin) {
+			t.Errorf("CSP directive %q: the explainer host belongs in media-src only", directive)
+		}
+	}
+	if !strings.Contains(root, "; media-src 'self' "+explainerOrigin+";") {
+		t.Errorf("CSP does not allow the explainer video: %q", root)
+	}
+}
+
+// The page that plays the explainer film and the policy that allows it name
+// the film's host separately; they have to agree, or the video is blocked.
+func TestExplainerOriginMatchesWebApp(t *testing.T) {
+	src, err := os.ReadFile("../../web/src/components/ExplainerVideo.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `export const EXPLAINER_ORIGIN = "` + explainerOrigin + `";`
+	if !strings.Contains(string(src), want) {
+		t.Fatalf("web/src/components/ExplainerVideo.tsx does not declare %s", want)
+	}
+	u, err := url.Parse(explainerOrigin)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" {
+		t.Fatalf("explainerOrigin %q is not a bare https origin", explainerOrigin)
 	}
 }
 

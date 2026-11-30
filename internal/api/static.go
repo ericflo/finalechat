@@ -71,7 +71,9 @@ func wantsHTML(r *http.Request) bool {
 	return false
 }
 
-// serveIndex serves the app shell.
+// serveIndex serves the app shell. Its link-preview tags carry the
+// production origin, rewritten like the documents' so that another
+// deployment's previews point at itself.
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	raw, err := fs.ReadFile(webassets.FS(), "index.html")
 	if err != nil {
@@ -85,6 +87,9 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	// The shell runs agent markdown; wherever it is served from, it runs
 	// under the app's policy.
 	w.Header().Set("Content-Security-Policy", appCSP)
+	if s.cfg.BaseURL != productionBaseURL {
+		raw = bytes.ReplaceAll(raw, []byte(productionBaseURL), []byte(s.cfg.BaseURL))
+	}
 	http.ServeContent(w, r, "index.html", s.started, bytes.NewReader(raw))
 }
 

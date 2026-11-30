@@ -37,13 +37,13 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
   return (
     <div className="centered">
       <div className="card auth-card">
-        <div className="brand">
+        <Link href="/" className="brand" aria-label="Finalechat home">
           <img src="/icons/icon-192.png" alt="" width={44} height={44} />
           <div>
             <h1>Finalechat</h1>
             <div className="tagline">Your agents message you.</div>
           </div>
-        </div>
+        </Link>
         {registering && signup === "closed" ? (
           <>
             <p style={{ marginBottom: 14 }}>Registration is closed on this server. Sign in with your account.</p>
