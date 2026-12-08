@@ -17,8 +17,15 @@ RUN npm run build
 # The Go suite exercises real SQL, LISTEN/NOTIFY fan-out and long-polls, so it
 # runs against the same PostgreSQL major as production. The Go toolchain is
 # copied from the official image into the postgres image; both are Alpine.
-FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS toolchain
-FROM postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab AS test
+FROM golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674 AS toolchain
+# Build PostgreSQL's exact gosu release against the patched Go runtime.
+ADD --checksum=sha256:2b70da8a5480fafedc16bb1fc91b572f064d03df736cbd91a616af2f1b66ab51 \
+    https://codeload.github.com/tianon/gosu/tar.gz/29b939aa5bd4dc588af765b8248f6e39150d2565 /tmp/gosu.tar.gz
+RUN mkdir /tmp/gosu && tar -xzf /tmp/gosu.tar.gz -C /tmp/gosu --strip-components=1 \
+    && cd /tmp/gosu && CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w -X main.Version=1.20" -o /usr/local/bin/gosu .
+FROM postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf AS test
+RUN apk upgrade --no-cache
+COPY --from=toolchain /usr/local/bin/gosu /usr/local/bin/gosu
 COPY --from=toolchain /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:$PATH GOPATH=/go GOFLAGS=-mod=readonly CGO_ENABLED=0
 WORKDIR /src
@@ -44,7 +51,7 @@ RUN --mount=type=cache,id=finalechat-go-mod,target=/go/pkg/mod,sharing=locked \
     && date -u +%Y-%m-%dT%H:%M:%SZ >/tmp/tests-passed
 
 # ---- Server ----------------------------------------------------------------
-FROM golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS build
+FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS=-mod=readonly
 COPY go.mod go.sum ./
