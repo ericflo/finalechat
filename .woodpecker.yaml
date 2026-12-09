@@ -4,7 +4,7 @@
 
 steps:
   - name: test-server
-    image: localhost:32000/epsilon-ci-go:main-20261208205251-ff31ecea2d25@sha256:aa73a24d50db3f77270bf87f1b29b360d5853c24252e61cebf3bbff63cede1a2
+    image: localhost:32000/epsilon-ci-go:main-20261209035005-39cdc39c0b45@sha256:3062329e018a79b50819b75524d63db2bf5d511095f1ce2b9d5846632549714b
     commands:
       - export HOME=/tmp/finalechat-home GOCACHE=/tmp/finalechat-go-build GOMODCACHE=/tmp/finalechat-go-mod GOFLAGS=-buildvcs=false
       - mkdir -p "$HOME" "$GOCACHE" "$GOMODCACHE"
