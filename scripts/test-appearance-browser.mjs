@@ -33,6 +33,15 @@ try {
     const now = new Date().toISOString();
     const thread = { id: 'work', title: 'Inbox redesign', agent: 'Codex', meta: {}, unread_count: 0, pending_questions: 0,
       last_activity_at: now, last_read_at: now, created_at: now };
+    const messages = Array.from({ length: 40 }, (_, i) => ({
+      id: 'm'+i, thread_id: 'work', sender: i % 2 ? 'agent' : 'user', origin: i % 2 ? 'token' : 'session',
+      body: [
+        'Can we jump directly to the chapter about notifications?',
+        'The chapter list now shows a title and a start time for each section.',
+        'Will the video start playing when I pick a chapter?',
+        'Yes. You can also press **Space** to pause and resume.',
+      ][i % 4], format: 'markdown', meta: {}, attachments: [], created_at: new Date(Date.now() - (40 - i) * 120000).toISOString(),
+    }));
     await context.route('**/*', route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -52,7 +61,7 @@ try {
       if (p === '/auth/status') return json({ ...config, authenticated: true, signup: 'open' });
       if (p === '/me') return json({ ...config, counts: { pending_questions: 0, unread_threads: 0 } });
       if (p === '/threads/work') return json({ thread });
-      if (p === '/threads/work/messages') return json({ messages: [], has_more: false });
+      if (p === '/threads/work/messages') return json({ messages: url.searchParams.has('after') ? [] : messages, has_more: false });
       if (p === '/threads/work/artifacts') return json({ artifacts: [] });
       return json({ threads: [], questions: [], sessions: [], connectors: [], subscriptions: [], tokens: [] });
     });
@@ -152,8 +161,63 @@ try {
         [...el.children].every(label => label.scrollWidth <= label.clientWidth + 1 && label.clientHeight >= 44)));
       assert.ok(await page.locator('.accent-picker').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
+      assert.ok(await page.locator('.chat-size-picker').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+        [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
       if (w === 320 && name === 'phone') await capture('small-accent');
     }
+    assert.ok(await radio('Default').isChecked());
+    if (name === 'phone') await other.setViewportSize({ width: 320, height: 680 });
+    await other.goto(base + '/t/work');
+    const draft = other.locator('.composer textarea');
+    const sample = other.locator('#message-m28 .bubble');
+    const chooseSize = name => page.locator('.chat-sizes label').filter({ has: radio(name) }).click();
+    const checkSize = async pixels => {
+      await other.waitForFunction(pixels => {
+        const el = document.querySelector('#message-m28 .bubble');
+        return el && getComputedStyle(el).fontSize === pixels + 'px';
+      }, pixels);
+      await other.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await draft.evaluate(el => getComputedStyle(el).fontSize), Math.max(16, pixels) + 'px');
+      assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    };
+    const threadShot = async label => {
+      const file = path.join(shots, name + '-text-' + label + '.png');
+      await other.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    const position = () => sample.evaluate(el =>
+      el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom);
+    const latest = () => other.waitForFunction(() =>
+      document.scrollingElement.scrollHeight - scrollY - innerHeight < 3);
+    await checkSize(15.5);
+    await draft.fill('Please keep the chapter titles visible.');
+    await latest();
+    const initialHeight = (await draft.boundingBox()).height;
+    await threadShot('default');
+    await chooseSize('Extra large');
+    await checkSize(21);
+    await latest();
+    assert.equal(await draft.inputValue(), 'Please keep the chapter titles visible.');
+    assert.ok((await draft.boundingBox()).height > initialHeight);
+    await threadShot('largest');
+    await capture('size');
+    await page.reload();
+    assert.ok(await radio('Extra large').isChecked());
+    await sample.evaluate(el => el.parentElement.scrollIntoView({ block: 'start' }));
+    await other.getByRole('button', { name: 'Jump to latest' }).waitFor();
+    const before = await position();
+    await radio('Extra large').press('ArrowLeft');
+    await checkSize(18);
+    assert.ok(Math.abs(await position() - before) < 3, 'size change lost the current message');
+    await threadShot('large');
+    await chooseSize('Small');
+    await checkSize(14);
+    assert.ok(Math.abs(await position() - before) < 3, 'size change lost the current message');
+    await chooseSize('Default');
+    await checkSize(15.5);
+    assert.equal(await page.evaluate(() => localStorage.getItem('fc.chatSize')), null);
+    await draft.fill('');
+    await other.goto(base);
     await choose('Violet');
     await accent(other, 'Violet');
     assert.equal(await page.evaluate(() => localStorage.getItem('fc.accent')), null);
@@ -166,10 +230,13 @@ try {
     await page.evaluate(() => {
       const save = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'fc.appearance' || key === 'fc.accent') throw new DOMException('Storage disabled', 'QuotaExceededError');
+        if (key === 'fc.appearance' || key === 'fc.accent' || key === 'fc.chatSize') throw new DOMException('Storage disabled', 'QuotaExceededError');
         return save.call(this, key, value);
       };
     });
+    await chooseSize('Large');
+    await page.getByText(/Chat text changed for this tab only/).waitFor();
+    assert.ok(await radio('Large').isChecked());
     await page.getByText('Light', { exact: true }).click();
     await check(page, 'light');
     await page.getByText(/Appearance changed for this tab only/).waitFor();
@@ -246,7 +313,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS theme, keyboard, system, persistence, toolbar, cross-tab and widths');
+  console.log('PASS theme, chat sizes, reading position, keyboard, system, persistence, toolbar, cross-tab and widths');
 } finally {
   await browser.close();
   await server.close();

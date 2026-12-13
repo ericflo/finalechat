@@ -11,6 +11,7 @@
 [data-accent="Slate"] { --accent-light: #47576e; --accent-dark: #adc0d9; }
 [data-accent="Violet"], :root:not([data-accent]) { --accent-light: #5b52e8; --accent-dark: #8b83ff; }
 
+:root { --chat-size: 15.5px; }
 :root, .theme-preview.light {
   color-scheme: light;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -541,7 +542,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .msg.important .report-card { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber-soft) 35%, var(--surface)); }
 .bubble {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  padding: 10px 14px; font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; box-shadow: var(--shadow); position: relative;
+  padding: 10px 14px; font-size: var(--chat-size); line-height: 1.5; overflow-wrap: anywhere; box-shadow: var(--shadow); position: relative;
 }
 .msg.agent .bubble { border-bottom-left-radius: 8px; }
 .msg.agent .bubble:not(.has-media) { align-self: flex-start; max-width: 100%; }
@@ -550,7 +551,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 /* Terminal input mirrored by an agent: the user's words, but not from the phone. */
 .msg.user.mirrored .bubble { background: transparent; color: var(--text); border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: none; }
 .msg.user.mirrored .bubble a { color: var(--accent); }
-.msg.system .bubble { background: transparent; border: 0; box-shadow: none; color: var(--text-3); font-size: 13px; padding: 4px 8px; text-align: center; }
+.msg.system .bubble { background: transparent; border: 0; box-shadow: none; color: var(--text-3); font-size: max(12px, calc(var(--chat-size) - 2.5px)); padding: 4px 8px; text-align: center; }
 .msg-meta { font-size: 11.5px; color: var(--text-3); margin: 3px 8px 0; display: flex; gap: 6px; align-items: center; }
 .msg.user .msg-meta { justify-content: flex-end; }
 .message-footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -587,7 +588,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 
 /* What eagent typed to a relayed agent: one quiet line until tapped, so it
    never reads like the agent talking to you. */
-.relay-bubble { min-width: 0; border: 1px dashed var(--border-strong); background: var(--surface-2); border-radius: 14px; border-bottom-left-radius: 8px; color: var(--text-2); font-size: 13.5px; line-height: 1.45; }
+.relay-bubble { min-width: 0; border: 1px dashed var(--border-strong); background: var(--surface-2); border-radius: 14px; border-bottom-left-radius: 8px; color: var(--text-2); font-size: max(12px, calc(var(--chat-size) - 2px)); line-height: 1.45; }
 .relay-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 36px; padding: 6px 12px; text-align: left; border-radius: inherit; }
 .relay-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .relay-toggle svg { width: 14px; height: 14px; flex: none; color: var(--text-3); }
@@ -595,7 +596,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .relay-line { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); }
 .relay-toggle .relay-chevron { margin-left: auto; transition: transform 0.15s var(--ease); }
 .relay-bubble.open .relay-chevron { transform: rotate(90deg); }
-.relay-text { padding: 0 12px 10px; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.relay-text { padding: 0 12px 10px; font-family: var(--mono); font-size: max(12px, calc(var(--chat-size) - 3px)); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 
 .msg { scroll-margin-top: calc(var(--topbar-h, 56px) + 12px); }
 .topbar .avatar { flex: none; }
@@ -613,6 +614,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .msg.user .md code { background: rgba(255,255,255,0.18); }
 .md .code-block { border-radius: 10px; overflow: hidden; background: var(--code-bg); }
 .md pre { margin: 0; background: transparent; color: var(--code-text); padding: 10px 12px; overflow-x: auto; font-size: 13px; line-height: 1.45; tab-size: 4; -webkit-overflow-scrolling: touch; }
+:is(.messages, .editor-render) .md pre { font-size: max(12px, calc(var(--chat-size) - 2.5px)); }
 .md pre code { background: transparent; padding: 0; font-size: inherit; color: inherit; }
 .md blockquote { border-inline-start: 3px solid var(--border-strong); padding-inline-start: 10px; color: var(--text-2); }
 .msg.user:not(.mirrored) .md blockquote { border-color: rgb(255 255 255 / 55%); color: inherit; background: rgb(0 0 0 / 12%); padding: 6px 10px; border-radius: 3px 9px 9px 3px; font-size: .92em; }
@@ -633,6 +635,8 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .reply-preview button:hover, .reply-preview button:focus-visible { background: var(--surface); color: var(--accent); }
 .reply-preview button svg { width: 17px; height: 17px; }
 .composer-note { max-width: 760px; margin: 0 auto 6px; font-size: 12.5px; color: var(--text-3); text-align: center; }
+/* Keep editable text at least 16px so focusing it won't zoom the page. */
+.composer textarea, .q-free textarea, .first-message textarea { font-size: max(16px, var(--chat-size)); }
 .composer textarea {
   flex: 1; resize: none; min-height: 44px; max-height: 160px; padding: 10px 14px; border-radius: 22px;
   background: var(--surface); border: 1px solid var(--border-strong); outline: 0; line-height: 1.4;
@@ -760,7 +764,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .q-eyebrow.muted { color: var(--text-3); }
 .q-agent + .q-eyebrow { flex: none; max-width: 40%; }
 .q-time { margin-left: auto; font-size: 12px; color: var(--text-3); flex: none; }
-.q-prompt { font-size: 16px; line-height: 1.45; font-weight: 500; white-space: pre-wrap; }
+.q-prompt { font-size: calc(var(--chat-size) + 0.5px); line-height: 1.45; font-weight: 500; white-space: pre-wrap; }
 .q-prompt.cut { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .q-more { margin-top: 4px; font-size: 13.5px; font-weight: 600; color: var(--accent); min-height: 28px; }
 .q-options { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
@@ -786,8 +790,8 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .q-option.selected .radio { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
 .q-option .radio svg { width: 12px; height: 12px; }
 .q-option .o-label, .q-option .o-desc { text-align: start; }
-.q-option .o-label { font-weight: 600; font-size: 15px; }
-.q-option .o-desc { font-size: 13.5px; color: var(--text-2); margin-top: 2px; }
+.q-option .o-label { font-weight: 600; font-size: calc(var(--chat-size) - 0.5px); }
+.q-option .o-desc { font-size: max(12px, calc(var(--chat-size) - 2px)); color: var(--text-2); margin-top: 2px; }
 .q-free { margin-top: 10px; }
 .q-free textarea { display: block; width: 100%; min-height: 44px; max-height: 200px; resize: none; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-strong); outline: 0; }
 .q-free textarea:focus { border-color: var(--accent); }
@@ -797,7 +801,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .q-foot .spacer { flex: 1; }
 .q-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--red-soft); display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text); }
 .q-confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.q-answer { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--green-soft); color: var(--text); font-size: 14.5px; }
+.q-answer { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--green-soft); color: var(--text); font-size: calc(var(--chat-size) - 1px); }
 .q-answer .who { font-size: 12px; font-weight: 700; color: var(--green-text); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px; }
 .q-answer.gone { background: var(--surface-2); color: var(--text-2); }
 .q-expires { font-size: 12.5px; color: var(--text-3); }
@@ -1217,8 +1221,8 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .report-part { flex: none; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .report-head .relay-chevron { width: 15px; height: 15px; flex: none; margin-left: auto; color: var(--text-3); transition: transform 0.15s var(--ease); }
 .report-card.open .relay-chevron { transform: rotate(90deg); }
-.report-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-2); }
-.report-body { padding: 0 14px 12px; overflow-wrap: anywhere; }
+.report-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--chat-size) - 1.5px); color: var(--text-2); }
+.report-body { font-size: calc(var(--chat-size) + .5px); padding: 0 14px 12px; overflow-wrap: anywhere; }
 .report-card .show-less {
   display: inline-block; margin: 0 12px 10px; padding: 6px 12px; border-radius: 999px;
   font-size: 13px; font-weight: 600; color: var(--accent); background: var(--surface); border: 1px solid var(--border);

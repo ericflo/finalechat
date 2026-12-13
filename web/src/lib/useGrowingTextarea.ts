@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { useChatSize } from "./appearance";
 
 // CSS supplies the minimum and maximum heights. Let the browser measure
 // wrapping again on rotation, sidebar changes, or revealing a folded card.
@@ -10,9 +11,10 @@ function fit(el: HTMLTextAreaElement) {
 }
 
 export function useGrowingTextarea(ref: RefObject<HTMLTextAreaElement | null>, value: string) {
+  const size = useChatSize();
   useLayoutEffect(() => {
     if (ref.current) fit(ref.current);
-  }, [ref, value]);
+  }, [ref, value, size]);
 
   useLayoutEffect(() => {
     const el = ref.current;

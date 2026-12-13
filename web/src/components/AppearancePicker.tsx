@@ -1,4 +1,4 @@
-import { accents, setAccent, setAppearance, useAccent, useAppearance } from "../lib/appearance";
+import { accents, chatSizes, setAccent, setAppearance, setChatSize, useAccent, useAppearance, useChatSize } from "../lib/appearance";
 import { toast } from "../lib/store";
 import { IconCheck } from "./Icons";
 import "./appearance.css";
@@ -12,6 +12,7 @@ const choices = [
 export function AppearancePicker() {
   const current = useAppearance();
   const accent = useAccent();
+  const currentSize = useChatSize();
   return (
     <section aria-labelledby="appearance">
       <h2 className="section-title" id="appearance">Appearance <span>On this device</span></h2>
@@ -40,6 +41,20 @@ export function AppearancePicker() {
                   if (!setAccent(color)) toast("Accent changed for this tab only. Browser storage is unavailable.");
                 }} />
               <span>{accent === color && <IconCheck aria-hidden />}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="chat-size-picker">
+        <div>Chat text <span>{currentSize.label}</span></div>
+        <div className="chat-sizes" role="radiogroup" aria-label="Chat text size">
+          {chatSizes.map(size => (
+            <label key={size.label} title={size.label}>
+              <input type="radio" name="chat-size" value={size.label} aria-label={size.label} checked={currentSize === size}
+                onChange={() => {
+                  if (!setChatSize(size)) toast("Chat text changed for this tab only. Browser storage is unavailable.");
+                }} />
+              <span aria-hidden style={{ fontSize: size.pixels }}>Aa</span>
             </label>
           ))}
         </div>

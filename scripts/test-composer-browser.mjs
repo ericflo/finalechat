@@ -151,7 +151,13 @@ try {
     assert.equal(await input.inputValue(), '');
     assert.ok(await send.isDisabled(), 'a quote alone should not enable Send');
     await input.fill('  Keep my draft');
-    await reply('f').click();
+    // A select-all immediately after quoting must win over default caret placement.
+    await reply('f').evaluate(async button => {
+      button.click();
+      document.querySelector('.composer textarea').select();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    assert.ok(await input.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length));
     assert.equal(await quote.innerText(), 'search_results.csv');
     await remove.click();
     assert.equal(await input.inputValue(), '  Keep my draft');

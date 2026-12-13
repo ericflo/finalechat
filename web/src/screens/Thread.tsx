@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageTools, type MessageMenu, type MessageCopy } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
@@ -260,6 +261,29 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     const el = document.scrollingElement;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
+
+  // Preferences can change from another tab. Capture the visible row
+  // before the text reflows. At the live end, keep the latest reply visible.
+  useEffect(() => {
+    let frame: number | undefined;
+    const changing = () => {
+      const list = listRef.current;
+      if (!list || sheetsOpen || frame !== undefined) return;
+      const latest = atBottomRef.current;
+      const place = latest ? null : capturePlace(list);
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        if (sheetsOpen || list !== listRef.current) return;
+        if (latest) scrollToBottom();
+        else if (place) restorePlace(list, place);
+      });
+    };
+    window.addEventListener("finalechat:chat-resize", changing);
+    return () => {
+      window.removeEventListener("finalechat:chat-resize", changing);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [scrollToBottom]);
 
   const cachedTop = useRef<number | null>(null);
   const onScroll = useCallback(() => {
@@ -1142,7 +1166,19 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const apply = () => document.documentElement.style.setProperty("--composer-h", `${el.offsetHeight}px`);
+    let height = el.offsetHeight;
+    const apply = () => {
+      const next = el.offsetHeight;
+      const growth = next - height;
+      height = next;
+      document.documentElement.style.setProperty("--composer-h", `${height}px`);
+      // A multi-line draft or new attachments can cover the last reply.
+      // Only follow the growth if the reader was at the bottom before it.
+      const page = document.scrollingElement;
+      if (!page || growth <= 0 || sheetsOpen) return;
+      const gap = page.scrollHeight - page.clientHeight - page.scrollTop;
+      if (gap > 0 && gap <= growth + 2) page.scrollTop = page.scrollHeight;
+    };
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);
@@ -1178,14 +1214,13 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     draftTimer.current = window.setTimeout(flushDraft, 300);
   };
 
-  // Focus during the user gesture so mobile keyboards open. Move the
-  // caret after React commits the new textarea value.
+  // Keep focus and caret placement in the same gesture. A later animation
+  // frame could overwrite a selection the reader has already started.
   const focusReply = (start?: number, end?: number) => {
-    ref.current?.focus({ preventScroll: true });
-    requestAnimationFrame(() => {
-      const el = ref.current;
-      if (el && document.activeElement === el) el.setSelectionRange(start ?? el.value.length, end ?? el.value.length);
-    });
+    const el = ref.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(start ?? el.value.length, end ?? el.value.length);
   };
   useLayoutEffect(() => {
     handle.current = {
@@ -1320,7 +1355,11 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
       <div className="composer-tools">
         {(quote || uploads.length > 0) && (
           <ReplyExtras threadId={threadId} quote={quote} uploads={uploads}
-            onEdit={() => { editReply(threadId, { quote: "" }); focusReply(2, 2 + quote.length); }}
+            onEdit={() => {
+              // Editing moves the quoted text into the field before selecting it.
+              flushSync(() => editReply(threadId, { quote: "" }));
+              focusReply(2, 2 + quote.length);
+            }}
             onRemove={() => { update(replyText, ""); focusReply(); }} />
         )}
         {live && (
