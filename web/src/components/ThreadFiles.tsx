@@ -1,13 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { highlightMatch } from "./highlightMatch";
 import { api, APIError } from "../lib/api";
-import { getState, onMessageRemoved } from "../lib/store";
-import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
+import { getState, onMessageRemoved, useStore } from "../lib/store";
+import { dayLabel, fullDateTime, sameDay, serverNow, shortTime } from "../lib/time";
 import type { Attachment } from "../lib/types";
 import { humanSize, ImageViewer } from "./Attachments";
-import { IconChevron, IconClose, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconSearch } from "./Icons";
+import { IconChevron, IconClose, IconDown, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconSearch } from "./Icons";
 import "./thread-files.css";
 
 const filters = [["", "All"], ["image", "Images"], ["file", "Other files"]] as const;
@@ -105,6 +105,14 @@ function fileName(name: string, layout: Layout, match: RegExp | null) {
   return <><span>{name.slice(0, -suffix.length)}</span><span>{suffix}</span></>;
 }
 
+// A draft can be uploaded well before it is sent. When it becomes
+// visible, keep upload order and deduplicate it against future pages.
+function mergeFiles(previous: Attachment[], added: Attachment[]) {
+  const unique = new Map(previous.map(a => [a.id, a]));
+  for (const file of added) unique.set(file.id, file);
+  return Array.from(unique.values()).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
 // Each search owns its pagination and its abort signal. Late pages from a
 // previous search can never be appended to the new grid.
 function FileResults({ thread, kind, term, layout, onMessage }: Search) {
@@ -117,6 +125,47 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
   const [failure, setFailure] = useState("");
   const [viewing, setViewing] = useState<{ images: Attachment[]; index: number } | null>(null);
   const removed = useRef(new Set<string>());
+  const gallery = useRef<HTMLDivElement>(null);
+  const reveal = useRef<string | null>(null);
+  const [recent, setRecent] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!recent) return;
+    const timer = window.setTimeout(() => setRecent(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [recent]);
+  const messages = useStore(s => s.messages[thread]);
+  // Observe both real-time messages and reconnect catch-up. Keep the
+  // current page and viewer fixed until the reader asks to see arrivals.
+  const [start] = useState(() => ({
+    at: messages?.length ? Date.parse(messages[messages.length - 1]!.created_at) : serverNow(),
+    known: new Set(messages?.map(m => m.id)),
+  }));
+  const incoming = useMemo(() => {
+    if (!messages || (loading && !cursor)) return [];
+    const shown = new Set(files.map(file => file.id));
+    return messages.flatMap(message => {
+      if (message.deleted || start.known.has(message.id) || Date.parse(message.created_at) < start.at) return [];
+      return (message.attachments ?? []).filter(file => !shown.has(file.id) && file.message_id === message.id &&
+        (!kind || file.kind === kind) && (!match || match.test(file.filename)));
+    }).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  }, [files, messages, start, loading, cursor, kind, match]);
+
+  // There is no reading position to disturb in an empty gallery.
+  useEffect(() => {
+    if (!files.length && incoming.length) setFiles(incoming);
+  }, [files.length, incoming]);
+
+  useLayoutEffect(() => {
+    const el = gallery.current;
+    const id = reveal.current;
+    if (!el || !id) return;
+    reveal.current = null;
+    const tile = el.querySelector<HTMLElement>(`[data-file-id="${CSS.escape(id)}"] .file-tile`);
+    if (!tile) return;
+    tile.focus({ preventScroll: true });
+    if (id === files[0]?.id) el.scrollTop = 0;
+    else tile.scrollIntoView({ block: "center" });
+  }, [files]);
 
   useEffect(() => onMessageRemoved((owner, id) => {
     if (owner !== thread) return;
@@ -134,7 +183,7 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
         const result = await api.sharedAttachments(thread, { kind, query: term, cursor }, signal);
         if (signal.aborted) return;
         const page = result.attachments.filter(a => a.message_id && !removed.current.has(a.message_id));
-        setFiles(old => cursor ? [...old, ...page] : page);
+        setFiles(old => cursor ? mergeFiles(old, page) : page);
         setNext(result.next_cursor);
       } catch (error) {
         if (signal.aborted) return;
@@ -163,64 +212,81 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
 
   const error = failure && <div className="files-error" role="alert">{failure}<button type="button" className="btn small" onClick={() => setAttempt(n => n + 1)}>Retry</button></div>;
   return (
-    <div className="files-scroll" data-layout={layout} role="region" aria-label="Shared files" tabIndex={0}>
-      {!cursor && error}
-      {!failure && !loading && !files.length && (
-        <div className="empty" role="status">
-          <div className="glyph"><IconFolder /></div>
-          <h3>{term || kind ? "No matching files" : "No files yet"}</h3>
-          <p>{term || kind ? "Try another filename or file type." : "Files you or your agent share in this thread will appear here."}</p>
-        </div>
-      )}
-      {days.map(day => (
-        <section key={day.at}>
-          <h3>{dayLabel(day.at)}</h3>
-          <div className="files-grid">
-            {day.files.map(file => {
-              const position = file.kind === "image" ? index++ : -1;
-              const facts = layout === "list" ? `file-facts-${file.id}` : undefined;
-              const content = (
-                <>
-                  <span className="file-preview">{file.kind === "image"
-                    ? <img loading="lazy" decoding="async" src={file.thumb_url ?? file.url} alt="" />
-                    : <><IconFile aria-hidden /><IconDownload aria-hidden /></>}</span>
-                  <span className="file-details">
-                    <bdi className="file-name">{fileName(file.filename, layout, match)}</bdi>
-                    {facts && <span id={facts} className="file-facts">
-                      <time dateTime={file.created_at} title={fullDateTime(file.created_at)}>{shortTime(file.created_at)}</time>
-                      <span>{humanSize(file.size)}</span>
-                      {file.kind === "image" && !!file.width && !!file.height && <span>{file.width} × {file.height}</span>}
-                    </span>}
-                  </span>
-                </>
-              );
-              return (
-                <article key={file.id} title={file.filename}>
-                  {file.kind === "image" ? (
-                    <button className="file-tile" data-search-result="" aria-describedby={facts} type="button" aria-label={`Open ${file.filename}`} onClick={() => setViewing({ images, index: position })}>
-                      {content}
-                    </button>
-                  ) : (
-                    <a className="file-tile" data-search-result="" aria-describedby={facts} href={file.url} download={file.filename} target="_blank" rel="noopener" aria-label={`Download ${file.filename}`}>
-                      {content}
-                    </a>
-                  )}
-                  <div className="file-actions">
-                    {layout === "grid" && <span title={fullDateTime(file.created_at)}>{humanSize(file.size)}</span>}
-                    {file.message_id && <button type="button" aria-label={`Go to message for ${file.filename}`} onClick={() => onMessage(file.message_id!)}>
-                      Message <IconChevron aria-hidden />
-                    </button>}
-                  </div>
-                </article>
-              );
-            })}
+    <>
+      <div className="files-arrivals" aria-live="polite">
+        {!viewing && files.length > 0 && incoming.length > 0 && (
+          <button type="button" onClick={() => {
+            reveal.current = incoming[0]!.id;
+            setRecent(new Set(incoming.map(a => a.id)));
+            setFiles(old => mergeFiles(old, incoming));
+          }}>
+            <IconDown aria-hidden />
+            {incoming.length} new {incoming.length === 1 ? "file" : "files"}
+            {incoming.filter(a => a.thumb_url).slice(0, 2).map(a => <img key={a.id} src={a.thumb_url} alt="" />)}
+          </button>
+        )}
+      </div>
+      <div ref={gallery} className="files-scroll" data-layout={layout} role="region" aria-label="Shared files" tabIndex={0}>
+        {!cursor && error}
+        {!failure && !loading && !files.length && (
+          <div className="empty" role="status">
+            <div className="glyph"><IconFolder /></div>
+            <h3>{term || kind ? "No matching files" : "No files yet"}</h3>
+            <p>{term || kind ? "Try another filename or file type." : "Files you or your agent share in this thread will appear here."}</p>
           </div>
-        </section>
-      ))}
-      {cursor && error}
-      {loading && <p role="status" className="files-loading">Loading files…</p>}
-      {!loading && !failure && next && <button className="btn block" type="button" onClick={() => setCursor(next)}>Load earlier files</button>}
-      {viewing && <ImageViewer items={viewing.images} index={viewing.index} onClose={() => setViewing(null)} />}
-    </div>
+        )}
+        {days.map(day => (
+          <section key={day.at}>
+            <h3>{dayLabel(day.at)}</h3>
+            <div className="files-grid">
+              {day.files.map(file => {
+                const position = file.kind === "image" ? index++ : -1;
+                const facts = layout === "list" ? `file-facts-${file.id}` : undefined;
+                const content = (
+                  <>
+                    <span className="file-preview">{file.kind === "image"
+                      ? <img loading="lazy" decoding="async" src={file.thumb_url ?? file.url} alt="" />
+                      : <><IconFile aria-hidden /><IconDownload aria-hidden /></>}
+                      {recent?.has(file.id) && <span className="file-new">New</span>}
+                    </span>
+                    <span className="file-details">
+                      <bdi className="file-name">{fileName(file.filename, layout, match)}</bdi>
+                      {facts && <span id={facts} className="file-facts">
+                        <time dateTime={file.created_at} title={fullDateTime(file.created_at)}>{shortTime(file.created_at)}</time>
+                        <span>{humanSize(file.size)}</span>
+                        {file.kind === "image" && !!file.width && !!file.height && <span>{file.width} × {file.height}</span>}
+                      </span>}
+                    </span>
+                  </>
+                );
+                return (
+                  <article key={file.id} data-file-id={file.id} title={file.filename}>
+                    {file.kind === "image" ? (
+                      <button className="file-tile" data-search-result="" aria-describedby={facts} type="button" aria-label={`Open ${file.filename}`} onClick={() => setViewing({ images, index: position })}>
+                        {content}
+                      </button>
+                    ) : (
+                      <a className="file-tile" data-search-result="" aria-describedby={facts} href={file.url} download={file.filename} target="_blank" rel="noopener" aria-label={`Download ${file.filename}`}>
+                        {content}
+                      </a>
+                    )}
+                    <div className="file-actions">
+                      {layout === "grid" && <span title={fullDateTime(file.created_at)}>{humanSize(file.size)}</span>}
+                      {file.message_id && <button type="button" aria-label={`Go to message for ${file.filename}`} onClick={() => onMessage(file.message_id!)}>
+                        Message <IconChevron aria-hidden />
+                      </button>}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+        {cursor && error}
+        {loading && <p role="status" className="files-loading">Loading files…</p>}
+        {!loading && !failure && next && <button className="btn block" type="button" onClick={() => setCursor(next)}>Load earlier files</button>}
+        {viewing && <ImageViewer items={viewing.images} index={viewing.index} onClose={() => setViewing(null)} />}
+      </div>
+    </>
   );
 }

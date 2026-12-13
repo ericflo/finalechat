@@ -121,6 +121,13 @@ try {
     const grid = panel.locator('.files-grid article');
     await grid.first().waitFor();
     await grid.first().locator('img').evaluate(el => el.decode());
+    assert.ok(await grid.first().locator('.file-name').evaluate(el => {
+      const node = el.querySelector('span').firstChild;
+      const space = document.createRange();
+      space.setStart(node, 6);
+      space.setEnd(node, 7);
+      return el.textContent === 'Design review.png' && space.getBoundingClientRect().width > 1;
+    }), 'grid preserves spaces before the visible filename suffix');
     await capture('gallery');
     const count = async n => {
       await page.waitForFunction(n => document.querySelectorAll('.files-grid article').length === n, n);
@@ -277,11 +284,61 @@ try {
     await page.waitForFunction(() => document.activeElement?.classList.contains('viewer-compare'));
     await compare.click();
     await stage.waitFor();
+    // Files can arrive while the reader is comparing two earlier images.
+    const arrival = (id, attachments) => ({ ...messages[0], id, body: 'New files',
+      created_at: new Date(Date.now() + 60000).toISOString(),
+      attachments: attachments.map((file, i) => ({ ...file, message_id: id, id: id + i, filename: 'New ' + file.filename,
+        created_at: new Date(Date.now() + 60000 - i * 1000).toISOString() })),
+    });
+    const emit = (type, data) => page.evaluate(([type, data]) => {
+      window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
+    }, [type, data]);
+    const pair = arrival('latest', files.slice(0, 2));
+    await emit('message.created', { message: pair });
+    await emit('message.created', { message: pair });
+    await page.locator('#message-latest').waitFor();
+    assert.equal(await position.textContent(), '1 / 21', 'new screenshots should not shift an open comparison');
     await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('message.deleted', {
       data: JSON.stringify({ thread, message_id: 'm9' }),
     })), thread);
     await viewer.waitFor({ state: 'hidden' });
     await count(22);
+    const incoming = button('2 new files');
+    await incoming.waitFor();
+    const scroll = panel.locator('.files-scroll');
+    const top = await scroll.evaluate(el => el.scrollTop);
+    const beforeUpdate = reads.length;
+    await emit('message.created', { message: arrival('transient', [files[2]]) });
+    await button('3 new files').waitFor();
+    await emit('message.deleted', { thread, message_id: 'transient' });
+    await incoming.waitFor();
+    assert.equal(await scroll.evaluate(el => el.scrollTop), top, 'live arrivals preserve the viewed page');
+    assert.ok((await incoming.boundingBox()).y >= await scroll.evaluate(el => el.getBoundingClientRect().bottom - 1),
+      'notification must not obstruct file links');
+    await capture('arrivals');
+    await incoming.click();
+    await count(24);
+    assert.equal(await grid.first().locator('.file-name').textContent(), 'New Design review.png');
+    assert.ok(await button('Open New Design review.png').evaluate(el => el === document.activeElement));
+    assert.equal(await scroll.evaluate(el => el.scrollTop), 0);
+    assert.equal(await panel.locator('.file-new').count(), 2);
+    await capture('revealed');
+    assert.equal(reads.length, beforeUpdate, 'no refetch or loss of older files');
+    await emit('message.deleted', { thread, message_id: 'latest' });
+    await count(22);
+
+    // Only matching arrivals should affect a filtered gallery.
+    await button('Images').click();
+    await search.fill('Inbox');
+    await count(1);
+    await emit('message.created', { message: arrival('filtered', [files[0], files[1], files[2]]) });
+    await button('1 new file').click();
+    await count(2);
+    assert.equal(await grid.first().locator('.file-name').textContent(), 'New Inbox on mobile.png');
+    await emit('message.deleted', { thread, message_id: 'filtered' });
+    await count(1);
+    await button('Clear filename search').click();
+    await button('All').click();
     await button('Go to message for Design review.png').click();
     await panel.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => document.activeElement?.id === 'message-m0');
