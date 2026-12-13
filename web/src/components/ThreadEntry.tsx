@@ -82,7 +82,7 @@ export function ThreadEntry({ thread, children }: { thread: Thread; children: Re
           else buttons[at + (event.key === "ArrowLeft" ? -1 : 1)]?.focus({ preventScroll: true });
         }
       }}>
-      <div className="thread-front" onClickCapture={event => {
+      <div className="thread-front" data-preview-thread={thread.id} onClickCapture={event => {
         if (!open || event.detail === 0) return;
         event.preventDefault();
         event.stopPropagation();

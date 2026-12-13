@@ -75,7 +75,7 @@ function Keyboard() {
       ["Search messages from inbox search", "Enter"],
       ["Switch threads outside a text field", "Alt", "↓"],
       ["Resume previous thread", "Alt", "↓", "Enter"],
-      ["Preview a sidebar thread", "Hold Space"],
+      ["Preview an inbox or sidebar thread", "Hold Space"],
       ["Browse while previewing", "↑", "↓"],
       ["Resize the focused divider", "←", "→"],
       ["Reset the focused divider", "Enter"],
@@ -125,7 +125,7 @@ function Keyboard() {
 const tips = [
   { Icon: IconBack, title: "Return to the list", detail: "Swipe right on the background or empty reply box. Pull back before lifting to stay in the conversation." },
   { Icon: IconInbox, title: "Switch threads", detail: "Hold the back arrow for recent threads." },
-  { Icon: IconInbox, title: "Preview without marking read", detail: "With the thread list beside a conversation, hold a thread title. Lift to close." },
+  { Icon: IconInbox, title: "Preview without marking read", detail: "Hold the three dots in the inbox or a thread title in the sidebar. Lift to close." },
   { Icon: IconCheck, title: "Act on a thread", detail: "Swipe left on an inbox row, then tap to mark it read or unread, star it, or archive it." },
   { Icon: IconChevron, title: "Close a sheet", detail: "Pull down on the handle at the top. Slide back up to keep it open." },
   { Icon: IconSelect, title: "Select several threads", detail: "Hold an inbox row, then tap more rows." },

@@ -6,7 +6,7 @@ import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { SidebarDivider } from "./SidebarDivider";
-import { SidebarPreview } from "./SidebarPreview";
+import { ThreadPreview } from "./ThreadPreview";
 import { ShortcutButton } from "./ShortcutGuide";
 import { SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
@@ -328,7 +328,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
           ) : <p role="status">Searched inbox and archive</p>}
         </div>}
       </div>
-      {!inSheet && <SidebarPreview key={current} list={list} />}
+      {!inSheet && <ThreadPreview key={current} list={list} />}
     </>
   );
 }

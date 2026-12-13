@@ -51,6 +51,7 @@ try {
     ];
     let fail = false;
     const writes = [];
+    const previews = [];
     await page.route('**/*', route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -63,6 +64,23 @@ try {
       if (p === '/me') return json({ user, counts, features: [] });
       if (p === '/counts') return json({ counts });
       if (p === '/threads') return json({ threads });
+      const recent = threads.find(t => p === '/threads/' + t.id + '/messages');
+      if (recent) {
+        assert.equal(req.method(), 'GET');
+        assert.equal(url.searchParams.get('limit'), '5');
+        previews.push(recent.id);
+        const bodies = recent === subject ? [
+          'The tablet and phone checks passed.',
+          'What about the desktop layout?',
+          'I moved the search box above the list on wide screens.',
+          'Can you run the full suite?',
+          subject.preview,
+        ] : [recent.preview];
+        return json({ messages: bodies.map((body, i) => ({
+          body, thread_id: recent.id, id: recent.id + i, created_at: ago(7 - i), meta: {}, format: 'text',
+          sender: i % 2 ? 'user' : 'agent', origin: i % 2 ? 'session' : 'token',
+        })), has_more: true });
+      }
       if (p === '/threads/first/unread') {
         assert.equal(req.method(), 'POST');
         assert.deepEqual(req.postDataJSON(), {});
@@ -105,6 +123,36 @@ try {
     const revealed = async () => page.waitForFunction(el => el.scrollLeft > 0 &&
       Math.abs(el.scrollLeft + el.clientWidth - el.scrollWidth) < 2, await entry.elementHandle());
     const frame = await entry.boundingBox();
+    const peek = page.getByRole('status', { name: 'Thread preview' });
+    const held = engine === 'chromium' && width < 960 && await page.context().newCDPSession(page);
+    const target = await menu.boundingBox();
+    const point = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+    if (held) await held.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    else {
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+    }
+    await peek.locator('.preview-tail').getByText(subject.preview).waitFor();
+    assert.equal(await peek.locator('.preview-tail > div').count(), 5);
+    await capture('preview');
+    const bounds = await peek.boundingBox();
+    assert.ok(bounds.y > frame.y + frame.height && bounds.y + bounds.height < height);
+    if (held) {
+      await held.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await held.detach();
+    } else await page.mouse.up();
+    await peek.waitFor({state:'detached'});
+    assert.equal(await sheet.count(), 0);
+    assert.equal(subject.unread_count, 5);
+    assert.deepEqual(previews, ['first']);
+    await link.focus();
+    await page.keyboard.down('Space');
+    await peek.locator('.preview-tail > div').last().waitFor();
+    await page.keyboard.press('ArrowDown');
+    await peek.locator('.preview-tail').getByText(threads[1].preview).waitFor();
+    await page.keyboard.up('Space');
+    await peek.waitFor({state:'detached'});
+    assert.deepEqual(previews, ['first', 'first', 'two']);
     if (engine === 'chromium' && width < 960) {
       const session = await page.context().newCDPSession(page);
       const slide = async (dx) => {
@@ -147,6 +195,16 @@ try {
     assert.equal(subject.unread_count, 5);
     assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     await capture('actions');
+    assert.equal(previews.length, 3, 'opening actions alone never requests messages');
+    await action('Preview').click();
+    const inline = sheet.getByRole('region', { name: 'Thread preview' });
+    await inline.locator('.preview-tail').getByText(subject.preview).waitFor();
+    assert.equal(await inline.getByRole('link', { name: 'Open thread' }).getAttribute('href'), '/t/first');
+    assert.equal(subject.unread_count, 5);
+    await capture('inline');
+    await action('Hide').click();
+    await inline.waitFor({ state: 'detached' });
+    assert.equal((await entry.boundingBox()).height, frame.height);
     const handle = sheet.locator('.grabber');
     const handleRect = await handle.boundingBox();
     const top = (await sheet.boundingBox()).y;

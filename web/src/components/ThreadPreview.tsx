@@ -6,13 +6,14 @@ import { messageExcerpt } from "../lib/messageExcerpt";
 import { useStore } from "../lib/store";
 import { compactTime, sameDay, shortTime, serverNow } from "../lib/time";
 import { useRecentMessages } from "../lib/useRecentMessages";
-import "./sidebar-preview.css";
+import type { Thread } from "../lib/types";
+import "./thread-preview.css";
 
 type Target = { row: HTMLElement; id: string; keyboard: boolean };
 
 // The link still owns a click, Enter, modified clicks and native drag.
 // After a deliberate hold the preview owns release, even on another row.
-export function SidebarPreview({ list }: { list: RefObject<HTMLDivElement | null> }) {
+export function ThreadPreview({ list, inbox = false }: { list: RefObject<HTMLDivElement | null>; inbox?: boolean }) {
   const [target, setTarget] = useState<Target>();
   useLayoutEffect(() => {
     const root = list.current!;
@@ -28,9 +29,10 @@ export function SidebarPreview({ list }: { list: RefObject<HTMLDivElement | null
       setTarget(undefined);
     };
     const find = (el: EventTarget | null) => {
-      const row = el instanceof Element && el.closest<HTMLElement>("a[data-preview-thread]");
+      const row = el instanceof Element && el.closest<HTMLElement>("[data-preview-thread]");
       return row && root.contains(row) ? row : null;
     };
+    const link = (el: EventTarget | null) => el instanceof HTMLAnchorElement ? find(el) : null;
     const show = (row: HTMLElement) => {
       const next = { row, id: row.dataset.previewThread!, keyboard };
       setTarget(previous => previous?.row === row ? previous : next);
@@ -40,8 +42,11 @@ export function SidebarPreview({ list }: { list: RefObject<HTMLDivElement | null
       cancel();
       held = false;
       if (down.button || down.altKey || down.ctrlKey || down.metaKey || down.shiftKey) return;
-      const row = find(dragOrigin(down));
+      const origin = dragOrigin(down);
+      const row = find(origin);
       if (!row) return;
+      // In the inbox, holding the rest of the row selects multiple threads.
+      if (inbox && (!origin?.closest(".thread-actions") || row.parentElement?.scrollLeft)) return;
       const timer = window.setTimeout(() => {
         if (!root.contains(row)) return cancel();
         held = true;
@@ -71,19 +76,19 @@ export function SidebarPreview({ list }: { list: RefObject<HTMLDivElement | null
 
     root.addEventListener("keydown", e => {
       if (e.key !== " " || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
-      const row = find(e.target);
+      const row = link(e.target);
       if (!row) return;
       e.preventDefault();
       if (e.repeat || stop) return;
       keyboard = true;
       show(row);
     }, options);
-    // Up and Down already move focus through the filtered sidebar.
+    // Up and Down already move focus through the filtered results.
     root.addEventListener("focusin", e => {
-      const row = find(e.target);
+      const row = link(e.target);
       if (keyboard && row) show(row);
     }, options);
-    root.addEventListener("focusout", e => { if (keyboard && !find(e.relatedTarget)) cancel(); }, options);
+    root.addEventListener("focusout", e => { if (keyboard && !link(e.relatedTarget)) cancel(); }, options);
     window.addEventListener("keyup", e => { if (keyboard && e.key === " ") cancel(); }, options);
     window.addEventListener("keydown", e => {
       if (e.key !== "Escape" || (!keyboard && !stop)) return;
@@ -94,23 +99,33 @@ export function SidebarPreview({ list }: { list: RefObject<HTMLDivElement | null
     window.addEventListener("blur", cancel, options);
     window.addEventListener("resize", cancel, options);
     return () => { controller.abort(); stop?.(); };
-  }, [list]);
+  }, [list, inbox]);
 
-  return target ? createPortal(<Preview key={target.id} target={target} />, document.body) : null;
+  return target ? createPortal(<Preview key={target.id} target={target} inbox={inbox} />, document.body) : null;
 }
 
-function Preview({ target: { row, id, keyboard } }: { target: Target }) {
+function Preview({ target: { row, id, keyboard }, inbox }: { target: Target; inbox: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const thread = useStore(s => s.threads[id]);
-  const question = useStore(s => s.pending.find(q => q.thread_id === id));
-  const { messages, state } = useRecentMessages(id, { delay: 90 });
   useLayoutEffect(() => {
     const card = panel.current;
     if (!card) return;
     row.dataset.previewing = "";
-    const list = row.parentElement;
+    const list = inbox ? window : row.parentElement;
     const locate = () => {
       const box = row.getBoundingClientRect();
+      if (inbox) {
+        // Use the roomier side of the row, leaving the pressed button visible.
+        const above = box.top > innerHeight - box.bottom;
+        const available = Math.max(box.top, innerHeight - box.bottom) - 22;
+        card.dataset.side = above ? "above" : "below";
+        card.style.right = Math.max(10, innerWidth - box.right) + "px";
+        card.style.maxHeight = Math.max(0, available) + "px";
+        card.toggleAttribute("data-short", available < 270);
+        card.style.bottom = above ? innerHeight - box.top + 10 + "px" : "";
+        card.style.top = above ? "" : box.bottom + 10 + "px";
+        return;
+      }
       const top = Math.max(10, Math.min(box.top - 6, innerHeight - card.offsetHeight - 10));
       card.style.left = box.right + 24 + "px";
       card.style.top = top + "px";
@@ -118,28 +133,39 @@ function Preview({ target: { row, id, keyboard } }: { target: Target }) {
     };
     locate();
     const observer = new ResizeObserver(locate);
-    observer.observe(card);
+    observer.observe(inbox ? row : card);
     list?.addEventListener("scroll", locate);
     return () => {
       delete row.dataset.previewing;
       observer.disconnect();
       list?.removeEventListener("scroll", locate);
     };
-  }, [row]);
+  }, [row, inbox]);
   if (!thread) return null;
-  const summary = threadSummary(thread);
-  const now = serverNow();
-  const activity = thread.activity && Date.parse(thread.activity.expires_at) > now ? thread.activity.text : "";
   return (
-    <div ref={panel} className="sidebar-preview" aria-label="Thread preview" role="status">
+    <div ref={panel} className={`thread-preview ${inbox ? "inbox-preview" : "sidebar-preview"}`} aria-label="Thread preview" role="status">
       <header>
         <strong dir="auto">{threadTitle(thread)}</strong>
         {thread.unread_count > 0 && <span className="unread-count">{thread.unread_count} unread</span>}
       </header>
-      {summary && <p dir="auto">{summary}</p>}
+      <PreviewContent thread={thread} delay={90} />
+      {keyboard && <footer>↑ ↓ Browse · Enter to open · Release Space to close</footer>}
+    </div>
+  );
+}
+
+export function PreviewContent({ thread, delay = 0 }: { thread: Thread; delay?: number }) {
+  const question = useStore(s => s.pending.find(q => q.thread_id === thread.id));
+  const { messages, state } = useRecentMessages(thread.id, { delay });
+  const summary = threadSummary(thread);
+  const now = serverNow();
+  const activity = thread.activity && Date.parse(thread.activity.expires_at) > now ? thread.activity.text : "";
+  return (
+    <>
+      {summary && <p className="preview-summary" dir="auto">{summary}</p>}
       <div className="preview-tail">
-        {messages.map(m => (
-          <div key={m.id} data-sender={m.sender}>
+        {messages.map((m, index) => (
+          <div key={m.id} style={{ order: -index }} data-sender={m.sender}>
             <div>
               <bdi>{m.sender === "user" ? replySource(m.origin) : m.sender === "system" ? "System" : thread.agent || "Agent"}</bdi>
               <time dateTime={m.created_at}>
@@ -153,7 +179,6 @@ function Preview({ target: { row, id, keyboard } }: { target: Target }) {
       {!messages.length && <p>{state === "loading" ? thread.preview || "Loading messages…" :
         state === "failed" ? "Couldn’t load messages." : "No messages yet"}</p>}
       {(question || activity) && <p className={question ? "preview-question" : "preview-activity"} dir="auto">{question?.prompt || activity}</p>}
-      {keyboard && <footer>↑ ↓ Browse · Enter to open · Release Space to close</footer>}
-    </div>
+    </>
   );
 }

@@ -31,6 +31,7 @@ import { useSessionStarters, type SessionStarter } from "../components/NewSessio
 import { sessionStarters } from "../lib/sessionStarters";
 import { PendingQuestions, focusQuestion } from "../components/PendingQuestions";
 import { QuestionCard } from "../components/QuestionCard";
+import { PreviewContent, ThreadPreview } from "../components/ThreadPreview";
 import { InboxActions, ThreadEntry } from "../components/ThreadEntry";
 import { ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
@@ -124,6 +125,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
     navigate("/search", { searchQuery: term });
   };
   const wide = useWideLayout("inbox");
+  const columns = useRef<HTMLDivElement>(null);
   const brand = useRef<HTMLSpanElement>(null);
   const [quickSearch, setQuickSearch] = useState(false);
   // Snapshot the names on focus so live updates cannot move a button
@@ -443,7 +445,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
           </div>
         )}
 
-        <div className="inbox-columns">
+        <div ref={columns} className="inbox-columns">
           {pending.length > 0 ? (
             <section className="inbox-questions" aria-label="Pending questions">
               <div className="questions-heading">
@@ -742,6 +744,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
             </section>
           )}
         </div>
+        {!preview && !selectMode && showThreads && <ThreadPreview list={columns} inbox />}
       </div>
       {selectMode && (
         <div
@@ -1097,18 +1100,21 @@ function ThreadRow({
   }
   return (
     <ThreadEntry thread={t}>
-      <Link {...presses} href={`/t/${t.id}`} aria-keyshortcuts="ArrowRight" data-search-result="" data-scroll-anchor={`/t/${t.id}`} className={className}
+      <Link {...presses} href={`/t/${t.id}`} aria-keyshortcuts="ArrowRight Space" data-search-result=""
+        aria-description="Hold Space to preview messages. Right Arrow shows actions."
+        data-scroll-anchor={`/t/${t.id}`} className={className}
         onClick={() => { lastOpened = t.id; }}>
         {content}
       </Link>
       <button type="button" className="icon-btn thread-actions" aria-label={`Actions for ${title}`}
-        title="Thread actions" aria-haspopup="dialog" onClick={onMenu}><IconMore aria-hidden /></button>
+        title="Thread actions · Hold to preview" aria-haspopup="dialog" onClick={onMenu}><IconMore aria-hidden /></button>
     </ThreadEntry>
   );
 }
 
 /** Actions for one thread without opening it. */
 function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
+  const [expanded, setExpanded] = useState(false);
   const [panel, setPanel] = useState<"actions" | "edit" | "delete">("actions");
   const title = threadTitle(t);
   if (panel === "edit") return <RenameSheet thread={t} onClose={onClose} />;
@@ -1134,8 +1140,16 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
       <div className="sheet-title">
         <Avatar name={t.agent || title} small />
         <span dir="auto">{title}</span>
+        <button type="button" className="preview-toggle" aria-expanded={expanded}
+          onClick={() => setExpanded(open => !open)}>{expanded ? "Hide" : "Preview"}</button>
         <button type="button" className="icon-btn" aria-label="Close thread actions" onClick={onClose}><IconClose /></button>
       </div>
+      {expanded && (
+        <div className="thread-preview inline-preview" role="region" aria-label="Thread preview">
+          <PreviewContent thread={t} />
+          <Link href={`/t/${t.id}`} onClick={() => { lastOpened = t.id; }}>Open thread <IconChevron aria-hidden /></Link>
+        </div>
+      )}
       <InboxActions thread={t} onClose={onClose} onPanel={setPanel} />
     </Sheet>
   );
