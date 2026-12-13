@@ -1,5 +1,8 @@
 import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { centerPassage, revealPassage } from "../lib/passage";
+import { passageFor } from "../lib/searchMemory";
+import { useSearchPattern } from "../lib/useSearchPattern";
 import { OriginalMessage } from "../components/OriginalMessage";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
@@ -134,6 +137,8 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   const [hasArtifacts, setHasArtifacts] = useState(false);
   const markdown = useMarkdownActions();
   const focusedMessage = useLinkedMessage(id, highlightMessage);
+  const linkedEntry = highlightMessage ? historyEntryKey() : null;
+  const passage = useSearchPattern(linkedEntry ? passageFor(linkedEntry) : "");
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const dividerRef = useRef<HTMLDivElement>(null);
@@ -149,6 +154,8 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   // Live mirror of atBottom for layout effects whose deps cannot include it
   // (re-running the scroll effect on every scroll update would fight the reader).
   const atBottomRef = useRef(true);
+  const cachedTop = useRef<number | null>(null);
+  const pendingPassage = useRef<Range | null>(null);
   const previousItems = useRef<Item[]>([]);
   // Keyed to the oldest message, not the oldest item: an old question can
   // sit above the first loaded message and would otherwise hold the key.
@@ -187,11 +194,40 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     if (loaded && focusedMessage) {
       const node = document.getElementById(`message-${focusedMessage.id}`);
       if (!node) return;
+      // A pending refresh may finish before the next scroll event. Its
+      // cached offset predates this jump and must not undo it.
+      cachedTop.current = null;
       locateMessage(node);
       atBottomRef.current = false;
       setAtBottom(false);
+      if (!passage) return;
+      // A folded report first expands in its own layout effect. Measure
+      // the passage after that commit, before the next frame is painted.
+      let hit: ReturnType<typeof revealPassage>;
+      const frame = requestAnimationFrame(() => {
+        if (!node.isConnected) return;
+        hit = revealPassage(node, passage, "linked-hit");
+        if (hit && getState().readBoundary?.thread !== id) pendingPassage.current = hit.range;
+      });
+      return () => {
+        cancelAnimationFrame(frame);
+        pendingPassage.current = null;
+        hit?.clear();
+      };
     }
-  }, [loaded, focusedMessage]);
+  }, [id, loaded, focusedMessage, linkedEntry, passage]);
+
+  // A late refresh can add and remove a status row. Only keep a search
+  // hit centered until the reader takes control of the transcript.
+  useLayoutEffect(() => {
+    if (!passage || !focusedMessage || boundary) return;
+    const controller = new AbortController();
+    const cancel = () => { pendingPassage.current = null; };
+    for (const type of ["pointerdown", "wheel", "keydown", "touchstart"]) {
+      window.addEventListener(type, cancel, { capture: true, passive: true, signal: controller.signal });
+    }
+    return () => controller.abort();
+  }, [passage, focusedMessage, boundary]);
 
   useEffect(() => {
     setCurrentThread(id);
@@ -330,7 +366,6 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     };
   }, [scrollToBottom]);
 
-  const cachedTop = useRef<number | null>(null);
   const onScroll = useCallback(() => {
     const el = document.scrollingElement;
     // A sheet pins the body; the scroll it causes is not the reader moving.
@@ -368,8 +403,11 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     // Removing the temporary refresh strip moves both the header edge
     // and transcript up. Keep their relative offset even if the browser
     // would anchor the text to its previous screen pixel.
-    if (boundary && cachedTop.current !== null) {
-      if (!sheetsOpen) window.scrollTo({ top: cachedTop.current, behavior: "instant" });
+    if (boundary) {
+      const range = pendingPassage.current;
+      if (!sheetsOpen && range?.getClientRects().length) centerPassage(range.getBoundingClientRect());
+      else if (!sheetsOpen && cachedTop.current !== null) window.scrollTo({ top: cachedTop.current, behavior: "instant" });
+      pendingPassage.current = null;
       cachedTop.current = null;
     }
     const before = previousItems.current;

@@ -60,7 +60,7 @@ export function MessageResults({ messages, term, showFiles = false }: {
         const attachments = showFiles && m.attachments?.length ? m.attachments : null;
         return (
           <li key={m.id} data-scroll-anchor={`/${source}#${m.id}`}>
-            <Link className="saved-entry" data-search-result="" href={href}>
+            <Link className="saved-entry" data-search-result="" href={href} passage={term}>
               <Avatar name={from} />
               <span className="saved-content">
                 <span className="saved-heading">

@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { forgetListPreview, rememberListPreview } from "./listPreview";
 import { rememberReading, resumeReading } from "./threadPlace";
-import { rememberSearch } from "./searchMemory";
+import { rememberPassage, rememberSearch } from "./searchMemory";
 
 export interface Route {
   path: string;
@@ -149,7 +149,10 @@ function restore(spot: Spot) {
   raf = requestAnimationFrame(tick);
 }
 
-export function navigate(to: string, opts: { replace?: boolean; transition?: boolean; alreadyAnimated?: boolean; searchQuery?: string; resumeFrom?: string } = {}) {
+type LinkOptions = { resumeFrom?: string; passage?: string };
+type NavigationOptions = LinkOptions & { replace?: boolean; transition?: boolean; alreadyAnimated?: boolean; searchQuery?: string };
+
+export function navigate(to: string, opts: NavigationOptions = {}) {
   cancelRestore?.();
   if (!opts.replace) remember(to);
   if (!placesItself(pathOf(to))) forgetListPreview();
@@ -161,6 +164,7 @@ export function navigate(to: string, opts: { replace?: boolean; transition?: boo
   else window.history.pushState(next, "", to);
   currentKey = next.key;
   if (opts.resumeFrom) resumeReading(currentKey, opts.resumeFrom);
+  if (opts.passage) rememberPassage(currentKey, opts.passage);
   if (opts.searchQuery) rememberSearch(currentKey, opts.searchQuery, 0);
   if (opts.transition === false) {
     listeners.forEach((l) => l());
@@ -273,7 +277,7 @@ export function useRoute(): Route {
   return route;
 }
 
-export function onLinkClick(e: MouseEvent<HTMLAnchorElement>, resumeFrom?: string) {
+export function onLinkClick(e: MouseEvent<HTMLAnchorElement>, options: LinkOptions = {}) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const href = e.currentTarget.getAttribute("href");
   if (!href || e.currentTarget.target === "_blank") return;
@@ -290,7 +294,9 @@ export function onLinkClick(e: MouseEvent<HTMLAnchorElement>, resumeFrom?: strin
   }
   if (!href.startsWith("/")) return;
   e.preventDefault();
-  navigate(href, { resumeFrom });
+  // Picking the same hit again returns to the passage after scrolling.
+  // A different phrase can also lead to this exact message.
+  navigate(href, { ...options, replace: !!options.passage && href === here() });
 }
 
 /** Matches `/t/:id` style patterns. */

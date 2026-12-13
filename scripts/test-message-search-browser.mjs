@@ -59,6 +59,12 @@ try {
     }));
     const searches = [];
     let failPage = false;
+    let refresh;
+    const holdRefresh = () => {
+      let release;
+      refresh = new Promise(resolve => { release = resolve; });
+      return release;
+    };
     const routeApp = async route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -96,6 +102,7 @@ try {
         return json({ message_id: msg.id, thread_id: msg.thread_id, saved: msg.saved });
       }
       if (msg) return json({ message: msg });
+      if (p === '/threads/1/messages' && url.searchParams.has('after')) await refresh;
       if (p.endsWith('/messages')) return json({ messages: originals.filter(m => p === '/threads/'+m.thread_id+'/messages'), has_more: false });
       return json({ questions: [], sessions: [], resources: [], connectors: [], artifacts: [], subscriptions: [], tokens: [] });
     };
@@ -334,6 +341,90 @@ try {
       assert.equal(searches.at(-1), 'slow');
     }
     assert.ok(!await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state]).includes('installation steps')));
+    // A linked search hit can be many screens down in a folded report.
+    const lead = [
+      '### Keyboard and screen readers',
+      'I tested the thread list, message actions and file previews using only the keyboard.',
+      'The filter remembers its selection when a new update arrives. The active conversation stays in view.',
+      'Use the arrow keys to move to a result, then press Enter to read it. Escape returns to the field.',
+      'The selected row now has a visible focus outline in both color schemes.',
+    ];
+    const report = [
+      '# Accessibility review',
+      ...Array(4).fill(lead).flat(),
+      '### On a phone',
+      'The first pass uncovered a problem with the reply control.',
+      '**VoiceOver** used to read the entire message twice when you swiped right. It now announces the quote once and moves to the reply field.',
+      'The keyboard stays open if you change the quote. You can resume typing where you left off.',
+      '## On a tablet',
+      'The list keeps its width after you rotate the screen. Dragging the divider keeps the current message in view.',
+      ...Array(3).fill(lead).flat(),
+    ];
+    originals[1].body = report.join('\n\n');
+    originals[1].format = 'markdown';
+    entries[1].title = 'Accessibility review';
+    await page.goto(base + '/search');
+    await search('voiceover');
+    await rows.first().click();
+    await page.locator('#message-m1[tabindex="-1"]').waitFor();
+    const centered = selector => page.waitForFunction(selector => {
+      const target = document.querySelector(selector);
+      if (!target) return false;
+      const { top, height } = target.getBoundingClientRect();
+      const start = document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom;
+      const end = document.querySelector('.composer-wrap').getBoundingClientRect().top;
+      return !document.querySelector('.thread-refresh') && Math.abs(top + height / 2 - (start + end) / 2) < 8;
+    }, selector);
+    const word = '#message-m1 .body strong';
+    await centered(word);
+    const highlight = () => page.evaluate(() => CSS.highlights?.get('linked-hit')?.values().next().value?.toString());
+    if (await page.evaluate(() => !!CSS.highlights)) assert.equal(await highlight(), 'VoiceOver');
+    await capture('passage');
+    await button('Back').click();
+    await rows.first().waitFor();
+    assert.equal(await field.inputValue(), 'voiceover');
+    assert.equal(await highlight(), undefined);
+    const finish = holdRefresh();
+    await rows.first().click();
+    const checking = page.locator('.thread-refresh');
+    await checking.waitFor();
+    finish();
+    await centered(word);
+    if (name === 'phone') {
+      // Once the reader scrolls, removing the loading strip should
+      // preserve the position they chose instead of reapplying the hit.
+      await button('Back').click();
+      const finishReading = holdRefresh();
+      await rows.first().click();
+      await checking.waitFor();
+      const before = await page.evaluate(() => scrollY);
+      await page.mouse.wheel(0, 215);
+      await page.waitForFunction(y => scrollY > y + 150, before);
+      const moved = await page.evaluate(() => scrollY);
+      finishReading();
+      await checking.waitFor({ state: 'detached' });
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - moved) < 3);
+    } else {
+      await query.fill('on a tablet');
+      await query.press('Shift+Enter');
+      await results.first().click();
+      const heading = '#message-m1 .body h2';
+      await centered(heading);
+      const length = await page.evaluate(() => { scrollTo(0, 0); return history.length; });
+      await results.first().click();
+      await centered(heading);
+      assert.equal(await page.evaluate(() => history.length), length);
+      await query.fill('voiceover');
+      await query.press('Shift+Enter');
+      await results.first().click();
+      await centered(word);
+      if (await page.evaluate(() => !!CSS.highlights)) assert.equal(await highlight(), 'VoiceOver');
+      await capture('sidebar-passage');
+    }
+    assert.ok(!await page.evaluate(() => /voiceover/i.test(JSON.stringify([location.href, localStorage, sessionStorage, history.state]))));
+    await page.reload();
+    await page.locator('#message-m1[tabindex="-1"]').waitFor();
+    assert.equal(await highlight(), undefined, 'copied links and reloads have no private search hint');
     await page.close();
   }
   assert.deepEqual(errors, []);

@@ -7,14 +7,23 @@ import { useToastSwipe } from "./useToastSwipe";
 import { SheetHandle } from "./SheetHandle";
 import { IconCheck, IconClose, IconCopy } from "./Icons";
 
-export function Link({ href, children, className, onClick, resumeFrom, ...rest }: { href: string; resumeFrom?: string; children: ReactNode; className?: string; onClick?: () => void } & Record<string, unknown>) {
+type LinkProps = {
+  href: string;
+  children: ReactNode;
+  className?: string;
+  onClick?: () => void;
+  resumeFrom?: string;
+  passage?: string;
+} & Record<string, unknown>;
+
+export function Link({ href, children, className, onClick, resumeFrom, passage, ...rest }: LinkProps) {
   return (
     <a
       href={href}
       className={className}
       onClick={(e) => {
         onClick?.();
-        onLinkClick(e, resumeFrom);
+        onLinkClick(e, { resumeFrom, passage });
       }}
       {...rest}
     >

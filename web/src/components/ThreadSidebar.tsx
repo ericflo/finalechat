@@ -345,7 +345,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
         else links[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
         {senders ? (
-          <SidebarMessages search={messages} pattern={pattern} now={now} files={!!senders.with_files} onPick={onPick} />
+          <SidebarMessages search={messages} term={term} pattern={pattern} now={now} files={!!senders.with_files} onPick={onPick} />
         ) : <>
           {(liveStatus === "unavailable" || liveStatus === "partial") &&
             <LiveProblem partial={liveStatus === "partial"} hasRows={!!shown} />}
