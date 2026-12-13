@@ -1550,6 +1550,18 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .sidebar-detail .dot { background: var(--green); width: 7px; height: 7px; margin: 0 6px 1px 0; }
 .sidebar-detail b { color: var(--accent-strong); font-weight: 600; }
 .sidebar-detail[data-kind="failed"] b { color: var(--red-text); }
+/* A quiet thread can share its line with a preview on desktop. Allocate
+   room to the subject, badges and time before spending any on the preview. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .sidebar-list[data-compact] .sidebar-row { padding: 2px 7px; min-height: 32px; }
+  .sidebar-list[data-compact] [data-brief] { display: flex; align-items: center; gap: 7px; }
+  .sidebar-list[data-compact] [data-brief] .sidebar-line { display: contents; }
+  .sidebar-list[data-compact] [data-brief] strong { flex: 0 1 auto; font-size: 14px; }
+  .sidebar-list[data-compact] [data-brief] time { order: 1; margin-left: auto; flex: none; }
+  .sidebar-list[data-compact] [data-brief] .sidebar-detail {
+    min-width: 0; flex: 1 1 0; font-size: 12px; margin-top: 0; color: var(--text-3);
+  }
+}
 @media (any-pointer: coarse) {
   .sidebar-row { min-height: 48px; }
   .switch-filters { min-height: 44px; }

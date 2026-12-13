@@ -1,4 +1,5 @@
 import { messageExcerpt } from "../lib/messageExcerpt";
+import { useInboxDensity } from "../lib/appearance";
 import { lastReadingEntry, previousThread, readingPosition } from "../lib/threadPlace";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
@@ -184,6 +185,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
   const firstResult = () => list.current?.querySelector<HTMLElement>("a, button:enabled")?.focus();
   const shown = counts[filter];
   const inSheet = !!onPick;
+  const compact = useInboxDensity() === "Compact" && !inSheet && !term;
   // Measure the full list once, before filtering. Short lists stay near
   // the thumb and typing does not move the search box. CSS still handles
   // a smaller viewport when the keyboard opens or the screen rotates.
@@ -274,7 +276,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
           </button>
         ))}
       </div>
-      <div ref={list} className="sidebar-list" onPointerEnter={touch} onPointerDown={touch} onFocus={touch} onScroll={touch} onKeyDown={e => {
+      <div ref={list} className="sidebar-list" data-compact={compact || undefined} onPointerEnter={touch} onPointerDown={touch} onFocus={touch} onScroll={touch} onKeyDown={e => {
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
@@ -356,8 +358,10 @@ function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
   const field = detail && !excerpt ? sessionMatch(thread, detail) : undefined;
   const hit = excerpt || field?.value;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
+  const brief = state === "idle" && !draft && !reading && !pending;
   return (
     <Link href={path} resumeFrom={from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
+      data-brief={brief || undefined}
       onClickCapture={current && onPick && !pending ? (e: React.MouseEvent) => {
         if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
       } : undefined}>

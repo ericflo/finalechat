@@ -418,9 +418,30 @@ try {
       assert.match(await current.textContent(), /Checkout race fix/);
       assert.equal(await nav.locator('.sidebar-row').count(), 7);
       await shot('desktop-conversation');
+      // Change the existing density setting as another tab would. Keep
+      // actionable updates, drafts and search hits on their own line.
+      const density = compact => page.evaluate(compact => {
+        const key = 'fc.inboxDensity';
+        if (compact) localStorage.setItem(key, 'Compact');
+        else localStorage.removeItem(key);
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+      }, compact);
+      const quiet = nav.locator('a[href="/t/h"]');
+      const rowHeight = el => el.getBoundingClientRect().height;
+      const fullHeight = await quiet.evaluate(rowHeight);
+      await density(true);
+      await nav.locator('.sidebar-list[data-compact]').waitFor();
+      assert.ok(await quiet.evaluate(rowHeight) < fullHeight);
+      assert.ok(await nav.locator('.needs-you').first().evaluate(rowHeight) > await quiet.evaluate(rowHeight));
+      assert.ok(await nav.locator('.unread').first().evaluate(rowHeight) > await quiet.evaluate(rowHeight));
+      assert.ok(await nav.locator('.sidebar-row').evaluateAll(rows => rows.every(row =>
+        row.scrollWidth <= row.clientWidth + 1 && row.clientHeight >= 30 &&
+        row.querySelector('time').getBoundingClientRect().right <= row.getBoundingClientRect().right)));
+      await shot('desktop-compact-sidebar');
       await input.fill('What happens if both requests succeed?');
       await filter.fill('Release');
       assert.equal(await nav.locator('.sidebar-row').count(), 1);
+      assert.equal(await nav.locator('.sidebar-list[data-compact]').count(), 0);
       await filter.press('ArrowDown');
       await page.keyboard.press('Enter');
       await page.locator('.messages [data-question-id=q1]').waitFor();
@@ -431,6 +452,9 @@ try {
       await page.setViewportSize({ width: 960, height: 820 });
       await page.emulateMedia({ colorScheme: 'dark' });
       await shot('tablet-landscape-question');
+      assert.ok(await nav.locator('a[href="/t/a"]').evaluate(rowHeight) > await quiet.evaluate(rowHeight));
+      await density(false);
+      await nav.locator('.sidebar-list[data-compact]').waitFor({ state: 'detached' });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await nav.getByRole('link', { name: /Checkout race fix/ }).click();
       await page.locator('#message-a4').waitFor();
