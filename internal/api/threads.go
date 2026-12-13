@@ -333,6 +333,43 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"thread": updated})
 }
 
+func parseThreadIDs(raw []string) ([]uuid.UUID, error) {
+	if len(raw) == 0 || len(raw) > 100 {
+		return nil, errValidation("ids must contain between 1 and 100 thread ids.")
+	}
+	ids := make([]uuid.UUID, 0, len(raw))
+	for _, value := range raw {
+		id, err := parseUUID(value)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// POST /api/v1/threads/lookup reads a batch without changing read state.
+func (s *Server) handleLookupThreads(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	ids, err := parseThreadIDs(req.IDs)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	threads, err := s.store.LookupThreads(r.Context(), principalFrom(r.Context()).user.ID, ids)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"threads": threads})
+}
+
 // bulkThreadsRequest is the body for POST /api/v1/threads/bulk.
 type bulkThreadsRequest struct {
 	IDs      []string     `json:"ids"`
@@ -356,18 +393,10 @@ func (s *Server) handleBulkThreads(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if len(req.IDs) == 0 || len(req.IDs) > 100 {
-		writeError(w, errValidation("ids must contain between 1 and 100 thread ids."))
+	ids, err := parseThreadIDs(req.IDs)
+	if err != nil {
+		writeError(w, err)
 		return
-	}
-	ids := make([]uuid.UUID, 0, len(req.IDs))
-	for _, raw := range req.IDs {
-		id, err := parseUUID(raw)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		ids = append(ids, id)
 	}
 	if req.MarkRead.Set && !req.MarkRead.Value {
 		writeError(w, errValidation("mark_read must be true when present."))

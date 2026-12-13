@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -2167,6 +2168,22 @@ func TestBulkThreads(t *testing.T) {
 	if len(threads) != 1 || str(threads[0].(map[string]any), "id") != id1 {
 		t.Fatalf("expected only the owned thread, got %v", out)
 	}
+
+	// Looking up older threads has the same ownership and ID rules. It
+	// includes archived rows, deduplicates IDs and leaves read state alone.
+	const lookup = "/api/v1/threads/lookup"
+	before := threadJSON(id1)
+	out = a.must(http.StatusOK, "POST", lookup, map[string]any{"ids": []string{id1, foreign.ID.String(), ghost, id1}})
+	threads = out["threads"].([]any)
+	if len(threads) != 1 || !reflect.DeepEqual(threads[0], before) || !reflect.DeepEqual(threadJSON(id1), before) {
+		t.Fatalf("unexpected thread lookup: %v", out)
+	}
+	if out := a.must(200, "POST", lookup, map[string]any{"ids": []string{ghost, foreign.ID.String()}}); len(out["threads"].([]any)) != 0 {
+		t.Fatalf("expected empty lookup: %v", out)
+	}
+	a.must(404, "POST", lookup, map[string]any{"ids": []string{"invalid"}})
+	a.must(422, "POST", lookup, map[string]any{"ids": []string{}})
+	a.must(422, "POST", lookup, map[string]any{"ids": make([]string, 101)})
 
 	// Validation failures.
 	for name, body := range map[string]any{

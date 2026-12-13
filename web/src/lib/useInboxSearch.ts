@@ -22,6 +22,9 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
   const archived = view === "archived";
   const archiveReady = useStore(s => s.archivedLoaded);
   const cursor = useStore(s => archived ? s.archivedCursor : s.inboxCursor);
+  // Once every reported session has a row, paging older inbox threads
+  // cannot add anything to Active. Keep the pager if a lookup failed.
+  const liveComplete = useStore(s => view === "live" && Object.keys(s.live).every(id => s.threads[id]));
   const searchInput = useRef<HTMLInputElement>(null);
   const term = query.trim();
   const searching = term.length > 0;
@@ -88,7 +91,7 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
     return all.filter(t => hits?.has(t.id) || matchesThread(t, match));
   }, [all, match, result, searchDone]);
 
-  const more = searching ? searchDone && !!(result.hits?.active || result.hits?.archived) : !!cursor;
+  const more = searching ? searchDone && !!(result.hits?.active || result.hits?.archived) : !!cursor && !liveComplete;
   const archivePending = browseArchive && !archiveReady && !pageFailed && !loadingPage;
   const status = !searchDone ? "Searching…"
     : !result.hits ? "Only loaded threads"

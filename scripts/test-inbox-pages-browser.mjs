@@ -29,7 +29,7 @@ try {
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      window.EventSource = class extends EventTarget { close() {} };
+      window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
     });
     const entries = ['Launch day', 'Billing dashboard', 'Launch checklist', 'Settings review', 'Launch notes', 'Launch rehearsal', 'Launch preview', 'Launch planning']
@@ -39,6 +39,11 @@ try {
     let fail = false;
     let delay = false;
     const requests = [];
+    let live = [];
+    let failLookup = false;
+    const lookups = [];
+    let releaseLookup;
+    const held = new Promise(resolve => { releaseLookup = resolve; });
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       assert.equal(url.origin, base);
@@ -47,6 +52,15 @@ try {
       const json = (data, status = 200) => route.fulfill({ json: data, status });
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: {}, features: [] });
+      if (p === '/live-sessions') return json({ sessions: live.map(thread_id => ({ thread_id, label: 'Active session' })) });
+      if (p === '/threads/lookup') {
+        assert.equal(route.request().method(), 'POST');
+        const { ids } = route.request().postDataJSON();
+        lookups.push(ids);
+        if (failLookup) return json({ error: { message: 'Unavailable' } }, 503);
+        await held;
+        return json({ threads: entries.filter(t => ids.includes(t.id)) });
+      }
       if (p === '/threads') {
         const archived = url.searchParams.has('archived');
         const q = url.searchParams.get('q') || '';
@@ -115,6 +129,40 @@ try {
     await search.fill('');
     assert.equal(await page.getByText('Late response').count(), 0);
     assert.equal(await page.getByRole('alert').count(), 0);
+    assert.deepEqual(lookups, []);
+    // Two running sessions are past the first page. One more is archived.
+    await page.evaluate(() => localStorage.clear());
+    live = ['2', '3', '4'];
+    failLookup = true;
+    delay = false;
+    const failed = page.waitForResponse('**/threads/lookup');
+    await page.goto(base + '/?view=live');
+    assert.equal((await failed).status(), 503);
+    await button('Load older threads').waitFor();
+    assert.deepEqual(lookups, [['2', '3', '4']]);
+    failLookup = false;
+    const retried = page.waitForRequest('**/threads/lookup');
+    await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
+    await button('Load older threads').waitFor();
+    await retried;
+    // A newer event wins while the missing rows are still loading.
+    await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('thread.updated', {
+      data: JSON.stringify({ thread }),
+    })), { ...entries[2], title: 'Verify launch checklist' });
+    await page.getByText('Verify launch checklist').waitFor();
+    releaseLookup();
+    await page.getByText('Settings review').waitFor();
+    assert.deepEqual(await titles(), ['Verify launch checklist', 'Settings review']);
+    assert.equal(await button('Load older threads').count(), 0);
+    await capture('active');
+    await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
+    assert.equal(lookups.length, 2, 'known sessions were requested again');
+    // The background lookup neither advances nor consumes page two.
+    await page.getByRole('button', { name: /^All/ }).click();
+    await button('Load older threads').click();
+    await button('Load older threads').waitFor({ state: 'detached' });
+    assert.deepEqual(requests.at(-1), { archived: false, q: '', offset: 2 });
+    assert.deepEqual(await titles(), entries.slice(0, 4).map(t => t.title));
     await page.close();
   }
   assert.deepEqual(errors, []);

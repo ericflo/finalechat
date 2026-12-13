@@ -94,6 +94,8 @@ export const api = {
     const suffix = qs.toString() ? `?${qs}` : "";
     return request<{ threads: Thread[]; next_cursor?: string }>("GET", `${base}/threads${suffix}`, undefined, { signal });
   },
+  lookupThreads: (ids: string[], signal: AbortSignal) =>
+    request<{ threads: Thread[] }>("POST", `${base}/threads/lookup`, { ids }, { signal }),
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
   setMessageSaved: (id: string, saved: boolean) =>
     request<{ message_id: string; thread_id: string; saved: boolean }>("PUT", `${base}/messages/${encodeURIComponent(id)}/saved`, { saved }),

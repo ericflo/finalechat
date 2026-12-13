@@ -171,6 +171,7 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === "function" ? patch(state) : patch;
   if (next.user !== undefined && (!next.user || !state.user || next.user.id !== state.user.id)) {
     session++;
+    liveLookup?.abort();
     loading.clear();
     forgetUploads();
     forgetSearches();
@@ -611,6 +612,7 @@ export async function loadInbox(): Promise<void> {
       };
     });
     applyCounts(me.counts);
+    if (partial && !liveLookup) void loadLiveThreads();
     starsRequest?.abort();
     if (partial && page[0]?.starred !== undefined) {
       starsRequest = new AbortController();
@@ -1021,11 +1023,13 @@ function forgetThreads(ids: string[]) {
   set((s) => {
     const threads = { ...s.threads };
     const drafts = { ...s.drafts };
+    const live = { ...s.live };
     const messages = { ...s.messages };
     const threadQuestions = { ...s.threadQuestions };
     const threadLoaded = { ...s.threadLoaded };
     for (const id of gone) {
       delete threads[id];
+      delete live[id];
       delete drafts[id];
       delete messages[id];
       delete threadQuestions[id];
@@ -1035,7 +1039,7 @@ function forgetThreads(ids: string[]) {
     for (const [key, draft] of Object.entries(questionDrafts)) {
       if (gone.has(draft.threadId)) delete questionDrafts[key];
     }
-    return { threads, drafts, questionDrafts, messages, threadQuestions, threadLoaded, pending: s.pending.filter((q) => !gone.has(q.thread_id)) };
+    return { threads, live, drafts, questionDrafts, messages, threadQuestions, threadLoaded, pending: s.pending.filter((q) => !gone.has(q.thread_id)) };
   });
   if (state.user) for (const id of gone) {
     legacyDrafts.delete(id);
@@ -1319,6 +1323,35 @@ function currentThreadId() {
 // that simply goes away (its connector lapses) does not, so the list is also
 // read again every so often while the app is on screen.
 
+// A connected session may not have posted recently. Fill only the gaps
+// in a paged inbox without fetching message history or moving its cursor.
+let liveLookup: AbortController | undefined;
+async function loadLiveThreads() {
+  liveLookup?.abort();
+  if (!state.inboxCursor || !state.user) return;
+  const missing = Object.keys(state.live).filter(id => !state.threads[id]);
+  if (!missing.length) return;
+  const request = new AbortController();
+  liveLookup = request;
+  const source = rest();
+  try {
+    for (let i = 0; i < missing.length; i += 100) {
+      const ids = missing.slice(i, i + 100).filter(id => state.live[id] && !state.threads[id]);
+      if (!ids.length) continue;
+      const { threads } = await api.lookupThreads(ids, request.signal);
+      if (request.signal.aborted || source.session !== session) return;
+      // A newer live list, a deletion or a real-time update wins.
+      const found = threads.filter(t => ids.includes(t.id) && state.live[t.id] && !state.threads[t.id]);
+      if (found.length) upsertThreads(found, source, true);
+    }
+  } catch {
+    // During rollouts or offline the normal pager still works. The
+    // next live refresh will retry only the unresolved threads.
+  } finally {
+    if (liveLookup === request) liveLookup = undefined;
+  }
+}
+
 let liveInFlight: Promise<void> | null = null;
 let liveAgain = false;
 let liveTimer: number | undefined;
@@ -1338,6 +1371,7 @@ export function refreshLive(): Promise<void> {
       for (const l of sessions ?? []) live[l.thread_id] = l;
       const same = Object.keys(live).length === Object.keys(state.live).length && Object.entries(live).every(([id, l]) => JSON.stringify(state.live[id]) === JSON.stringify(l));
       if (!same) set({ live });
+      if (!same || !liveLookup) void loadLiveThreads();
     } catch (e) {
       // A server without the endpoint has no running sessions to show.
       if (started === session && e instanceof APIError && e.status === 404) set({ live: {} });

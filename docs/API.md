@@ -670,6 +670,16 @@ Returns `{"thread": {...}}`.
 Deletes the thread with all its messages and questions. Returns `{"ok": true}`
 and emits `thread.deleted`.
 
+### POST /threads/lookup
+
+Read up to 100 conversations by ID in one request, including archived
+threads. Send `{"ids":["<thread UUID>", "..."]}`. The response contains a
+`threads` array with one entry per matching thread in no particular order.
+Looking up a thread leaves its read state unchanged.
+
+Supply 1 to 100 IDs. Missing threads and threads owned by another account
+are skipped. A malformed UUID returns 404.
+
 ### POST /threads/bulk
 
 Archives/unarchives, mutes/unmutes, marks read, or deletes many threads in

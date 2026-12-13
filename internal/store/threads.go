@@ -200,6 +200,32 @@ func (s *Store) GetThreadByExternalID(ctx context.Context, userID uuid.UUID, ext
 	return scanThread(s.pool.QueryRow(ctx, "SELECT "+threadColumns+" FROM threads t WHERE t.user_id = $1 AND t.external_id = $2", userID, externalID))
 }
 
+// LookupThreads reads the caller's threads by ID without advancing an
+// inbox cursor. Deleted and foreign IDs are indistinguishable.
+func (s *Store) LookupThreads(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) ([]*Thread, error) {
+	rows, err := s.pool.Query(ctx, "SELECT "+threadColumns+" FROM threads t WHERE t.user_id = $1 AND t.id = ANY($2::uuid[])", userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return scanThreads(rows)
+}
+
+func scanThreads(rows pgx.Rows) ([]*Thread, error) {
+	defer rows.Close()
+	out := []*Thread{}
+	for rows.Next() {
+		t, err := scanThread(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ThreadFilter narrows ListThreads.
 type ThreadFilter struct {
 	// Archived selects archived (true) or active (false) threads.
@@ -251,16 +277,8 @@ func (s *Store) ListThreads(ctx context.Context, userID uuid.UUID, f ThreadFilte
 	if err != nil {
 		return nil, nil, err
 	}
-	defer rows.Close()
-	out := []*Thread{}
-	for rows.Next() {
-		t, err := scanThread(rows)
-		if err != nil {
-			return nil, nil, err
-		}
-		out = append(out, t)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := scanThreads(rows)
+	if err != nil {
 		return nil, nil, err
 	}
 	var next *Cursor
@@ -423,19 +441,7 @@ func (s *Store) BulkUpdateThreads(ctx context.Context, userID uuid.UUID, ids []u
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []*Thread{}
-	for rows.Next() {
-		t, err := scanThread(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return scanThreads(rows)
 }
 
 // BulkDeleteThreads removes every owned thread in ids. Like BulkUpdateThreads
