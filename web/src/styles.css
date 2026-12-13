@@ -667,7 +667,9 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .att-image img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
 .att-image:active { transform: scale(0.99); }
 .att-grid:not(.single) .att-image { aspect-ratio: 1; }
-.att-more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5); color: #fff; font-weight: 700; font-size: 20px; }
+.att-grid.trio .att-image:first-child { grid-row: span 2; height: 100%; aspect-ratio: auto; }
+.att-grid.trio .att-image:first-child img { position: absolute; inset: 0; }
+.att-grid.many { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .att-file { display: grid; grid-template-columns: 20px 1fr auto 18px; align-items: center; gap: 10px; margin-top: 6px; padding: 9px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); color: inherit; font-size: 14px; }
 .att-file:hover { text-decoration: none; border-color: var(--border-strong); }
 .att-file svg { width: 18px; height: 18px; color: var(--text-2); }
@@ -678,28 +680,68 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .bubble.has-media { padding: 6px; }
 .bubble.has-media .md { padding: 4px 8px 2px; }
 
-.viewer { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.92); display: flex; flex-direction: column; animation: fade-in 0.15s; }
-.viewer-bar { display: flex; align-items: center; gap: 6px; padding: calc(8px + var(--sat)) 10px 8px; color: #fff; }
-.viewer-bar .icon-btn { color: #fff; }
-.viewer-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.viewer-title .att-meta { color: rgba(255,255,255,0.6); }
+/* The dialog owns focus and scroll. Both bars sit outside the image, so
+   controls never cover the first or last line of a screenshot. */
+.viewer {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  border: 0; padding: 0; margin: 0; color: #f5f5fa; background: #0c0c10; overflow: hidden;
+  color-scheme: dark; animation: fade-in .15s;
+}
+.viewer[open] { display: flex; flex-direction: column; }
+.viewer::backdrop { background: #0c0c10; }
+.viewer :focus-visible { outline-color: #b2adff; outline-offset: -2px; }
+.viewer-bar, .viewer-controls {
+  display: flex; flex: none; align-items: center; gap: 8px; padding-inline: calc(10px + var(--sal)) calc(10px + var(--sar));
+  padding-block: calc(6px + var(--sat)) 6px; background: #141419; border-bottom: 1px solid #ffffff14;
+}
+.viewer .icon-btn { width: 44px; height: 44px; color: inherit; border-radius: 12px; }
+.viewer .icon-btn svg { width: 21px; height: 21px; }
+.viewer .icon-btn[aria-disabled="true"] { opacity: .35; cursor: default; }
+.viewer-title { flex: 1; min-width: 0; text-align: center; font-size: 14px; font-weight: 600; }
+.viewer-title > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-title .att-meta { font-size: 12px; color: #b4b4c1; }
 .viewer-next svg { transform: rotate(180deg); }
-.viewer-bar .icon-btn:disabled { opacity: 0.3; }
 .viewer-body { flex: 1; position: relative; overflow: hidden; touch-action: none; }
+.viewer-body img { cursor: zoom-in; }
+.viewer-body.zoomed img { cursor: grab; }
+.viewer-body.zoomed img:active { cursor: grabbing; }
+.viewer-controls {
+  container-type: inline-size; justify-content: space-between; padding-block: 7px calc(7px + var(--sab));
+  border-top: 1px solid #ffffff14; border-bottom: 0; font-variant-numeric: tabular-nums;
+}
+.viewer-group { display: flex; align-items: center; font-size: 14px; font-weight: 600; }
+.viewer-group:only-child { margin: auto; }
+.viewer-count, .viewer-fit { min-width: 52px; text-align: center; }
+.viewer-fit { color: #c9c6ff; height: 44px; border-radius: 10px; }
+.viewer-picker { display: none; }
+@container (min-width: 700px) {
+  .viewer-picker { display: flex; gap: 6px; }
+  .viewer-picker button { width: 44px; height: 44px; padding: 2px; border-radius: 9px; border: 2px solid transparent; }
+  .viewer-picker img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 5px; }
+  .viewer-picker button[aria-current="true"] { border-color: #a49cff; }
+  .viewer-picker button:not([aria-current="true"]):not(:hover):not(:focus-visible) { opacity: .64; }
+}
+@media (hover: hover) {
+  .viewer .icon-btn:not([aria-disabled="true"]):hover, .viewer-fit:hover { background: #ffffff18; }
+}
+@media (max-height: 500px) {
+  .viewer-bar, .viewer-controls { padding-block: 2px; }
+  .viewer-bar { padding-top: var(--sat); }
+  .viewer-controls { padding-bottom: var(--sab); }
+}
 /* The images sit side by side in a strip, each filling the body; the strip
    slides to bring one into view. While a finger drags it the strip follows
    exactly (the transition is turned off inline); let go, it eases to rest. */
 .viewer-track { position: absolute; inset: 0; transition: transform 0.32s var(--ease); will-change: transform; }
 /* Everything in a slide shares one cell, so the thumbnail that stands in
    while an image loads sits exactly where the image will. */
-.viewer-slide { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 0 0 calc(12px + var(--sab)); }
+.viewer-slide { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
 .viewer-slide > * { grid-area: 1 / 1; }
 .viewer-slide img { max-width: 100%; max-height: 100%; object-fit: contain; will-change: transform; }
 /* Over the image, in the middle, and only once a load has taken a moment. */
 .viewer-loading { width: 40px; height: 40px; border-radius: 50%; background: rgba(0,0,0,0.55); display: grid; place-items: center; pointer-events: none; opacity: 0; animation: fade-in 0.2s 0.3s forwards; }
 .viewer-loading .spinner { border-color: rgba(255,255,255,0.3); border-top-color: #fff; }
 .viewer-failed { color: rgba(255,255,255,0.7); font-size: 14px; }
-.viewer-hint { position: absolute; bottom: calc(14px + var(--sab)); left: 0; right: 0; text-align: center; color: rgba(255,255,255,0.55); font-size: 12px; pointer-events: none; }
 
 .upload-tray { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; max-width: 760px; margin: 0 auto; }
 .upload-item { position: relative; flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: center; color: var(--text-2); }

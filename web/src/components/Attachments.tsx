@@ -1,15 +1,13 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Attachment } from "../lib/types";
 import { toast } from "../lib/store";
-import { IconBack, IconClose, IconDownload, IconFile } from "./Icons";
+import { IconBack, IconClose, IconDownload, IconFile, IconMinus, IconPlus } from "./Icons";
 
 export function humanSize(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
-
-const maxTiles = 4;
 
 /** What the viewer shows for an image: its compressed display copy when it
  * has one. The original stays behind `url`, for the download button. */
@@ -37,20 +35,18 @@ function warm(a: Attachment | undefined) {
 export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen: (images: Attachment[], index: number) => void }) {
   const images = items.filter((a) => a.kind === "image");
   const files = items.filter((a) => a.kind !== "image");
-  const shown = images.length > maxTiles ? images.slice(0, maxTiles) : images;
-  const extra = images.length - shown.length;
+  const layout = images.length === 1 ? "single" : images.length === 3 ? "trio" : images.length > 4 ? "many" : "";
   return (
     <>
       {images.length > 0 && (
-        <div className={`att-grid ${images.length === 1 ? "single" : ""}`}>
-          {shown.map((a, i) => {
+        <div className={`att-grid ${layout}`}>
+          {images.map((a, i) => {
             const w = a.thumb_width || a.width || 4;
             const h = a.thumb_height || a.height || 3;
             // A long screenshot or a panorama shows its start: the server
             // makes its thumbnail of that, at no more than 2:5 or 3:1. A
             // thumbnail from before it did is held to the same shape.
             const shape = between(w / h, 2 / 5, 3);
-            const last = i === shown.length - 1 && extra > 0;
             return (
               <button
                 key={a.id}
@@ -58,10 +54,10 @@ export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen:
                 className="att-image"
                 style={images.length === 1 ? { aspectRatio: `${shape}` } : undefined}
                 onClick={() => onOpen(images, i)}
-                aria-label={last ? `Open ${a.filename} and ${extra} more` : `Open ${a.filename}`}
+                aria-label={`Open ${a.filename}`}
+                title={a.filename}
               >
                 <img src={a.thumb_url ?? a.url} alt={a.filename} loading="lazy" decoding="async" />
-                {last && <span className="att-more">+{extra}</span>}
               </button>
             );
           })}
@@ -212,13 +208,22 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
   const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
   const onSettled = useCallback((id: string) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []);
   const [view, setView] = useState<View>(atRest);
+  const lastTap = useRef(0);
   const go = (delta: number) => {
     const next = i + delta;
-    if (next < 0 || next >= items.length) return;
+    if (next < 0 || next >= items.length || next === i) return;
+    lastTap.current = 0;
     setI(next);
     setFrom(delta);
     setView(atRest);
-    setSpan(([lo, hi]) => [Math.min(lo, next - 1), Math.max(hi, next + 1)]);
+    // Jumping through the thumbnails should neither animate through nor
+    // fetch all the intervening full-size images.
+    if (Math.abs(delta) > 1) {
+      setGlide("none");
+      setSpan([next - 1, next + 1]);
+    } else {
+      setSpan(([lo, hi]) => [Math.min(lo, next - 1), Math.max(hi, next + 1)]);
+    }
   };
   // Fetching ahead goes in order of need: the image on screen, then its
   // neighbours (mounted below), then one further along the way being swiped.
@@ -227,11 +232,11 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
   const neighbour = items[i + ahead];
   const further = here && (!neighbour || settled.has(neighbour.id)) ? items[i + 2 * ahead] : undefined;
   useEffect(() => warm(further), [further]);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<Gesture | null>(null);
-  const lastTap = useRef(0);
 
   /** The distance from one image's resting place to the next. */
   const stride = () => (bodyRef.current?.clientWidth ?? 0) + slideGap;
@@ -247,22 +252,16 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
   const pastEnd = (x: number) => (x > 0 && i === 0) || (x < 0 && i === items.length - 1);
   const pull = (x: number) => (pastEnd(x) ? x * edgeGive : x);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-      setGlide("");
-      go(e.key === "ArrowRight" ? 1 : -1);
-    };
-    window.addEventListener("keydown", onKey);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
+    dialog.showModal();
     return () => {
-      window.removeEventListener("keydown", onKey);
+      dialog.close();
       document.body.style.overflow = overflow;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, i]);
+  }, []);
 
   /** How image `item` sits in the viewer: `fill` is the zoom at which it is
    * as wide as the viewer (more than 1 only for an image much taller than
@@ -273,27 +272,24 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     const el = bodyRef.current;
     const iw = item.display_width || item.width || 0;
     const ih = item.display_height || item.height || 0;
-    if (!el || !iw || !ih || !el.clientWidth || !el.clientHeight) return { fill: 1, most: 5 };
-    // The image is fitted inside its slide, which keeps clear of the bottom.
-    const slide = trackRef.current?.querySelector(".viewer-slide");
-    const w = el.clientWidth;
-    const h = el.clientHeight - (slide ? parseFloat(getComputedStyle(slide).paddingBottom) || 0 : 0);
+    const w = el?.clientWidth ?? 0;
+    const h = el?.clientHeight ?? 0;
+    if (!w || !h || !iw || !ih) return { fill: 1, most: 5, width: w, height: h };
     const fit = Math.min(1, w / iw, h / ih);
     const fill = w / (iw * fit);
     const cover = Math.max(fill, h / (ih * fit));
-    return { fill: Math.min(fill, 1 / fit), most: Math.max(5, Math.min(2 * cover, 2 / fit)) };
+    return { fill: Math.min(fill, 1 / fit), most: Math.max(5, Math.min(2 * cover, 2 / fit)), width: iw * fit, height: ih * fit };
   };
 
   const clamp = (v: View): View => {
-    const scale = Math.min(zoomRange().most, Math.max(1, v.scale));
-    if (scale === 1) return { scale: 1, x: 0, y: 0 };
-    const el = bodyRef.current;
-    const w = el?.clientWidth ?? 0;
-    const h = el?.clientHeight ?? 0;
-    // Keep the image covering the viewport while zoomed.
-    const maxX = (w * (scale - 1)) / 2;
-    const maxY = (h * (scale - 1)) / 2;
-    return { scale, x: Math.min(maxX, Math.max(-maxX, v.x)), y: Math.min(maxY, Math.max(-maxY, v.y)) };
+    const { most, width, height } = zoomRange();
+    const scale = between(v.scale, 1, most);
+    if (scale === 1) return atRest;
+    // Bound the pan by the fitted image, not by the slide. A portrait image
+    // on a wide desktop can stay narrower than the screen even when enlarged.
+    const maxX = Math.max(0, (width * scale - (bodyRef.current?.clientWidth ?? 0)) / 2);
+    const maxY = Math.max(0, (height * scale - (bodyRef.current?.clientHeight ?? 0)) / 2);
+    return { scale, x: between(v.x, -maxX, maxX), y: between(v.y, -maxY, maxY) };
   };
 
   const zoomAt = (factor: number, cx: number, cy: number, base: View = view) => {
@@ -403,6 +399,10 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
       if (step) go(step);
       return;
     }
+    if (e.type === "pointercancel") {
+      if (view.scale === 1) setView(atRest);
+      return;
+    }
     if (g.start.scale === 1 && view.y > 90) {
       onClose();
       return;
@@ -428,40 +428,80 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     }
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
+  const zoom = (factor: number) => {
+    const rect = bodyRef.current?.getBoundingClientRect();
+    if (rect) zoomAt(factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+  const jump = (next: number) => {
+    setGlide("");
+    go(next - i);
   };
 
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    if (!event.deltaY || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    zoomAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX, event.clientY);
+  });
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    // Keep plain left/right for paging, even while zoomed. Shift and the
+    // arrow keys pan a magnified screenshot without needing a pointer.
+    if (event.shiftKey && view.scale > 1 && event.key.startsWith("Arrow")) {
+      event.preventDefault();
+      const dx = event.key === "ArrowLeft" ? 80 : event.key === "ArrowRight" ? -80 : 0;
+      const dy = event.key === "ArrowUp" ? 80 : event.key === "ArrowDown" ? -80 : 0;
+      setView(clamp({ ...view, x: view.x + dx, y: view.y + dy }));
+      return;
+    }
+    switch (event.key) {
+      case "ArrowLeft": jump(i - 1); break;
+      case "ArrowRight": jump(i + 1); break;
+      case "Home": jump(0); break;
+      case "End": jump(items.length - 1); break;
+      case "+":
+      case "=": zoom(1.5); break;
+      case "-": zoom(1 / 1.5); break;
+      case "0": setView(atRest); break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  const onResize = useEffectEvent(() => {
+    if (view.scale > 1) setView(clamp(view));
+  });
+  useEffect(() => {
+    const body = bodyRef.current!;
+    const resize = new ResizeObserver(onResize);
+    resize.observe(body);
+    body.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      body.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKey);
+      resize.disconnect();
+    };
+  }, []);
+
   return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-label={item.filename}>
+    <dialog ref={dialogRef} className="viewer" aria-label="Image viewer" aria-description="Arrow keys change image. Plus and minus zoom, Shift and arrow keys pan, and zero fits the image." onCancel={(e) => {
+      e.preventDefault();
+      onClose();
+    }}>
       <div className="viewer-bar">
-        <span className="viewer-title">
-          {item.filename}
-          <span className="att-meta">
-            {" "}
-            · {item.width}×{item.height} · {humanSize(item.size)}
-            {items.length > 1 && ` · ${i + 1} / ${items.length}`}
-          </span>
-        </span>
-        {items.length > 1 && (
-          <>
-            <button type="button" className="icon-btn" onClick={() => go(-1)} disabled={i === 0} aria-label="Previous image">
-              <IconBack />
-            </button>
-            <button type="button" className="icon-btn viewer-next" onClick={() => go(1)} disabled={i >= items.length - 1} aria-label="Next image">
-              <IconBack />
-            </button>
-          </>
-        )}
-        <a className="icon-btn" href={item.url} download={item.filename} target="_blank" rel="noopener" aria-label="Download">
-          <IconDownload />
-        </a>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
           <IconClose />
         </button>
+        <div className="viewer-title" aria-live="polite" aria-atomic="true">
+          <div title={item.filename}>{item.filename}</div>
+          <div className="att-meta">
+            {item.width && item.height ? `${item.width} × ${item.height} · ` : ""}{humanSize(item.size)}
+          </div>
+        </div>
+        <a className="icon-btn" href={item.url} download={item.filename} target="_blank" rel="noopener" aria-label="Download" title="Download original">
+          <IconDownload />
+        </a>
       </div>
-      <div ref={bodyRef} className="viewer-body" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}>
+      <div ref={bodyRef} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div
           ref={trackRef}
           className="viewer-track"
@@ -474,8 +514,41 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
           )}
         </div>
       </div>
-      {here && view.scale === 1 && <div className="viewer-hint">{items.length > 1 ? "Swipe for the next image · " : ""}Double-tap or pinch to zoom · swipe down to close</div>}
-    </div>
+      <div className="viewer-controls">
+        {items.length > 1 && (
+          <>
+            <div className="viewer-group">
+              <button type="button" className="icon-btn" onClick={() => jump(i - 1)} aria-disabled={i === 0} aria-label="Previous image" title="Previous image (←)">
+                <IconBack />
+              </button>
+              <span className="viewer-count">{i + 1} / {items.length}</span>
+              <button type="button" className="icon-btn viewer-next" onClick={() => jump(i + 1)} aria-disabled={i === items.length - 1} aria-label="Next image" title="Next image (→)">
+                <IconBack />
+              </button>
+            </div>
+            <div className="viewer-picker" role="group" aria-label="Choose image">
+              {items.map((image, n) => (
+                <button type="button" key={image.id} aria-label={`Show ${image.filename}`} title={image.filename}
+                  aria-current={n === i} onClick={() => jump(n)}>
+                  {image.thumb_url ? <img src={image.thumb_url} alt="" loading="lazy" /> : n + 1}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="viewer-group">
+          <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (−)" aria-disabled={view.scale === 1} onClick={() => zoom(1 / 1.5)}>
+            <IconMinus />
+          </button>
+          <button type="button" className="viewer-fit" aria-label="Fit image" title="Reset zoom (0)" onClick={() => setView(atRest)}>
+            {view.scale === 1 ? "Fit" : `${Math.round(view.scale * 100)}%`}
+          </button>
+          <button type="button" className="icon-btn" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoom(1.5)}>
+            <IconPlus />
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

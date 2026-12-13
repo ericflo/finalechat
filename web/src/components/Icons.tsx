@@ -69,6 +69,9 @@ export const IconShare = (p: P) => (
 export const IconLogout = (p: P) => (
   <svg {...base} {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg>
 );
+export const IconMinus = (p: P) => (
+  <svg {...base} {...p}><path d="M5 12h14" /></svg>
+);
 export const IconPlus = (p: P) => (
   <svg {...base} {...p}><path d="M12 5v14M5 12h14" /></svg>
 );
