@@ -30,7 +30,9 @@ import { ThreadSettingsPanel } from "../components/ThreadSettings";
 import { SessionMark, StopSessionSheet } from "../components/Session";
 import { ThreadArtifacts } from "./Artifacts";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
-import { relayBlocked } from "../lib/inbox";
+import { relayBlocked, replySource } from "../lib/inbox";
+import { useChatLayout } from "../lib/appearance";
+import "./transcript.css";
 import { useLinkedQuestion } from "../components/LinkedQuestion";
 import { LinkedMessage, locateMessage, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
@@ -155,6 +157,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const stopping = useStore((s) => !!s.stopping[id]);
   const stoppable = session?.stop && !stopping ? session : null;
   const receipts = relayReceipts(thread);
+  const transcriptAgent = useChatLayout() === "Transcript" ? thread?.agent || "Agent" : undefined;
   const relayName = relay ? relayAgent(relay) : "";
   // Who runs the session and relays to that agent, by the thread's own name for it.
   const host = relayHost(thread);
@@ -594,7 +597,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         ) : null}
       />
       {markdown.reader}
-      <div ref={listRef} className="messages" onClick={markdown.onClick}
+      <div ref={listRef} className={transcriptAgent ? "messages transcript" : "messages"} onClick={markdown.onClick}
         data-visited-thread={loaded ? id : undefined}
         data-reading-thread={!atBottom && !finding && !highlightMessage && !highlightQuestion ? "" : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
@@ -609,7 +612,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
                 requestAnimationFrame(() => scrollToBottom());
               }}
               render={(m, selected) => (
-                <MessageBubble key={m.id} m={m} grouped={false} showMeta searchHit={selected}
+                <MessageBubble transcriptAgent={transcriptAgent} key={m.id} m={m} grouped={false} showMeta searchHit={selected}
                   inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} onReply={quoteReply} />
               )}
             />
@@ -658,7 +661,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
                     )}
                   </div>
                 )}
-                {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id || jumpedTo === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
+                {it.kind === "message" ? <MessageBubble transcriptAgent={transcriptAgent} m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id || jumpedTo === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
               </div>
             );
           })}
@@ -767,6 +770,7 @@ type BubbleProps = {
   /** In a relay thread: what the host agent knows about this message of the user's. */
   receipt?: RelayReceipt;
   /** The relayed agent's name ("Codex"), for receipts. */
+  transcriptAgent?: string;
   relayName?: string;
   /** The host agent's name (the thread's agent), for receipts. */
   hostName?: string;
@@ -859,7 +863,7 @@ function reportStats(meta: Record<string, unknown>): string {
 
 /** The relayed agent's own final message for one turn, verbatim: folded to
  * a line until tapped, and quotable into the composer with Reply. */
-function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, onOpen, searchHit }: BubbleProps) {
+function RelayReportBubble({ m, transcriptAgent, grouped, showMeta, inspectThread, onReply, onOpen, searchHit }: BubbleProps) {
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => { if (searchHit) setOpen(true); }, [searchHit]);
   const ref = useRef<HTMLDivElement>(null);
@@ -892,7 +896,7 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, onOpe
           </span>
           {!open && preview && <span dir="auto" className="report-line">{preview}</span>}
         </button>
-        <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
+        <MessageFooter m={m} author={transcriptAgent && who} showMeta={showMeta} inspectThread={inspectThread}
           copy={{ text, label: part ? `Copy part ${part.part} of ${part.parts}` : "Copy report" }}
           reply={onReply && lead ? { onReply, fallback: lead, label: `Reply to ${who}'s report` } : undefined} />
         {open && <div className="md body report-body" dangerouslySetInnerHTML={{ __html: html }} />}
@@ -970,29 +974,32 @@ function Receipt({ m, status, agent, host, onRetry }: { m: Message; status: Rela
   );
 }
 
-function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply, searchHit }: BubbleProps) {
+function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply, searchHit }: BubbleProps) {
   const kind = typeof m.meta.kind === "string" ? m.meta.kind : "";
   const via = typeof m.meta.via === "string" ? m.meta.via : "";
   const attachments = m.attachments ?? [];
   const hasMedia = attachments.some((a) => a.kind === "image");
   const hasBody = m.body.trim().length > 0;
   const mirrored = m.sender === "user" && m.origin === "token";
+  const author = transcriptAgent && m.sender !== "system"
+    ? m.sender === "user" ? replySource(m.origin) : transcriptAgent
+    : undefined;
   // Keep full width for media, longer writing, and delivery information.
-  const inline = m.sender !== "system" && !mirrored && !receipt && !via && !attachments.length &&
+  const inline = !author && m.sender !== "system" && !mirrored && !receipt && !via && !attachments.length &&
     kind !== "notification" && m.importance !== "important" && m.body.length <= 240;
   return (
-    <div id={`message-${m.id}`} className={`msg ${m.sender} ${inline ? "inline-tools" : ""} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
+    <div id={`message-${m.id}`} className={`msg ${m.sender} ${author ? "transcript-line" : inline ? "inline-tools" : ""} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
       {m.importance === "important" && <span className="important-chip">Important</span>}
       <div className={`bubble ${m.sender === "system" ? "" : "md"} ${hasMedia ? "has-media" : ""}`}>
         {hasBody && <MessageBody message={m} searchHit={searchHit} />}
         {attachments.length > 0 && <AttachmentList items={attachments} onOpen={onOpen} />}
       </div>
-      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
+      <MessageFooter m={m} author={author} showMeta={showMeta} inspectThread={inspectThread}
         copy={hasBody ? { text: m.body, label: "Copy message" } : undefined}
         receipt={m.sender === "user" && receipt && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}
         detail={<>
           {kind === "notification" && <span>needs attention</span>}
-          {mirrored && <span>from the terminal</span>}
+          {mirrored && !author && <span>from the terminal</span>}
           {!mirrored && via && <span>via {via}</span>}
         </>}
         reply={onReply && m.sender === "agent" && (hasBody || attachments.length > 0)

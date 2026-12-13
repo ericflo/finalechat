@@ -24,7 +24,7 @@ const engine = process.env.FINALECHAT_BROWSER || 'chromium';
 const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 const errors = [];
 try {
-  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['transcript', 820, 1180], ['desktop', 1366, 900]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: name === 'tablet' ? 'dark' : 'light' });
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
@@ -32,6 +32,7 @@ try {
       window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
     });
+    if (name === 'transcript') await page.addInitScript(() => localStorage.setItem('fc.chatLayout', 'Transcript'));
     const samples = [
       ['Release checklist', 'All builds passed. Review the screenshots before publishing.'],
       ['Search ranking', 'Exact title matches now appear first.'],

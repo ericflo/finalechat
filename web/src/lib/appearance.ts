@@ -10,6 +10,9 @@ export const chatSizes = [
   { label: "Extra large", pixels: 21 },
 ] as const;
 type ChatSize = typeof chatSizes[number];
+export const chatLayouts = ["Bubbles", "Transcript"] as const;
+type ChatLayout = typeof chatLayouts[number];
+const layoutKey = "fc.chatLayout";
 export const inboxDensities = ["Detailed", "Compact"] as const;
 type InboxDensity = typeof inboxDensities[number];
 const densityKey = "fc.inboxDensity";
@@ -47,6 +50,15 @@ function readSize(): ChatSize {
   }
 }
 
+function readLayout(): ChatLayout {
+  try {
+    if (localStorage.getItem(layoutKey) === "Transcript") return "Transcript";
+  } catch {
+    // Keep the standard layout if this tab cannot read saved settings.
+  }
+  return "Bubbles";
+}
+
 function readDensity(): InboxDensity {
   try {
     if (localStorage.getItem(densityKey) === "Compact") return "Compact";
@@ -56,6 +68,7 @@ function readDensity(): InboxDensity {
   return "Detailed";
 }
 
+let layout = readLayout();
 let density = readDensity();
 let size = readSize();
 let preference = read();
@@ -75,16 +88,18 @@ function apply() {
   }
 }
 
-function update({ next = preference, color = accent, text = size, rows = density }: {
+function update({ next = preference, color = accent, text = size, rows = density, chat = layout }: {
   next?: Appearance;
   color?: Accent;
   text?: ChatSize;
   rows?: InboxDensity;
+  chat?: ChatLayout;
 }) {
-  if (preference === next && accent === color && size === text && density === rows) return;
+  if (preference === next && accent === color && size === text && density === rows && layout === chat) return;
   density = rows;
-  if (size !== text) window.dispatchEvent(new Event("finalechat:chat-resize"));
+  if (size !== text || layout !== chat) window.dispatchEvent(new Event("finalechat:chat-resize"));
   size = text;
+  layout = chat;
   preference = next;
   accent = color;
   apply();
@@ -116,6 +131,11 @@ export function setChatSize(next: ChatSize): boolean {
   return save(sizeKey, next === chatSizes[1] ? null : next.label);
 }
 
+export function setChatLayout(chat: ChatLayout): boolean {
+  update({ chat });
+  return save(layoutKey, chat === "Bubbles" ? null : chat);
+}
+
 export function setInboxDensity(rows: InboxDensity): boolean {
   update({ rows });
   return save(densityKey, rows === "Detailed" ? null : rows);
@@ -138,6 +158,10 @@ export function useChatSize() {
   return useSyncExternalStore(subscribe, () => size);
 }
 
+export function useChatLayout() {
+  return useSyncExternalStore(subscribe, () => layout);
+}
+
 export function useInboxDensity() {
   return useSyncExternalStore(subscribe, () => density);
 }
@@ -149,6 +173,7 @@ window.addEventListener("storage", e => {
   if (e.key === key) update({ next: read() });
   else if (e.key === accentKey) update({ color: readAccent() });
   else if (e.key === sizeKey) update({ text: readSize() });
+  else if (e.key === layoutKey) update({ chat: readLayout() });
   else if (e.key === densityKey) update({ rows: readDensity() });
-  else if (e.key === null) update({ next: read(), color: readAccent(), text: readSize(), rows: readDensity() });
+  else if (e.key === null) update({ next: read(), color: readAccent(), text: readSize(), rows: readDensity(), chat: readLayout() });
 });

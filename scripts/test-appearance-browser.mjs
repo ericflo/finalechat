@@ -168,6 +168,8 @@ try {
         [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
       assert.ok(await page.locator('.inbox-density').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
+      assert.ok(await page.locator('.chat-layout').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+        [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
       if (w === 320 && name === 'phone') await capture('small-accent');
     }
     assert.ok(await radio('Detailed').isChecked());
@@ -213,6 +215,23 @@ try {
     await latest();
     const initialHeight = (await draft.boundingBox()).height;
     await threadShot('default');
+    assert.ok(await radio('Bubbles').isChecked());
+    await page.getByText('Transcript', { exact: true }).click();
+    const transcript = other.locator('.messages.transcript');
+    await transcript.waitFor();
+    await checkSize(15.5);
+    await latest();
+    const last = other.locator('#message-m71');
+    const byline = last.getByRole('button', { name: 'More message actions' });
+    assert.equal(await byline.locator('bdi').innerText(), 'Codex');
+    assert.equal(await byline.evaluate(el => getComputedStyle(el).opacity), '1');
+    assert.ok((await byline.boundingBox()).height >= (name === 'desktop' ? 30 : 44));
+    await threadShot('transcript');
+    await byline.click();
+    await other.getByRole('button', { name: 'Reply to message' }).waitFor();
+    await other.keyboard.press('Escape');
+    await other.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(await draft.inputValue(), 'Please keep the chapter titles visible.');
     await chooseSize('Extra large');
     await checkSize(21);
     await latest();
@@ -222,9 +241,15 @@ try {
     await capture('size');
     await page.reload();
     assert.ok(await radio('Extra large').isChecked());
+    assert.ok(await radio('Transcript').isChecked());
     await sample.evaluate(el => el.scrollIntoView({ block: 'start' }));
     await other.getByRole('button', { name: 'Jump to latest' }).waitFor();
     const before = await position();
+    await radio('Transcript').press('ArrowLeft');
+    await transcript.waitFor({ state: 'detached' });
+    await checkSize(21);
+    assert.ok(Math.abs(await position() - before) < 3, 'layout change lost the current message');
+    assert.equal(await page.evaluate(() => localStorage.getItem('fc.chatLayout')), null);
     await radio('Extra large').press('ArrowLeft');
     await checkSize(18);
     assert.ok(Math.abs(await position() - before) < 3, 'size change lost the current message');
@@ -336,7 +361,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS theme, chat sizes, reading position, keyboard, system, persistence, toolbar, cross-tab and widths');
+  console.log('PASS theme, chat layout, chat sizes, reading position, keyboard, system, persistence, toolbar, cross-tab and widths');
 } finally {
   await browser.close();
   await server.close();

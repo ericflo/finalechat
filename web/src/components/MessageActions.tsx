@@ -50,38 +50,46 @@ function Copies({ message, copy, onResult }: Tools & { onResult?: (fallback: str
   );
 }
 
-function TouchActions({ open, reply, ...tools }: Tools & { open: Open; reply?: Reply }) {
+function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; reply?: Reply; author?: string }) {
   const { message } = tools;
   const saved = useBookmark(message.id, message.saved);
   const time = fullDateTime(message.created_at);
+  const description = author ? author + " · " + time : time;
   return (
     <button type="button" className="message-action message-more" aria-label="More message actions"
-      aria-description={saved ? "Saved · " + time : time} title={time} aria-haspopup="dialog"
+      aria-description={saved ? "Saved · " + description : description}
+      title={description} aria-haspopup="dialog"
       data-reply={reply ? "" : undefined} onMouseDown={e => e.preventDefault()} onClick={e => {
         // Opening a modal moves focus. Capture any selected passage first.
         const quote = reply && messageQuote(e.currentTarget, reply.fallback);
         open({ ...tools, mode: "more", message: { ...message, saved },
           reply: reply && quote ? { label: reply.label, run: () => reply.onReply(quote) } : undefined });
       }}>
-      <span>{saved && <IconBookmark className="saved-mark" aria-hidden fill="currentColor" />}<IconMore aria-hidden /></span>
+      <span>
+        {author && <bdi>{author}</bdi>}
+        {saved && <IconBookmark className="saved-mark" aria-hidden fill="currentColor" />}
+        {(!author || !saved) && <IconMore aria-hidden />}
+      </span>
       <time dateTime={message.created_at}>{shortTime(message.created_at)}</time>
     </button>
   );
 }
 
-export function MessageFooter({ m, showMeta, inspectThread, copy, reply, detail, receipt }: {
-  m: Message; showMeta: boolean; inspectThread?: Thread; copy?: MessageCopy;
+export function MessageFooter({ m, author, showMeta, inspectThread, copy, reply, detail, receipt }: {
+  m: Message; author?: string; showMeta: boolean; inspectThread?: Thread; copy?: MessageCopy;
   reply?: Reply; detail?: ReactNode; receipt?: ReactNode;
 }) {
   const actions = useContext(Actions);
-  const touch = actions && !actions.direct;
+  // The transcript uses its byline as a single menu target on every
+  // device, leaving the full remaining width for the message.
+  const menu = actions && (!actions.direct || !!author);
   const outgoing = m.sender === "user";
   const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
   const tools = { message: m, copy, inspectThread };
   const meta = (
     <div className={`msg-meta${showMeta ? "" : " intermediate"}`} title={fullDateTime(m.created_at)}>
       {showMeta && detail}
-      {!touch && <time dateTime={m.created_at}>{shortTime(m.created_at)}</time>}
+      {!menu && <time dateTime={m.created_at}>{shortTime(m.created_at)}</time>}
     </div>
   );
   return (
@@ -89,7 +97,7 @@ export function MessageFooter({ m, showMeta, inspectThread, copy, reply, detail,
       {receipt}
       {!outgoing && meta}
       <div role="group" aria-label="Message actions" className="message-actions">
-        {touch ? <TouchActions {...tools} open={actions.open} reply={reply} /> : (
+        {menu ? <MenuButton {...tools} author={author} open={actions.open} reply={reply} /> : (
           <>
             {!outgoing && bookmark}
             {reply && (

@@ -56,12 +56,12 @@
   width: clamp(44px, 13vw, 54px); height: 44px; border-radius: 11px; color: var(--text-2);
 }
 .appearance-options label:has(:checked) { color: var(--accent-text); background: var(--accent); }
-.inbox-density .appearance-options label { display: flex; justify-content: center; gap: 6px; width: auto; padding-inline: 10px; }
+:is(.inbox-density, .chat-layout) .appearance-options label { display: flex; justify-content: center; gap: 6px; width: auto; padding-inline: 10px; }
 @media (max-width: 365px) {
-  .inbox-density { flex-wrap: wrap; padding: 10px 8px 6px; }
-  .inbox-density > div:first-child { margin-left: 6px; }
-  .inbox-density .appearance-options { width: 100%; }
-  .inbox-density .appearance-options label { flex: 1; }
+  :is(.inbox-density, .chat-layout) { flex-wrap: wrap; padding: 10px 8px 6px; }
+  :is(.inbox-density, .chat-layout) > div:first-child { margin-left: 6px; }
+  :is(.inbox-density, .chat-layout) .appearance-options { width: 100%; }
+  :is(.inbox-density, .chat-layout) .appearance-options label { flex: 1; }
 }
 @media (hover: hover) {
   .appearance-options label:not(:has(:checked)):hover { background: var(--accent-soft); color: var(--accent-strong); }

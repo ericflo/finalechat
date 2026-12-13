@@ -1,0 +1,84 @@
+/* Transcript keeps the reading column in one place across replies and reports.
+   The sender and time form one persistent target for all message actions. */
+.messages.transcript {
+  --byline: 78px;
+  /* Keep the outer edge and the gap between rows available for Back. */
+  gap: 2px; padding: 4px 10px;
+}
+.transcript .day-divider { margin: 8px auto; }
+.transcript .msg:is(.transcript-line, .relay-report) {
+  width: 100%; max-width: 100%; align-self: stretch; margin: 0;
+  background: var(--surface);
+}
+.transcript .msg.transcript-line, .transcript .msg.relay-report .report-card {
+  display: grid; grid-template-columns: var(--byline) minmax(0, 1fr); align-items: center;
+}
+.transcript .msg.transcript-line.user { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.transcript .msg.important:is(.transcript-line, .relay-report) { background: var(--amber-soft); }
+.transcript .msg:is(.transcript-line, .relay-report) .message-footer { display: contents; }
+.transcript :is(.transcript-line, .relay-report) .message-actions { grid-column: 1; grid-row: 1; align-self: start; }
+.transcript :is(.transcript-line, .relay-report) .message-more {
+  display: flex; flex-direction: column; width: 100%; gap: 0; align-items: start;
+  padding: 2px 4px 2px 9px; line-height: 1.35; min-height: 44px;
+}
+.transcript .msg :is(.report-card, .message-footer) .message-more > span { width: 100%; min-width: 0; gap: 2px; }
+.transcript .message-more bdi { color: var(--text); font-weight: 650; font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.transcript .user .message-more bdi { color: var(--accent-strong); }
+.transcript .message-more svg { width: 13px; height: 13px; flex: none; color: var(--text-3); }
+.transcript .message-more svg.saved-mark { color: var(--accent-strong); transform: none; }
+.transcript .msg:is(.transcript-line, .relay-report) .message-actions { background: none; box-shadow: none; }
+.transcript .transcript-line .reply-dragging ~ .message-footer,
+.transcript .transcript-line .reply-dragging ~ .message-footer .message-actions {
+  opacity: 0; pointer-events: none;
+}
+.transcript .msg.transcript-line .bubble {
+  grid-column: 2; width: 100%; min-width: 0; align-self: center; border-radius: 0;
+  border: 0; background: transparent; box-shadow: none; padding: 5px 8px 5px 0; line-height: 1.4; color: var(--text);
+}
+.transcript .transcript-line.important .message-actions { grid-row: 1 / span 2; }
+.transcript .transcript-line .important-chip { grid-column: 2; justify-self: start; margin: 4px 0 0; }
+.transcript .transcript-line .message-footer :is(.receipt, .msg-meta:not(:empty)) {
+  grid-column: 2; margin: 0 0 4px; justify-content: start; white-space: normal; overflow-wrap: anywhere;
+}
+.transcript .transcript-line .bubble a { color: var(--accent-strong); }
+.transcript .msg.user .md :not(pre, .snippet-line) > code { background: var(--accent-soft); }
+.transcript .msg.user:not(.mirrored) .md blockquote {
+  border-color: var(--accent); padding: 2px 8px; background: var(--accent-soft); color: var(--text-2);
+}
+.transcript .msg.user .att-file { background: var(--surface); border-color: var(--border); }
+.transcript .msg.user .att-file :is(svg, .att-meta) { color: var(--text-2); }
+
+.transcript .msg.relay-report .report-card { border: 0; border-radius: 0; background: none; }
+.transcript .report-card .report-toggle {
+  grid-column: 2; grid-row: 1; padding: 4px 8px 4px 0;
+  display: flex; flex-direction: row; align-items: center; justify-content: start; gap: 6px;
+}
+.transcript .report-toggle .report-head { display: contents; }
+.transcript .report-toggle .report-line { flex: 1; min-width: 0; order: -1; }
+.transcript .report-toggle .report-head .relay-chevron { color: var(--accent-strong); }
+.transcript .report-toggle .report-stats { flex: none; }
+.transcript .report-card .report-title {
+  position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+}
+.transcript .report-card.open .report-body { padding: 0 10px 6px; }
+@container (max-width: 570px) {
+  .transcript .report-card:not(.open) .report-stats:not(.interrupted) { display: none; }
+  .transcript .report-card:not(.open) .important-chip { display: flex; padding: 2px; }
+  .transcript .report-card:not(.open) .important-chip svg { display: block; width: 14px; height: 14px; }
+  .transcript .report-card:not(.open) .important-chip span { position: absolute; clip-path: inset(50%); }
+  .transcript .report-toggle .report-stats { flex: 0 1 auto; max-width: 38%; }
+}
+@media (max-width: 520px) {
+  .messages.transcript { --byline: 72px; }
+  .transcript :is(.transcript-line, .relay-report) .message-more { padding-left: 5px; }
+  .transcript .message-footer .message-more svg { width: 11px; height: 11px; }
+}
+@media (min-width: 700px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .messages.transcript { --byline: 140px; gap: 1px; }
+  .transcript :is(.transcript-line, .relay-report) .message-more {
+    flex-direction: row-reverse; min-height: 32px; height: 32px; gap: 9px; align-items: center;
+  }
+  .transcript .message-more time { flex: 0 0 49px; text-align: right; }
+  .transcript .message-more:not(:hover, :focus-visible) svg:not(.saved-mark) { visibility: hidden; }
+  .transcript .report-card .report-toggle { min-height: 32px; }
+}
