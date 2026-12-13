@@ -24,6 +24,7 @@ import { relayBlocked } from "../lib/inbox";
 import { LinkedMessage, locateMessage, MessageLink, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
+import { ThreadQuestions } from "../components/ThreadQuestions";
 import { ThreadJump } from "../components/ThreadJump";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
@@ -100,6 +101,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const initialised = useRef<string | null>(null);
   const activity = useLiveActivity(thread?.activity);
   const relay = threadRelay(thread);
+  const pending = useMemo(() => questions?.filter(q => q.status === "pending"), [questions]);
   // The agent session behind this thread, while it runs, and its stop when
   // the agent offers one.
   const session = useStore((s) => s.live[id]);
@@ -408,7 +410,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           <ThreadSearch items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
         ) : thread ? (
           <ThreadOverview thread={thread} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
-            lead={relay ? <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></> : null} />
+            lead={pending?.length || relay ? (
+              <>
+                {!!pending?.length && <ThreadQuestions questions={pending} />}
+                {relay && <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></>}
+              </>
+            ) : null} />
         ) : null}
       />
       <div ref={listRef} className="messages" onClick={copyCode}>

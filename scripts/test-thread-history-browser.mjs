@@ -59,6 +59,8 @@ const question=(id,i,status)=>({id,thread_id:'thread',prompt:`Question ${id}`,op
 // on the first three pages.
 const questions=[question('q-answered',20,'answered'),question('q-pending',40,'pending')];
 
+questions[1].prompt = 'Do you want to keep the search field visible?';
+
 const server=await createServer({root:path.join(root,'web'),configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:false},logLevel:'warn'});
 await server.listen();const base=server.resolvedUrls.local[0].replace(/\/$/,'');
 const engine = process.env.FINALECHAT_BROWSER || 'chromium';
@@ -73,6 +75,7 @@ try {
   page.setDefaultTimeout(6500);
   page.on('pageerror',e=>errors.push(String(e)));
   let pending = [];
+  let currentQuestions = questions;
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());const p=url.pathname;
    if(url.origin!==base) throw Error('Unexpected outbound request '+url.origin);
@@ -86,7 +89,7 @@ try {
     const from=Math.max(0,end-limit);
     return json({messages:messages.slice(from,end),has_more:from>0});
    }
-   if(p==='/api/v1/threads/thread/questions') return json({questions});
+   if(p==='/api/v1/threads/thread/questions') return json({questions: currentQuestions});
    if(p==='/api/v1/threads/thread/settings') return json({resources:[]});
    if(p.endsWith('/artifacts')) return json({artifacts:[]});
    if(p.endsWith('/read')) return json({ok:true});
@@ -173,7 +176,7 @@ try {
   await expectHit('m0350');
   await search.fill('report[1].txt');
   await expectHit('m0284');
-  await search.fill('q-pending');
+  await search.fill('keep the search field');
   await page.locator('[data-question-id=q-pending][data-find-match]').waitFor();
   await search.fill('unique line in log');
   await expectHit('m0290');
@@ -250,6 +253,44 @@ try {
   await latest.click();
   await page.getByRole('button', { name: 'Dismiss reading position' }).click();
   await back.waitFor({ state: 'detached' });
+  // The oldest pending question lives above the first loaded page.
+  const single = page.getByRole('button', { name: 'Jump to pending question' });
+  const group = page.getByRole('button', { name: 'View 3 pending questions' });
+  const card = id => page.locator(`[data-question-id="${id}"]`);
+  const focused = async id => {
+    await page.waitForFunction(id => document.activeElement?.dataset.questionId === id, id);
+    assert.ok((await y(card(id))) >= await page.locator('.topbar').evaluate(el => el.getBoundingClientRect().bottom) - 1);
+  };
+  await single.click();
+  await focused('q-pending');
+  await card('q-pending').getByRole('radio', { name: 'Yes' }).click();
+  const design = { ...question('q-design', 344, 'pending'), prompt: 'Which layout should we use for the tablet?', options: [{label:'Two columns'}, {label:'One column'}], expires_at: new Date(Date.now() + 90000).toISOString() };
+  const review = { ...question('q-review', 346, 'pending'), prompt: 'Should I include the new icons in the release?' };
+  const expired = { ...question('q-expired', 343, 'pending'), expires_at: new Date(Date.now() - 60000).toISOString() };
+  currentQuestions = [...questions, design, review, expired];
+  await refresh([]);
+  await group.locator('.question-countdown').waitFor();
+  await group.click();
+  const dialog = page.getByRole('dialog', { name: 'Pending questions' });
+  await dialog.getByText('Draft', { exact: true }).waitFor();
+  assert.equal(await dialog.locator('.question-choice').count(), 3);
+  await capture('questions');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await group.focus();
+  await group.press('Enter');
+  await dialog.getByText(design.prompt).click();
+  await focused(design.id);
+  await capture('jump');
+  await group.click();
+  currentQuestions = questions;
+  await refresh([]);
+  await dialog.locator('.question-choice').filter({ hasText: 'Draft' }).click();
+  await focused('q-pending');
+  assert.equal(await card('q-pending').getByRole('radio').getAttribute('aria-checked'), 'true');
+  currentQuestions = [questions[0]];
+  await refresh([]);
+  await single.waitFor({ state: 'detached' });
   await page.close();
  }
  assert.deepEqual(errors,[]);
