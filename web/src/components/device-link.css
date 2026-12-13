@@ -1,0 +1,26 @@
+.setup-device { color: var(--accent-strong); font-size: 14px; font-weight: 600; text-align: left; }
+.setup-device .label { display: flex; align-items: center; gap: 7px; min-height: 42px; }
+.setup-device svg { width: 18px; height: 18px; flex: none; }
+.setup-device:hover { text-decoration: underline; }
+@media (max-width: 639px) { .setup-device { display: none; } }
+.device-link .sheet { padding-inline: 20px; max-width: 400px; }
+.device-link .sheet-title { color: var(--text); font-size: 19px; padding: 2px 0; border: 0; }
+.device-link .sheet-title button { flex: none; margin-left: auto; margin-right: -8px; }
+.device-link p { font-size: 15px; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
+.device-link img {
+  display: block; margin: 22px auto; max-width: 100%; height: auto; border-radius: 16px;
+  box-shadow: 0 0 0 1px var(--border), 0 4px 16px var(--accent-soft);
+}
+.device-address { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 14px; border-radius: 12px; background: var(--surface-2); }
+.device-address span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; user-select: all; }
+.device-address button { flex: none; color: var(--accent-strong); }
+.device-link .device-note { margin: 12px 0 4px; font-size: 13px; }
+@media (min-width: 500px) and (max-height: 540px) {
+  .device-link .sheet {
+    display: grid; grid-template-columns: min(36%, 205px) minmax(0, 1fr);
+    gap: 10px 20px; align-items: center; max-width: 610px; padding-block: 14px calc(14px + var(--sab));
+  }
+  .device-link .grabber { display: none; }
+  .device-link img { grid-column: 1; grid-row: 1 / span 4; margin: 0; }
+  .device-link .sheet-title, .device-link .device-note { margin: 0; }
+}

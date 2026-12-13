@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "../components/Common";
 import { Choices, ExampleCommands, INTEGRATIONS, InstallCommands, type Agent } from "../components/AgentSetup";
 import { InstallApp } from "../components/InstallApp";
+import { DeviceLink } from "../components/DeviceLink";
 import { SampleInbox } from "../components/SampleInbox";
 import { ExplainerVideo } from "../components/ExplainerVideo";
 import { IconBolt, IconBook, IconBranch, IconCheck, IconChevron, IconClose, IconFile, IconInbox, IconRefresh, IconServer, IconTerminal } from "../components/Icons";
@@ -175,6 +176,7 @@ function QuickStart({ signedIn, canRegister }: { signedIn: boolean; canRegister:
             <li aria-live="polite">
               <h3>Open your inbox</h3>
               <p>{INTEGRATIONS[agent].detail}</p>
+              <DeviceLink setup />
             </li>
           </ol>
         </div>

@@ -180,3 +180,11 @@ export const IconMaximize = (p: P) => (
 export const IconBookmark = (p: P) => (
   <svg {...base} {...p}><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z" /></svg>
 );
+export const IconQR = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="3" y="3" width="6" height="6" rx="1" />
+    <rect x="15" y="3" width="6" height="6" rx="1" />
+    <rect x="3" y="15" width="6" height="6" rx="1" />
+    <path d="M14 14h3v3m4-3v1m-7 3v3m4 0h3v-2" />
+  </svg>
+);

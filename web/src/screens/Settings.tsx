@@ -6,6 +6,7 @@ import { PasswordField } from "../components/PasswordField";
 import { NotificationDevices } from "../components/NotificationDevices";
 import { AppearancePicker } from "../components/AppearancePicker";
 import { InstallApp } from "../components/InstallApp";
+import { DeviceLink } from "../components/DeviceLink";
 import { ShortcutButton } from "../components/ShortcutGuide";
 import { TopBar } from "../components/TopBar";
 import { getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
@@ -127,6 +128,7 @@ function HelpSettings() {
           <div className="label"><IconBook aria-hidden />API reference</div>
           <IconChevron className="chev" />
         </Link>
+        <DeviceLink />
         <InstallApp placement="help" />
       </div>
       <h2 className="section-title">About</h2>
