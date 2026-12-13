@@ -51,6 +51,12 @@ try {
       id, body, sender, origin: sender === 'agent' || id === 'terminal' ? 'token' : 'session',
       saved: id === 'done', thread_id: work.id, format: 'text', meta: {}, attachments: [], created_at: ago(40 - i * 4),
     }));
+    const missed = messages.find(m => m.id === 'missed');
+    const file = { id: 'file', kind: 'file', message_id: 'missed', thread_id: 'work', size: 985,
+      filename: 'filters.txt', content_type: 'text/plain', url: '/api/v1/attachments/file' };
+    missed.attachments = [file];
+    let requests = 0, release;
+    const first = new Promise(resolve => { release = resolve; });
     await page.route('**/*', async route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -58,6 +64,18 @@ try {
       if (!url.pathname.startsWith('/api/v1/')) return route.continue();
       const json = data => route.fulfill({ json: data });
       const p = url.pathname.slice(7);
+      if (p === '/messages/missed/retry') {
+        assert.equal(req.method(), 'POST');
+        assert.deepEqual(req.postDataJSON(), { target: 'codex-demo' });
+        if (++requests === 1) {
+          await first;
+          return route.fulfill({ status: 502, json: { error: { code: 'storage_unavailable', message: 'Could not copy the file.' } } });
+        }
+        const message = { ...missed, id: 'resent', created_at: ago(0), meta: { 'finalechat.retry_of': 'missed' },
+          attachments: [{ ...file, id: 'copy', message_id: 'resent', url: '/api/v1/attachments/copy' }] };
+        messages.push(message);
+        return json({ thread: work, message, created: true });
+      }
       assert.equal(req.method(), 'GET');
       if (p === '/auth/status') return json({ authenticated: true, user });
       if (p === '/me') return json({ user, counts: { unread_threads: 0, pending_questions: 0 } });
@@ -97,7 +115,7 @@ try {
       await page.locator('#message-terminal').getByText('Terminal', { exact: true }).waitFor();
       await page.locator('#message-later').getByText('Held for the end of its turn').waitFor();
       await page.locator('#message-host').getByText('Kept for eagent').waitFor();
-      await page.locator('#message-missed').getByRole('button', { name: 'Retry' }).waitFor();
+      await page.locator('#message-missed').getByRole('button', { name: 'Retry with 1 file' }).waitFor();
       assert.equal(await page.locator('.delivery-check').count(), 2);
       assert.ok((await done.boundingBox()).height <= 46, 'a saved message still fits one line');
       assert.ok((await latest.boundingBox()).height <= 46, 'a delivered reply still fits one line');
@@ -119,6 +137,32 @@ try {
       }
       assert.equal(await input.inputValue(), 'Keep this draft');
     }
+    const original = page.locator('#message-missed');
+    const retry = original.locator('.receipt-retry');
+    await original.evaluate(el => el.scrollIntoView({block: 'center'}));
+    if (name !== 'desktop') assert.ok((await retry.boundingBox()).height >= 44);
+    await retry.click();
+    await original.getByText('Resending to Codex…').waitFor();
+    assert.equal(await original.getByText('Not delivered').count(), 0);
+    assert.ok(await retry.isDisabled());
+    assert.equal(await retry.evaluate(el => getComputedStyle(el).opacity), '1');
+    assert.equal(await original.getByText('Sent again').count(), 0);
+    await capture('retry-wait');
+    release();
+    await original.getByText('Could not copy the file.').waitFor();
+    assert.ok(await retry.isEnabled());
+    assert.equal(await input.inputValue(), 'Keep this draft');
+    await capture('retry-error');
+    await retry.click();
+    await original.getByText('Sent again').waitFor();
+    await page.locator('#message-resent').getByText('filters.txt').waitFor();
+    assert.equal(await retry.count(), 0);
+    assert.equal(requests, 2);
+    assert.equal(await input.inputValue(), 'Keep this draft');
+    await capture('retry-ok');
+    await page.reload();
+    await original.getByText('Sent again').waitFor();
+    assert.equal(await retry.count(), 0);
     await page.close();
   }
   assert.deepEqual(errors, []);

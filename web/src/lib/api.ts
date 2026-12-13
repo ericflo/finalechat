@@ -98,6 +98,8 @@ export const api = {
   lookupThreads: (ids: string[], signal: AbortSignal) =>
     request<{ threads: Thread[] }>("POST", `${base}/threads/lookup`, { ids }, { signal }),
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
+  retryRelayMessage: (id: string, target: string) =>
+    request<{ message: Message; thread: Thread; created: boolean }>("POST", `${base}/messages/${id}/retry`, { target }),
   setMessageSaved: (id: string, saved: boolean) =>
     request<{ message_id: string; thread_id: string; saved: boolean }>("PUT", `${base}/messages/${encodeURIComponent(id)}/saved`, { saved }),
   searchMessages: (q: string, filters: MessageFilters, cursor: string | undefined, signal: AbortSignal) =>

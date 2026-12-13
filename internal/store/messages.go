@@ -92,6 +92,30 @@ type MessageInput struct {
 	ClearSeq int64
 	// AttachmentIDs are pending uploads in the same thread to bind.
 	AttachmentIDs []uuid.UUID
+	// RelayRetry rechecks the original and recipient after copying files.
+	RelayRetry *RelayRetry
+}
+
+// RelayRetry guards a new message against a stale delivery receipt.
+type RelayRetry struct {
+	Original uuid.UUID
+	Target   string
+}
+
+func (retry RelayRetry) Allowed(thread *Thread) bool {
+	receipts, _ := thread.Meta["relay_receipts"].(map[string]any)
+	relay, _ := thread.Meta["relay"].(map[string]any)
+	if receipts[retry.Original.String()] != "failed" {
+		return false
+	}
+	// Older relays only advertise the agent's name.
+	for _, key := range []string{"target", "agent", "name"} {
+		target, _ := relay[key].(string)
+		if target = strings.TrimSpace(target); target != "" {
+			return target == retry.Target
+		}
+	}
+	return false
 }
 
 // MaxBodyBytes bounds a message body.
@@ -143,6 +167,23 @@ func createMessageTx(ctx context.Context, tx pgx.Tx, userID, threadID uuid.UUID,
 		}
 		if err != ErrNotFound {
 			return nil, nil, false, err
+		}
+	}
+	if retry := in.RelayRetry; retry != nil {
+		// Files may take seconds to copy. Lock only for the final check
+		// and insert, never while reading or writing object storage.
+		var original uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM messages WHERE id=$1 AND thread_id=$2 AND user_id=$3
+			AND deleted_at IS NULL AND sender='user' AND origin='session' FOR SHARE`,
+			retry.Original, threadID, userID).Scan(&original); err != nil {
+			return nil, nil, false, translate(err)
+		}
+		current, err := scanThread(tx.QueryRow(ctx, "SELECT "+threadColumns+" FROM threads t WHERE t.id=$1 AND t.user_id=$2 FOR UPDATE", threadID, userID))
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if !retry.Allowed(current) {
+			return nil, nil, false, ErrInvalidState
 		}
 	}
 	msg, err = scanMessage(tx.QueryRow(ctx, `WITH m AS (

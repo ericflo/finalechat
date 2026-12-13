@@ -890,6 +890,23 @@ export async function sendMessage(threadId: string, body: string, attachments: s
   if (res.created === false && res.message.body !== body) throw new AlreadyPostedError();
 }
 
+// Redelivery makes a separate message. It never borrows the composer's
+// contents, attachment queue or client key, even on a transport retry.
+export async function retryRelayMessage(message: Message, target: string) {
+  const source = rest();
+  try {
+    const result = await api.retryRelayMessage(message.id, target);
+    if (source.session !== session) return;
+    appendMessage(result.message);
+    upsertThreads([result.thread], source);
+  } catch (err) {
+    if (source.session === session && err instanceof APIError && (err.status === 409 || err.status === 404)) {
+      void refreshThread(message.thread_id);
+    }
+    throw err;
+  }
+}
+
 // A preview reads a small tail without opening the thread or marking
 // it read. Forward arrivals even when no transcript has been opened.
 const messageListeners = new Set<(message: Message) => void>();

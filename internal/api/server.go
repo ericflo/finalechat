@@ -218,6 +218,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /api/v1/saved-messages", s.sessionOnly(s.handleSavedMessages))
 	authed.HandleFunc("POST /api/v1/messages/search", s.sessionOnly(s.handleMessageSearch))
 	authed.HandleFunc("PUT /api/v1/messages/{id}/saved", s.sessionOnly(s.handleSaveMessage))
+	authed.HandleFunc("POST /api/v1/messages/{id}/retry", s.sessionOnly(s.handleRetryMessage))
 	authed.HandleFunc("GET /api/v1/messages/{id}", s.handleGetMessage)
 	authed.HandleFunc("DELETE /api/v1/messages/{id}", s.handleDeleteMessage)
 

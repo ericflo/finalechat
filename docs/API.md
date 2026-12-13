@@ -873,6 +873,19 @@ output that should never have reached the phone.
 The message above is the transcript entry the server writes when a question
 is answered: `meta.kind` is `answer` and `meta.question_id` links it.
 
+### POST /messages/{id}/retry
+
+A browser session can retry its own reply when the relay reports a failed
+delivery. Send `{"target":"worker-1"}` using the current `meta.relay.target`.
+If the relay omits its target, use its `agent` or, failing that, its `name`.
+
+The server posts the original body and independent copies of all attachments
+to the agent in the same thread. The copies count toward the storage quota.
+The new message carries `meta["finalechat.retry_of"]` with the original id.
+The response contains `message`, `thread`, and `created`. HTTP 201 means the
+retry was posted. HTTP 200 returns the existing retry. HTTP 409 can indicate
+that delivery status or the recipient changed before the retry.
+
 ### PUT /messages/{id}/saved
 
 A browser session can send `{"saved":true}` to bookmark a message or

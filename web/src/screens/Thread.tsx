@@ -12,7 +12,7 @@ import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconRefresh, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -24,7 +24,7 @@ import { reportMidTurn, reportPart, reportPreview, reportText } from "../lib/rep
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { focusVisibleMessage, moveMessageAction } from "../lib/messageNavigation";
 import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
-import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
+import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, retryRelayMessage, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
 import { compareTimestamps, dayLabel, sameDay } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -164,6 +164,14 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const stopping = useStore((s) => !!s.stopping[id]);
   const stoppable = session?.stop && !stopping ? session : null;
   const receipts = relayReceipts(thread);
+  const retried = useMemo(() => {
+    const ids = new Set<string>();
+    for (const m of messages ?? []) {
+      const original = m.meta["finalechat.retry_of"];
+      if (m.sender === "user" && m.origin === "session" && typeof original === "string") ids.add(original);
+    }
+    return ids;
+  }, [messages]);
   const transcriptAgent = useChatLayout() === "Transcript" ? thread?.agent || "Agent" : undefined;
   const relayName = relay ? relayAgent(relay) : "";
   // Who runs the session and relays to that agent, by the thread's own name for it.
@@ -461,23 +469,20 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     }
   }, [scrollToBottom]);
 
-  // A relay control or retry is an ordinary message: it shows
-  // in the conversation (with its receipt), takes the same retry path, and
-  // the host agent reads it like anything typed.
-  const sendRelay = useCallback((text: string, routing?: MessageRouting): Promise<void> => {
+  // A relay command is an ordinary message. Reuse its key on a transport retry.
+  const sendCommand = useCallback((text: string) => {
     const key = newKey();
     const attempt = (): Promise<void> => {
       handleSending(true);
-      return sendMessage(id, text, [], key, routing).catch((e) => {
+      return sendMessage(id, text, [], key).catch((e) => {
         handleSending(false);
         toast(e instanceof Error ? e.message : "Could not send", "error", { label: "Retry", onClick: () => void attempt() });
       });
     };
-    return attempt();
+    void attempt();
   }, [id, handleSending]);
-  const sendCommand = useCallback((command: string) => void sendRelay(command), [sendRelay]);
-  // A message that did not reach the agent goes again, as a new message for it.
-  const retryReceipt = useCallback((m: Message) => void sendRelay(m.body, { route: "agent" }), [sendRelay]);
+  const relayTarget = relay?.target || relay?.agent || relay?.name || "";
+  const retryReceipt = useCallback((m: Message) => retryRelayMessage(m, relayTarget), [relayTarget]);
   const quoteReply = useCallback((line: string) => composer.current?.quote(line), []);
   const openViewer = useCallback((items: Attachment[], index: number) => setViewing({ items, index }), []);
 
@@ -673,7 +678,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
                     )}
                   </div>
                 )}
-                {it.kind === "message" ? <MessageBubble transcriptAgent={transcriptAgent} m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id || jumpedTo === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
+                {it.kind === "message" ? <MessageBubble transcriptAgent={transcriptAgent} m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id || jumpedTo === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={retried.has(it.m.id) ? "retried" : receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
               </div>
             );
           })}
@@ -781,13 +786,13 @@ type BubbleProps = {
   inspectThread?: Thread;
   onOpen: (images: Attachment[], index: number) => void;
   /** In a relay thread: what the host agent knows about this message of the user's. */
-  receipt?: RelayReceipt;
+  receipt?: RelayReceipt | "retried";
   /** The relayed agent's name ("Codex"), for receipts. */
   transcriptAgent?: string;
   relayName?: string;
   /** The host agent's name (the thread's agent), for receipts. */
   hostName?: string;
-  onRetry?: (m: Message) => void;
+  onRetry?: (m: Message) => Promise<void>;
   onReply?: (quote: string) => void;
   searchHit?: boolean;
 };
@@ -956,33 +961,38 @@ function RelayScreenBubble({ m, grouped, showMeta, inspectThread }: BubbleProps)
 }
 
 /** Under the user's own message in a relay thread: where it got to. */
-function Receipt({ m, status, agent, host, onRetry }: { m: Message; status: Exclude<RelayReceipt, "delivered">; agent: string; host: string; onRetry?: (m: Message) => void }) {
-  const [retried, setRetried] = useState(false);
+function Receipt({ m, status, agent, host, onRetry }: {
+  m: Message; status: Exclude<RelayReceipt, "delivered"> | "retried"; agent: string; host: string; onRetry?: BubbleProps["onRetry"];
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const who = agent || "The agent";
   // The receipt state "eagent" is protocol: the host kept the message.
-  const text = { sent: `→ ${who}`, held: "Held for the end of its turn", eagent: `Kept for ${host || "the host"}`, failed: "Not delivered" }[status];
-  const canRetry = status === "failed" && !!onRetry && m.body.trim() !== "";
+  const text = { sent: `→ ${who}`, held: "Held for the end of its turn", eagent: `Kept for ${host || "the host"}`, failed: "Not delivered", retried: "Sent again" }[status];
+  const canRetry = status === "failed" && onRetry && m.origin === "session";
+  const files = m.attachments?.length ?? 0;
+  const retry = async () => {
+    if (busy || !onRetry) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onRetry(m);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not send. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <span className={`receipt ${status}`}>
-      {text}
-      {canRetry &&
-        (retried ? (
-          " · Sent again"
-        ) : (
-          <>
-            {" · "}
-            <button
-              type="button"
-              className="receipt-retry"
-              onClick={() => {
-                setRetried(true);
-                onRetry(m);
-              }}
-            >
-              Retry
-            </button>
-          </>
-        ))}
+      {!(canRetry && busy) && (status === "failed" && error ? <span role="alert">{error}</span> : text)}
+      {canRetry && (
+        <button type="button" className="receipt-retry" disabled={busy} aria-busy={busy}
+          title={`Retry delivery to ${who}`} onClick={() => void retry()}>
+          {busy ? <span className="spinner" aria-hidden /> : <IconRefresh aria-hidden />}
+          {busy ? `Resending to ${who}…` : files ? `Retry with ${files} ${files === 1 ? "file" : "files"}` : "Retry"}
+        </button>
+      )}
     </span>
   );
 }
