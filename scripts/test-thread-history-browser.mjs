@@ -37,6 +37,18 @@ messages[349].body = 'How did the accessibility checks go?';
 messages[348].body = 'I added focus rings to the new controls.';
 messages[347].body = 'How does it look with a keyboard?';
 messages[346].body = 'I checked navigation in Firefox and WebKit.';
+[
+  'I moved the search box above the filters.',
+  'Can I still see unread counts?',
+  'Yes. They stay beside the filter, even on a small phone.',
+  'And if I have a question waiting?',
+  'The question stays above your conversations. You can answer it right there.',
+  'Great. What about the tablet layout?',
+  'The list and question fit side by side in landscape.',
+  'How does it feel with touch?',
+  'I gave each action more space and tested it in both orientations.',
+  'Let’s try that.',
+].forEach((body, i) => { messages[334 + i].body = body; });
 messages[306].body = 'Keyboard shortcuts work on the settings page.';
 messages[210].body = 'We should support a keyboard in the inbox.';
 messages[212].body = 'This sentence came from the earlier page.';
@@ -60,6 +72,7 @@ try {
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
   page.setDefaultTimeout(6500);
   page.on('pageerror',e=>errors.push(String(e)));
+  let pending = [];
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());const p=url.pathname;
    if(url.origin!==base) throw Error('Unexpected outbound request '+url.origin);
@@ -68,7 +81,7 @@ try {
    if(p==='/api/v1/threads/thread') return json({thread:{id:'thread',external_id:'eagent:1',title:'Inbox redesign',agent:'eagent',meta:{},unread_count:0,pending_questions:1,last_read_at:at(total*30),created_at:at(0)}});
    if(p==='/api/v1/threads/thread/messages') {
     const limit=Number(url.searchParams.get('limit')||100);const before=url.searchParams.get('before');
-    assert.equal(url.searchParams.get('after'),null);
+    if (url.searchParams.has('after')) return json({ messages: pending, has_more: false });
     const end=before?messages.findIndex(m=>m.id===before):total;assert.ok(end>=0);
     const from=Math.max(0,end-limit);
     return json({messages:messages.slice(from,end),has_more:from>0});
@@ -187,6 +200,56 @@ try {
   await search.waitFor({ state: 'detached' });
   assert.ok(await page.getByRole('button', { name: 'Find in thread' }).evaluate(el => el === document.activeElement));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
+  // Returning from Latest keeps the reading line even when earlier rows change.
+  if (name === 'phone') await page.emulateMedia({ reducedMotion: 'reduce' });
+  const refresh = async changes => {
+    pending = changes;
+    await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshThread('thread'));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  const latest = page.getByRole('button', { name: 'Jump to latest', exact: true });
+  const back = page.getByRole('button', { name: 'Back to reading' });
+  const anchor = page.locator('#message-m0334');
+  const y = locator => locator.evaluate(el => el.getBoundingClientRect().top);
+  const capture = async state => {
+    const file = path.join(shots, name + '-' + state + '.png');
+    await page.screenshot({ path: file });
+    console.log(file);
+  };
+  // The header shrinks on leaving search. Wait until scroll margins match it.
+  await page.waitForFunction(() => parseInt(document.documentElement.style.getPropertyValue('--topbar-h')) === document.querySelector('.topbar').offsetHeight);
+  await anchor.evaluate(el => el.scrollIntoView({ block: 'start' }));
+  await latest.waitFor();
+  const reading = await y(anchor);
+  await refresh([{ id: mid(356), deleted: true }]);
+  await latest.waitFor();
+  const update = i => ({ ...messages[356], id: mid(i), body: i === 357 ? 'The inbox changes are live.' : 'I also checked the layout on a small phone.', created_at: at(i*30) });
+  await refresh([update(357), update(358)]);
+  await page.getByRole('button', { name: '2 new messages, jump to latest' }).waitFor();
+  await refresh([{ id: mid(358), deleted: true }]);
+  await capture('new');
+  await page.getByRole('button', { name: '1 new message, jump to latest' }).click();
+  await back.waitFor();
+  await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
+  await refresh([update(359)]);
+  await page.locator('#message-m0359').waitFor();
+  await capture('latest');
+  await page.locator('#message-m0322').evaluate(el => el.style.paddingTop = '113px');
+  await back.click();
+  await latest.waitFor();
+  assert.ok(Math.abs(await y(anchor) - reading) < 2, 'reading position drifted');
+  assert.ok(await anchor.evaluate(el => el === document.activeElement));
+  const next = page.locator('#message-m0335');
+  const nextY = await y(next);
+  await latest.click();
+  await back.waitFor();
+  await refresh([{ id: mid(334), deleted: true }]);
+  await back.click();
+  await latest.waitFor();
+  assert.ok(Math.abs(await y(next) - nextY) < 2, 'lost the next message after deletion');
+  await latest.click();
+  await page.getByRole('button', { name: 'Dismiss reading position' }).click();
+  await back.waitFor({ state: 'detached' });
   await page.close();
  }
  assert.deepEqual(errors,[]);

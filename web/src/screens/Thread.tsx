@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { api } from "../lib/api";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -24,6 +24,7 @@ import { relayBlocked } from "../lib/inbox";
 import { LinkedMessage, locateMessage, MessageLink, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
+import { ThreadJump } from "../components/ThreadJump";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
 const itemKey = (it: Item) => (it.kind === "message" ? it.m.id : it.q.id);
@@ -85,12 +86,11 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const bottomRef = useRef<HTMLDivElement>(null);
   const dividerRef = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
-  const [unseen, setUnseen] = useState(0);
+  const [unseen, setUnseen] = useState<ReadonlySet<string> | null>(null);
   // Live mirror of atBottom for layout effects whose deps cannot include it
   // (re-running the scroll effect on every scroll update would fight the reader).
   const atBottomRef = useRef(true);
-  const lastCount = useRef(0);
-  const lastTail = useRef<string | null>(null);
+  const previousItems = useRef<Item[]>([]);
   // Keyed to the oldest message, not the oldest item: an old question can
   // sit above the first loaded message and would otherwise hold the key.
   const restore = useRef<{ height: number; top: number; head: string | null } | null>(null);
@@ -128,9 +128,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     setCurrentThread(id);
     setLoad(null);
     initialised.current = null;
-    lastTail.current = null;
-    lastCount.current = 0;
-    setUnseen(0);
+    previousItems.current = [];
+    setUnseen(null);
     setAtBottom(true);
     atBottomRef.current = true;
     justSent.current = false;
@@ -208,48 +207,41 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     if (!loaded) return;
     const el = document.scrollingElement;
     const head = messages?.[0]?.id ?? null;
-    const tail = items.length ? itemKey(items[items.length - 1] as Item) : null;
-    const stickToBottom = () => {
-      justSent.current = false;
-      scrollToBottom();
-      atBottomRef.current = true;
-      setAtBottom(true);
-      setUnseen(0);
-    };
-    // The anchor restore belongs to the prepend: only spend it when the first
-    // item changed. A live message that lands first is handled as an append
-    // below and the restore waits for the history page. Your own send beats
-    // the anchor: it wants the live end, not the restored position.
-    if (restore.current && el && head !== restore.current.head) {
-      if (justSent.current && tail !== null && tail !== lastTail.current) {
-        restore.current = null;
-        stickToBottom();
-      } else {
-        el.scrollTop = restore.current.top + (el.scrollHeight - restore.current.height);
-        restore.current = null;
-        lastTail.current = tail;
-        lastCount.current = items.length;
-      }
-      return;
-    }
-    const appended = tail !== null && tail !== lastTail.current;
+    const before = previousItems.current;
+    previousItems.current = items;
     if (initialised.current !== id) {
       initialised.current = id;
-      lastTail.current = tail;
-      lastCount.current = items.length;
       if (highlightQuestion || highlightMessage) return; // the selected item scrolls itself into view
       if (newIndex >= 0 && dividerRef.current) dividerRef.current.scrollIntoView({ block: "start" });
       else scrollToBottom();
       return;
     }
-    if (appended) {
-      if (atBottomRef.current || justSent.current) stickToBottom();
-      else setUnseen((n) => n + Math.max(1, items.length - lastCount.current));
+    // The tail also changes on deletion. Count only genuinely new rows
+    // after the previous end, including a catch-up that also removes rows.
+    const previousEnd = before.at(-1);
+    const tail = items.at(-1);
+    let appended: string[] = [];
+    if (tail && (!previousEnd || itemKey(tail) !== itemKey(previousEnd))) {
+      const known = new Set(before.map(itemKey));
+      appended = items.filter(it => (!previousEnd || it.at >= previousEnd.at) && !known.has(itemKey(it))).map(itemKey);
     }
-    lastTail.current = tail;
-    lastCount.current = items.length;
+    const anchor = restore.current;
+    const prepended = anchor && head !== anchor.head;
+    if (prepended) restore.current = null;
+    if (appended.length && (justSent.current || (!prepended && atBottomRef.current))) {
+      justSent.current = false;
+      scrollToBottom();
+      atBottomRef.current = true;
+      setAtBottom(true);
+      setUnseen(null);
+      return;
+    }
+    if (prepended && el) el.scrollTop = anchor.top + (el.scrollHeight - anchor.height);
+    if (appended.length) setUnseen(ids => new Set([...(ids ?? []), ...appended]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, id]);
+
+  const unseenCount = useMemo(() => unseen ? items.reduce((n, it) => n + Number(unseen.has(itemKey(it))), 0) : 0, [items, unseen]);
 
   // Keep the agent's status bubble in view while the user is at the bottom.
   useLayoutEffect(() => {
@@ -268,7 +260,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     const nearBottom = distance < 80;
     atBottomRef.current = nearBottom;
     setAtBottom(nearBottom);
-    if (nearBottom) setUnseen(0);
+    if (nearBottom) setUnseen(null);
   }, []);
 
   useEffect(() => {
@@ -286,7 +278,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       justSent.current = true;
       atBottomRef.current = true;
       setAtBottom(true);
-      setUnseen(0);
+      setUnseen(null);
       scrollToBottom();
     } else {
       justSent.current = false;
@@ -487,18 +479,10 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
-      {!finding && !atBottom && loaded && items.length > 0 && (
-        <button
-          type="button"
-          className={`btn small jump-pill ${unseen > 0 ? "primary" : ""}`}
-          onClick={() => {
-            scrollToBottom("smooth");
-            setUnseen(0);
-          }}
-          aria-label={unseen > 0 ? `${unseen} new messages, jump to latest` : "Jump to latest"}
-        >
-          <IconDown /> {unseen > 0 ? `${unseen} new` : "Latest"}
-        </button>
+      {!finding && loaded && items.length > 0 && (
+        <ThreadJump list={listRef} atBottom={atBottom} unseen={unseenCount} onLatest={() => {
+          scrollToBottom(matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+        }} />
       )}
       <Composer
         key={id}
