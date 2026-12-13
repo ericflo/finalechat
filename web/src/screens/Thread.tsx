@@ -10,7 +10,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { goBack, navigate } from "../lib/router";
-import { AlreadyPostedError, deleteThread, loadOlderMessages, loadThread, markRead, onMessageRemoved, sendMessage, setCurrentThread, setDraft, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
+import { AlreadyPostedError, deleteThread, getState, loadOlderMessages, loadThread, markRead, onMessageRemoved, sendMessage, setCurrentThread, setDraft, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -437,6 +437,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         </button>
       )}
       <Composer
+        key={id}
         threadId={id}
         ended={sessionEnded(messages, questions, thread)}
         relay={relay}
@@ -1107,11 +1108,14 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const fileRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const draftTimer = useRef<number | undefined>(undefined);
+  const textNow = useRef(text);
+  const revision = useRef(0);
+  const previews = useRef(new Set<string>());
   // One key per composed payload: a retry after a lost response cannot
   // double-post, and an edited reply gets a fresh key so it is not mistaken
   // for a replay of the old text.
   const keyed = useRef<{ payload: string; key: string } | null>(null);
-  const sendRef = useRef<(delivery?: EagentDelivery) => void>(() => {});
+  const sendRef = useRef<(delivery: EagentDelivery | undefined, retryKey: string) => void>(() => {});
   const touch = useMemo(() => isTouch(), []);
   // In a relay thread: who the next message is for (null leaves it to the
   // host agent, which passes it on unless it is meant for the host; route
@@ -1185,19 +1189,26 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     };
   }, []);
 
-  useEffect(() => {
-    setText(draft);
-    requestAnimationFrame(resize);
-    // Only when switching threads; local edits flow the other way.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Debounce disk writes while typing, but flush immediately on navigation
+  // or backgrounding. A delayed write must never resurrect a sent draft.
+  const flushDraft = useCallback(() => {
+    if (draftTimer.current === undefined) return;
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = undefined;
+    if (getState().threads[threadId]) setDraft(threadId, textNow.current);
   }, [threadId]);
-
   useEffect(() => {
+    const urls = previews.current;
+    window.addEventListener("pagehide", flushDraft);
+    document.addEventListener("visibilitychange", flushDraft);
     return () => {
-      for (const u of uploads) if (u.previewURL) URL.revokeObjectURL(u.previewURL);
+      window.removeEventListener("pagehide", flushDraft);
+      document.removeEventListener("visibilitychange", flushDraft);
+      flushDraft();
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [flushDraft]);
 
   const resize = () => {
     const el = ref.current;
@@ -1206,16 +1217,18 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   };
 
+  useLayoutEffect(resize, []);
+
   const update = (value: string) => {
+    revision.current++;
+    textNow.current = value;
     setText(value);
     resize();
     window.clearTimeout(draftTimer.current);
-    draftTimer.current = window.setTimeout(() => setDraft(threadId, value), 300);
+    draftTimer.current = window.setTimeout(flushDraft, 300);
   };
 
   // Reply to a report: its line goes in as a quote, ahead of anything typed.
-  const textNow = useRef(text);
-  textNow.current = text;
   useEffect(() => {
     handle.current = {
       quote: (line) => {
@@ -1251,6 +1264,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
       }
       const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const previewURL = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+      if (previewURL) previews.current.add(previewURL);
       setUploads((cur) => [...cur, { key, file, previewURL, progress: 0, attachment: null, error: null }]);
       api
         .uploadAttachment(threadId, file, (fraction) => setUploads((cur) => cur.map((u) => (u.key === key ? { ...u, progress: fraction } : u))))
@@ -1263,12 +1277,13 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     }
   };
 
+  const releasePreview = (upload: PendingUpload) => {
+    if (upload.previewURL && previews.current.delete(upload.previewURL)) URL.revokeObjectURL(upload.previewURL);
+  };
   const removeUpload = (key: string) => {
-    setUploads((cur) => {
-      const gone = cur.find((u) => u.key === key);
-      if (gone?.previewURL) URL.revokeObjectURL(gone.previewURL);
-      return cur.filter((u) => u.key !== key);
-    });
+    const remove = uploads.find((u) => u.key === key);
+    if (remove) releasePreview(remove);
+    setUploads((cur) => cur.filter((u) => u.key !== key));
   };
 
   const uploading = uploads.some((u) => !u.attachment && !u.error);
@@ -1276,26 +1291,41 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const offline = connection === "offline";
   const canSend = !busy && !uploading && (text.trim().length > 0 || ready.length > 0);
 
-  const send = async (delivery?: EagentDelivery) => {
+  const send = async (delivery?: EagentDelivery, retryKey?: string) => {
     const body = text.trim();
     if (!canSend) return;
     const ids = ready.map((u) => (u.attachment as Attachment).id);
     // Only what the user chose goes along; a timed send is for the agent.
     const routing: MessageRouting | undefined = live ? { route: delivery ? "agent" : route, delivery: delivery ?? null } : undefined;
-    const payload = JSON.stringify([body, ids, routing?.route ?? null, routing?.delivery ?? null]);
+    const recipient = toAgent ? relay?.target || agent : host;
+    const payload = JSON.stringify([body, ids, recipient, routing?.route ?? null, routing?.delivery ?? null]);
+    // The Retry toast belongs only to the failed request. It must never
+    // submit different text, a new attachment, or a changed recipient.
+    if ((delivery && !toAgent) || (retryKey && (keyed.current?.key !== retryKey || keyed.current.payload !== payload))) {
+      toast("Your draft changed. Review it before sending.");
+      return;
+    }
     if (!keyed.current || keyed.current.payload !== payload) keyed.current = { payload, key: newKey() };
+    const { key } = keyed.current;
+    const sentRevision = revision.current;
+    flushDraft();
     setBusy(true);
     onSending(true);
     try {
-      await sendMessage(threadId, body, ids, keyed.current.key, routing);
+      await sendMessage(threadId, body, ids, key, routing);
       keyed.current = null;
-      setRoute(null);
-      setText("");
-      window.clearTimeout(draftTimer.current);
-      setDraft(threadId, "");
-      for (const u of uploads) if (u.previewURL) URL.revokeObjectURL(u.previewURL);
-      setUploads([]);
-      requestAnimationFrame(resize);
+      // The composer stays editable on a slow connection. Acknowledging one
+      // message must not discard a follow-up or any files added meanwhile.
+      if (sentRevision === revision.current) {
+        setRoute((current) => current === route ? null : current);
+        textNow.current = "";
+        setText("");
+        if (getState().drafts[threadId] === text) setDraft(threadId, "");
+        requestAnimationFrame(resize);
+      }
+      const sentKeys = new Set(ready.map((u) => u.key));
+      for (const upload of ready) releasePreview(upload);
+      setUploads((cur) => cur.filter((u) => !sentKeys.has(u.key)));
     } catch (e) {
       if (e instanceof AlreadyPostedError) {
         // The earlier attempt did land; what is typed now is a new message.
@@ -1304,14 +1334,16 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         toast(e.message, "error");
       } else {
         onSending(false);
-        toast(e instanceof Error ? e.message : "Could not send", "error", { label: "Retry", onClick: () => sendRef.current(delivery) });
+        toast(e instanceof Error ? e.message : "Could not send", "error", { label: "Retry", onClick: () => sendRef.current(delivery, key) });
       }
     } finally {
       setBusy(false);
-      ref.current?.focus();
+      if (document.activeElement === document.body) ref.current?.focus();
     }
   };
-  sendRef.current = (delivery) => void send(delivery);
+  sendRef.current = (delivery, retryKey) => {
+    if (ref.current) void send(delivery, retryKey);
+  };
 
   const startPress = () => {
     window.clearTimeout(pressTimer.current);
@@ -1408,6 +1440,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
               }
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey || !touch)) {
                 e.preventDefault();
                 void send();
@@ -1436,6 +1469,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
           aria-label={toAgent ? `Send to ${agent}` : live ? `Send to ${host}` : "Send"}
           aria-description={toAgent ? "Hold or right-click to interrupt it or wait for its turn" : undefined}
           disabled={!canSend}
+          aria-busy={busy || uploading}
           onPointerDown={startPress}
           onPointerUp={endPress}
           onPointerLeave={endPress}
@@ -1453,7 +1487,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
             }
           }}
         >
-          {uploading ? <span className="spinner" style={{ borderTopColor: "#fff", borderColor: "rgba(255,255,255,0.35)" }} /> : <IconSend />}
+          {busy || uploading ? <span className="spinner" /> : <IconSend />}
         </button>
       </form>
     </div>

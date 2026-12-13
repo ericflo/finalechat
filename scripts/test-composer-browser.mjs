@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+// A thread with controlled delivery delays. No requests leave the fixture.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { chromium } = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-composer';
+await mkdir(shots, { recursive: true });
+
+const now = () => new Date().toISOString();
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const user = { id: 'u1', email: 'u@example.com', display_name: 'U', settings: { notify_all_messages: false, remote_mode: false }, created_at: ago(9000) };
+const relayMeta = (state, extra = {}) => ({ name: 'claude', agent: 'claude', profile: 'claude', label: 'Claude Code · Fable 5.2 xhigh', model: 'fable', effort: 'xhigh', state, autopilot: false, autopilot_until: '', target: 'eagent-relay-1-claude', attach: 'eagent relays attach eagent-relay-1-claude', notify_done: false, switch_profiles: ['antigravity', 'codex', 'pi'], ...extra });
+const thread = (id, meta) => ({
+  id, external_id: `eagent:${id}`, title: 'Search ranking', agent: 'eagent', meta, created_at: ago(600), updated_at: ago(1), last_activity_at: ago(1), last_read_at: ago(0),
+  archived_at: null, muted: false, preview: 'Claude is editing rank.go.', preview_sender: 'agent', unread_count: 0, pending_questions: 0,
+  description: 'Reworking the ranking weights.', summary: 'Reworking the ranking weights.', title_pinned: false, description_pinned: false, activity: null,
+});
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const browser = await chromium.launch({ headless: true });
+const errors = [];
+try {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1280, 900]]) {
+    const threads = { work: thread('work', { relay: relayMeta('working') }) };
+    const messages = [
+      { id: 'a', thread_id: 'work', sender: 'agent', body: 'The new ranking is ready to try. Results now favor exact matches.', format: 'text', meta: {}, created_at: ago(10) },
+      { id: 'b', thread_id: 'work', sender: 'user', body: 'Does it work with short queries?', format: 'text', meta: {}, created_at: ago(8) },
+      { id: 'c', thread_id: 'work', sender: 'agent', body: '**All 42 tests passed.**\n\nThe two-letter queries now return results in 30 ms.', format: 'markdown', meta: {}, created_at: ago(6) },
+    ];
+    const sent = [];
+    let release;
+    const delay = new Promise(resolve => { release = resolve; });
+    let fail = false;
+    let uploads = 0;
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block' });
+    page.setDefaultTimeout(6000);
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.route('**/*', async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin !== base) throw Error('Unexpected outbound request ' + url.origin);
+      if (!url.pathname.startsWith('/api/')) return route.continue();
+      const p = url.pathname.replace('/api/v1', '');
+      const json = (v, status = 200) => route.fulfill({ status, json: v, headers: { date: new Date().toUTCString() } });
+      if (p === '/auth/status') return json({ authenticated: true, user, attachments_enabled: true, features: [], push_enabled: false, signup: 'open', version: 'test' });
+      if (p === '/me') return json({ auth: 'session', user, counts: { pending_questions: 0, unread_threads: 0, attention: 0 }, features: [], push_enabled: false, attachments_enabled: true, version: 'test' });
+      if (p === '/threads') return json({ threads: Object.values(threads) });
+      if (p === '/questions') return json({ questions: [] });
+      if (p === '/live-sessions') return json({ sessions: Object.values(threads).filter((x) => x.meta.relay?.state !== 'exited').map((x) => ({ thread_id: x.id, resource_id: 'r-' + x.id, connector_id: 'c1', label: x.title })) });
+      if (p === '/events') return new Promise(() => {});
+      const t = p.match(/^\/threads\/(\w+)$/);
+      if (t) return json({ thread: threads[t[1]] });
+      const m = p.match(/^\/threads\/(\w+)\/messages$/);
+      if (m && req.method() === 'POST') {
+        const body = req.postDataJSON();
+        sent.push(body);
+        if (sent.length === 1) await delay;
+        if (fail) return json({ error: { message: 'Could not deliver', code: 'busy' } }, 503);
+        const message = { ...messages[1], id: 'sent' + sent.length, body: body.body, created_at: now() };
+        return json({ message, thread: threads.work, created: true }, 201);
+      }
+      if (m) return json({ messages, has_more: false });
+      if (p.endsWith('/attachments')) return json({ attachments: [{ id: 'file' + (++uploads), kind: 'file' }] });
+      return json({ questions: [], artifacts: [], resources: [], connectors: [] });
+    });
+    await page.goto(base + '/t/work');
+    const input = page.locator('.composer textarea');
+    const send = page.locator('.send-btn');
+    const retry = page.getByRole('button', { name: 'Retry', exact: true });
+    await page.locator('#message-c').waitFor();
+    const add = file => page.locator('.composer input[type=file]').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(file) });
+    await input.fill('First message');
+    await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true, ctrlKey: true });
+    await add('first.txt');
+    await send.click();
+    assert.ok(await send.isDisabled());
+    await input.fill('What about queries with punctuation?');
+    await add('next.txt');
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    release();
+    await page.locator('#message-sent1').waitFor();
+    assert.equal(sent[0].body, 'First message');
+    assert.deepEqual(sent[0].attachments, ['file1']);
+    assert.equal(await input.inputValue(), 'What about queries with punctuation?');
+    assert.deepEqual(await page.locator('.upload-name').allTextContents(), ['next.txt']);
+    const file = `${shots}/${name}-follow-up.png`;
+    await page.screenshot({ path: file });
+    console.log(file);
+    await send.click();
+    await page.locator('#message-sent2').waitFor();
+    assert.deepEqual(sent[1].attachments, ['file2']);
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await page.locator('.upload-item').count(), 0);
+
+    // The toast cannot turn a stale retry into a send to the wrong person.
+    fail = true;
+    await input.fill('Retry me');
+    await send.click();
+    await retry.waitFor();
+    await page.locator('.route-pip').click();
+    await page.getByRole('menuitemradio', { name: /^eagent/ }).click();
+    await retry.click();
+    await page.getByText('Your draft changed. Review it before sending.').waitFor();
+    assert.equal(sent.length, 3);
+    await send.click();
+    await retry.waitFor();
+    await input.fill('Edited text');
+    await retry.click();
+    assert.equal(sent.length, 4);
+    await send.click();
+    await retry.waitFor();
+    fail = false;
+    await retry.click();
+    await page.locator('#message-sent6').waitFor();
+    assert.equal(sent[4].client_key, sent[5].client_key);
+    assert.equal(sent[5].meta['eagent.route'], 'eagent');
+    assert.equal(await input.inputValue(), '');
+
+    // Backgrounding before the debounce fires must keep exactly this text.
+    await input.fill('Unsent follow-up');
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    assert.equal(await page.evaluate(() => localStorage.getItem('fc.draft.work')), 'Unsent follow-up');
+    await page.reload();
+    await page.locator('#message-c').waitFor();
+    assert.equal(await input.inputValue(), 'Unsent follow-up');
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS composer delays, uploads, retries, recipients and saved drafts');
+} finally {
+  await browser.close();
+  await server.close();
+}
