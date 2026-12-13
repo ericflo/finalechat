@@ -113,8 +113,15 @@ try {
     await page.getByText('No matching threads', { exact: true }).waitFor();
     assert.equal(searches.length, 0, 'typing ran a full message search');
     await capture('offer');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 320 });
+      const offer = await button('Search all messages').boundingBox();
+      assert.ok(offer.y + offer.height <= 320, 'offer should be reachable above a phone keyboard');
+      await capture('short-offer');
+    }
     if (name === 'desktop') await threads.press('Enter');
     else await button('Search all messages').tap();
+    if (name === 'phone') await page.setViewportSize({ width, height });
     await rows.nth(2).waitFor();
     assert.match(await rows.filter({ hasText: 'Welcome page' }).locator('.saved-from').textContent(), /^Terminal/);
     assert.equal(await field.inputValue(), 'installation steps');

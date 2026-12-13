@@ -31,6 +31,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
+import { EmptyThreads } from "../components/EmptyThreads";
 import { InboxDrafts } from "../components/InboxDrafts";
 import { LiveProblem, SessionLocation, useLiveStatus } from "../components/LiveInbox";
 import { InboxLoading, InboxRecovery } from "../components/InboxLoading";
@@ -628,8 +629,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   {view !== "all" && matches.length > list.length && !selectMode && (
                     <button type="button" onClick={() => switchView("all")}>Show all {matches.length}</button>
                   )}
-                  {!selectMode && (list.length > 0 || pageFailed || more) && (
-                    <button type="button" onClick={searchMessages}>Search all messages</button>
+                  {!selectMode && (
+                    <button className="search-messages" type="button" onClick={searchMessages}>Search all messages</button>
                   )}
                 </div>
               )}
@@ -647,7 +648,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               ) : !stars.length && !rest.length ? (
                 pageFailed || loadingPage || sessionProblem ? null : more ? (
                   <p className="page-hint">No matches in the threads loaded so far.</p>
-                ) : <EmptyThreads view={view} searching={searching} onSearch={searchMessages} />
+                ) : <EmptyThreads view={view} searching={searching} otherMatches={matches.length > 0}
+                  onView={switchView} start={start} activeCount={viewCounts.active} />
               ) : (
                 <>
                   {stars.length > 0 && (
@@ -1118,40 +1120,5 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
         <IconTrash /> Delete thread
       </button>
     </Sheet>
-  );
-}
-
-function EmptyThreads({
-  view,
-  searching,
-  onSearch,
-}: {
-  view: InboxView;
-  searching: boolean;
-  onSearch: () => void;
-}) {
-  const [title, body] = searching
-    ? ["No matching threads", "Look for this text in messages and filenames across all threads, including archived ones."]
-    : view === "archived"
-      ? ["Nothing archived", "Archived threads will show up here."]
-      : view === "unread"
-        ? ["Nothing unread", "You have read everything your agents sent."]
-        : view === "working"
-          ? ["Nothing working", "No agent is in the middle of something right now."]
-          : view === "live"
-            ? ["No active sessions", "Sessions your agents are running right now show up here."]
-            : [
-              "No threads yet",
-              "When an agent posts its first message, a thread appears here and your phone can buzz.",
-            ];
-  return (
-    <div className="empty">
-      <div className="glyph">
-        <IconInbox />
-      </div>
-      <h2>{title}</h2>
-      <p>{body}</p>
-      {searching && <button type="button" className="btn primary search-all" onClick={onSearch}><IconSearch aria-hidden />Search all messages</button>}
-    </div>
   );
 }

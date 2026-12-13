@@ -1,0 +1,14 @@
+.empty-threads.empty { padding: clamp(20px, 6vh, 62px) 14px 24px; }
+.empty-threads .empty-art { display: block; width: 144px; margin: 0 auto 13px; }
+.empty-threads h2 { font-size: 21px; line-height: 1.25; letter-spacing: -.025em; text-wrap: balance; }
+.empty-threads p { max-width: 42ch; margin: 0 auto; font-size: 15px; line-height: 1.5; text-wrap: balance; }
+.empty-threads .btn { margin: 19px auto 0; font-size: 14px; }
+.empty-threads .btn svg { width: 18px; height: 18px; }
+@media (max-height: 560px) {
+  .empty-threads.empty { padding-top: 12px; }
+  .empty-threads .empty-art { width: 94px; margin-bottom: 6px; }
+  .empty-threads .btn { margin-top: 12px; }
+}
+@media (max-height: 425px) {
+  .empty-threads .empty-art { display: none; }
+}

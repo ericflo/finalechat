@@ -89,6 +89,10 @@ try {
     await button('Load older threads').click();
     await page.getByText('Settings review').waitFor();
     assert.deepEqual(await titles(), entries.slice(0, 4).map(t => t.title));
+    await page.getByRole('button', { name: /^Unread/ }).click();
+    await page.getByText('You’re all caught up').waitFor();
+    await capture('unread-empty');
+    await button('View all threads').click();
     fail = true;
     await page.getByRole('button', { name: /^Archived/ }).click();
     await page.getByText('Couldn’t load archived threads.').waitFor();
@@ -115,6 +119,11 @@ try {
     assert.deepEqual(requests.filter(r => r.q === 'Launch' && !r.archived).map(r => r.offset), [0]);
     assert.deepEqual(requests.filter(r => r.q === 'Launch' && r.archived).map(r => r.offset), [0, 2, 2]);
     await capture('complete');
+    await page.getByRole('button', { name: /^Unread/ }).click();
+    await page.getByText('No matches in this filter').waitFor();
+    await capture('filtered');
+    await button('Show all 6').click();
+    assert.equal(await search.inputValue(), 'Launch');
     await search.fill('');
     await page.getByRole('button', { name: /^Archived/ }).click();
     await button('Load older archived threads').click();
@@ -197,6 +206,11 @@ try {
     assert.deepEqual(requests.at(-1), { archived: false, q: '', offset: 2 });
     assert.deepEqual(await titles(), entries.slice(0, 4).map(t => t.title));
     await page.getByRole('button', { name: /^Active/ }).click();
+    await page.getByRole('button', { name: /^Working/ }).click();
+    await button('View active sessions').waitFor();
+    await capture('sleeping');
+    await button('View active sessions').click();
+    await page.getByText('Settings review').waitFor();
     // New activity changes the badge in place. Opening the inbox again
     // after a pending question should prioritize it.
     const post = async thread => page.evaluate(thread => window.stream.dispatchEvent(
@@ -223,6 +237,9 @@ try {
     await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
     await page.getByRole('button', { name: /^Active/ }).click();
     await empty.waitFor();
+    await capture('no-sessions');
+    await button('View all threads').click();
+    await page.getByText('Settings review').waitFor();
     assert.equal(await problem.count(), 0);
     await page.close();
   }

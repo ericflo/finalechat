@@ -52,9 +52,6 @@
   .saved-list .bookmark { margin: 2px 2px 0 0; }
 }
 
-.empty .search-all { margin: 18px auto 0; }
-.empty .search-all svg { width: 18px; height: 18px; }
-.search-results { flex-wrap: wrap; }
 .message-query { display: flex; align-items: center; gap: 8px; }
 .message-query .btn { min-height: 44px; padding: 0 15px; font-size: 15px; border-radius: 12px; }
 .message-count { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; margin: 2px 4px 12px; }
