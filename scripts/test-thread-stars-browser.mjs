@@ -36,6 +36,9 @@ try {
       .map((title, i) => thread(String(i), title, { last_activity_at: ago(24 * (i + 1)), starred: i === 6, unread_count: i === 0 ? 2 : 0,
         preview: ['Ready to deploy.', 'The new weights are in review.', 'I made three versions of the icon.', 'All tests passed.',
           'Receipts now include the reference number.', 'The tablet layout is ready.', 'The new inbox keeps related conversations together.'][i] }));
+    entries[0].meta = { branch: 'feature/marketplace' };
+    entries[1].meta = { project: '/Users/dev/work/marketplace' };
+    entries[4].meta = { model: 'marketplace-test' };
     let fail = false;
     let releaseSlow;
     const slow = new Promise(resolve => { releaseSlow = resolve; });
@@ -179,6 +182,11 @@ try {
     await switcher.getByRole('heading', { name: 'Starred 2' }).waitFor();
     await switcher.getByText('Draft ·').waitFor();
     await capture('switcher');
+    await filter.fill('marketplace');
+    await switcher.locator('.sidebar-match mark').first().waitFor();
+    assert.equal(await switcher.locator('.sidebar-match mark').count(), 3);
+    assert.equal(await switcher.locator('.session-field-label').count(), 3);
+    await capture('project');
     await filter.fill('weights');
     await switcher.locator('.sidebar-detail mark').waitFor();
     assert.equal(queries.length, 0);

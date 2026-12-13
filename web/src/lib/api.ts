@@ -86,7 +86,10 @@ export const api = {
     if (params.archived) qs.set("archived", "1");
     if (params.starred) qs.set("starred", "1");
     if (params.cursor) qs.set("cursor", params.cursor);
-    if (params.q) qs.set("q", params.q);
+    if (params.q) {
+      qs.set("q", params.q);
+      qs.set("session_fields", "1");
+    }
     if (params.limit) qs.set("limit", String(params.limit));
     const suffix = qs.toString() ? `?${qs}` : "";
     return request<{ threads: Thread[]; next_cursor?: string }>("GET", `${base}/threads${suffix}`, undefined, { signal });

@@ -177,6 +177,9 @@ func (s *Server) handleListThreads(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	q := r.URL.Query()
 	f := store.ThreadFilter{Query: q.Get("q")}
+	if v := q.Get("session_fields"); v == "1" || v == "true" {
+		f.SessionFields = true
+	}
 	if v := q.Get("archived"); v == "1" || v == "true" {
 		f.Archived = true
 	}

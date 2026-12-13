@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, needsUser, orderHoldMs, parseInboxView, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, needsUser, orderHoldMs, parseInboxView, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -26,6 +26,22 @@ const thread = (over = {}) => ({
   ...over,
 });
 const busy = (kind = "working", expiresIn = 60000) => ({ text: "Running tests", kind, at: iso(now - 5000), since: iso(now - 12 * 60000), expires_at: iso(now + expiresIn) });
+
+describe("finding a thread by session details", () => {
+  it("shows the project ahead of a nested working folder and accepts both host keys", () => {
+    const t = thread({ meta: { cwd: "/src/atlas/cli", project: "/src/atlas", hostname: "Studio", host: "Studio" } });
+    assert.deepEqual(sessionMatch(t, /ATLAS/i), { label: "Project", value: "/src/atlas" });
+    assert.deepEqual(sessionMatch(t, /cli/), { label: "Folder", value: "/src/atlas/cli" });
+    assert.deepEqual(sessionMatch(t, /Studio/), { label: "Host", value: "Studio" });
+    assert.equal(matchesThread(thread({ meta: { hostname: "Studio" } }), /Studio/), true);
+    assert.equal(matchesThread(t, /race/), true);
+  });
+  it("skips nontext and private integration data", () => {
+    const t = thread({ meta: { project: ["atlas"], model: { name: "atlas" }, other: "atlas", relay: { model: "atlas" } } });
+    assert.equal(matchesThread(t, /atlas/), false);
+    assert.equal(matchesThread(thread(), /undefined/), false);
+  });
+});
 
 describe("a relayed agent stopped on its screen", () => {
   it("is told apart from one that is only ready, by the relay's state", () => {

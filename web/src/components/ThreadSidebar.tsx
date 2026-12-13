@@ -3,8 +3,9 @@ import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { ShortcutButton } from "./ShortcutGuide";
+import { SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
-import { byAttentionThenActivity, heldOrder, needsUser, replySource, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
+import { byAttentionThenActivity, heldOrder, matchesThread, needsUser, replySource, rowState, sessionMatch, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
@@ -135,7 +136,7 @@ function RecentThreads({ current, query, onQuery, onPick }: {
   const more = !page || !!(page.active || page.archived);
   const latest = useMemo(() => Object.values(threads)
     .filter(t => page?.ids.has(t.id) || ((!t.archived_at || t.id === current) &&
-      (!pattern || [threadTitle(t), t.agent, threadSummary(t), t.preview, t.external_id].some(s => s && pattern.test(s)))))
+      (!pattern || matchesThread(t, pattern))))
     .sort((a, b) => byAttentionThenActivity(a, b, now, live))
     .map(t => t.id), [threads, current, pattern, page, now, live]);
   const order = heldOrder(hold.current, term, latest, Date.now(), older);
@@ -249,8 +250,11 @@ function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?:
   const preview = status || thread.preview || threadSummary(thread) || thread.agent;
   const reply = thread.preview_sender === "user" && thread.preview ? replySource(thread.preview_origin) : null;
   const title = threadTitle(thread);
-  const hit = pattern && !pattern.test(title) && [preview, threadSummary(thread), thread.preview, thread.agent, thread.external_id]
-    .find(s => s && pattern.test(s));
+  const detail = pattern && !pattern.test(title) ? pattern : null;
+  const excerpt = detail && [preview, threadSummary(thread), thread.preview, thread.agent, thread.external_id]
+    .find(s => s && detail.test(s));
+  const field = detail && !excerpt ? sessionMatch(thread, detail) : undefined;
+  const hit = excerpt || field?.value;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   return (
     <Link href={path} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
@@ -264,8 +268,10 @@ function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?:
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
       </span>
       {hit && <span className="sidebar-detail sidebar-match" dir="auto">
-        {reply && hit === thread.preview && <b>{reply} · </b>}
-        <bdi>{highlightMatch(hit, pattern, { before: 24 })}</bdi>
+        {field && pattern ? <SessionMatch field={field} pattern={pattern} /> : <>
+          {reply && hit === thread.preview && <b>{reply} · </b>}
+          <bdi>{highlightMatch(hit, pattern, { before: 24 })}</bdi>
+        </>}
       </span>}
       {hit !== preview && (urgent || state === "working" || (!hit && !draft)) && <span className="sidebar-detail">
         {state === "working" && <i className="dot" aria-label="Working" />}

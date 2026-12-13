@@ -613,6 +613,7 @@ merged; a non-blank title is left alone (use `PATCH` to rename).
 | `archived` | `true`/`1` lists archived threads instead of active ones |
 | `starred` | `true`/`1` limits the list to threads the account holder has starred. Combines with `archived` and `q`. |
 | `q` | Case-insensitive substring match on title, agent, description, preview and external ID |
+| `session_fields` | With `1` or `true`, `q` also searches text in the top-level `meta` fields `project`, `cwd`, `branch`, `host`, `hostname` and `model`. Off by default. |
 | `limit` | 1 to 200, default 50 |
 | `cursor` | `next_cursor` from a previous page |
 

@@ -1,7 +1,7 @@
 import { useSearchPattern } from "./useSearchPattern";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchShortcut } from "./useSearchShortcut";
-import { threadSummary, type InboxView } from "./inbox";
+import { matchesThread, type InboxView } from "./inbox";
 import { historyEntryKey } from "./router";
 import { loadMoreThreads, searchThreads, useStore } from "./store";
 import type { Thread } from "./types";
@@ -85,10 +85,7 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
   const matches = useMemo(() => {
     if (!match) return all;
     const hits = searchDone ? result.hits?.ids : undefined;
-    return all.filter((t) =>
-      hits?.has(t.id) || match.test(t.title) || match.test(t.agent) ||
-      match.test(t.preview) || match.test(threadSummary(t)) || match.test(t.external_id ?? ""),
-    );
+    return all.filter(t => hits?.has(t.id) || matchesThread(t, match));
   }, [all, match, result, searchDone]);
 
   const more = searching ? searchDone && !!(result.hits?.active || result.hits?.archived) : !!cursor;

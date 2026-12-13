@@ -58,6 +58,25 @@ export function threadSummary(t: Thread): string {
   return (t.description || t.summary || "").trim();
 }
 
+// Keep the searchable fields in sync with ListThreads. Only top-level
+// strings can match. Integration payloads like relay are intentionally opaque.
+const sessionLabels = [
+  ["project", "Project"], ["cwd", "Folder"], ["branch", "Branch"],
+  ["host", "Host"], ["hostname", "Host"], ["model", "Model"],
+] as const;
+
+export function sessionMatch(t: Thread, pattern: RegExp) {
+  for (const [key, label] of sessionLabels) {
+    const value = t.meta?.[key];
+    if (typeof value === "string" && pattern.test(value)) return { label, value };
+  }
+}
+
+export function matchesThread(t: Thread, pattern: RegExp) {
+  return [t.title, t.agent, threadSummary(t), t.preview, t.external_id].some(s => s && pattern.test(s)) ||
+    !!sessionMatch(t, pattern);
+}
+
 // A token may mirror a terminal prompt with sender=user. Older cached
 // previews have no origin, so avoid attributing those to either source.
 export function replySource(origin: Thread["preview_origin"]): string {

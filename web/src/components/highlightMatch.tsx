@@ -2,6 +2,7 @@ type Context = {
   before: number;
   wide?: number;
   keepStart?: number;
+  path?: boolean;
 };
 
 /** In inbox rows, container width decides how much earlier context to
@@ -21,6 +22,12 @@ export function highlightMatch(text: string, pattern: RegExp | null, context?: C
   const prefix = (limit: number) => {
     const start = chars.length - limit;
     if (start <= keepStart + 3) return before;
+    if (context.path) {
+      // Keep whole folders when possible, including the separator so
+      // a shortened absolute path still reads as a path.
+      const separator = chars.slice(start, -1).findIndex(c => c === "/" || c === "\\");
+      if (separator >= 0) return "…" + chars.slice(start + separator).join("");
+    }
     const space = chars.slice(start, start + Math.floor(limit / 3)).findIndex(c => /\s/u.test(c));
     const tail = chars.slice(start + space + 1).join("");
     if (!keepStart) return "…" + tail;

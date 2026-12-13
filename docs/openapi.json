@@ -844,7 +844,16 @@
             "schema": {
               "type": "string"
             },
-            "description": "Case-insensitive substring match on title, agent, description and preview."
+            "description": "Case-insensitive substring match on title, agent, description, preview and external ID."
+          },
+          {
+            "name": "session_fields",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Also match q against top-level string values for project, cwd, branch, host, hostname and model in thread metadata."
           },
           {
             "name": "limit",

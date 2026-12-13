@@ -1461,6 +1461,44 @@ func TestTokenWritesAreRateLimited(t *testing.T) {
 	}
 }
 
+func TestSearchSessionFields(t *testing.T) {
+	b, a := setup(t)
+	const threads = "/api/v1/threads"
+	post := func(name string, meta map[string]any) string {
+		out := a.must(http.StatusCreated, "POST", threads, map[string]any{"title": name, "meta": meta})
+		return str(sub(out, "thread"), "id")
+	}
+	one := post("Publish build", map[string]any{
+		"project": "/work/atlas", "cwd": "/work/tools", "branch": "ship_100%", "host": "desk-03", "model": "sample-v2",
+	})
+	two := post("Other session", map[string]any{"hostname": "desk-01", "branch": "ship-1000"})
+	post("Hidden fields", map[string]any{"extra": "atlas", "model": map[string]any{"name": "desk-03"}, "relay": map[string]any{"model": "sample-v2"}})
+	if n := len(b.must(200, "GET", threads+"?q=atlas", nil)["threads"].([]any)); n != 0 {
+		t.Fatal("session field matching should be opt-in")
+	}
+	for _, term := range []string{"ATLAS", "/tools", "ship_100%", "desk-03", "sample-v2"} {
+		hits := b.must(200, "GET", threads+"?session_fields=true&q="+url.QueryEscape(term), nil)["threads"].([]any)
+		if len(hits) != 1 || str(hits[0].(map[string]any), "id") != one {
+			t.Fatalf("search %q returned %v", term, hits)
+		}
+	}
+	query := threads + "?session_fields=1&q=desk-&limit=1"
+	page := b.must(200, "GET", query, nil)
+	next := str(page, "next_cursor")
+	if next == "" {
+		t.Fatal("missing session search cursor")
+	}
+	hits := b.must(200, "GET", query+"&cursor="+url.QueryEscape(next), nil)["threads"].([]any)
+	if len(hits) != 1 || str(hits[0].(map[string]any), "id") != one {
+		t.Fatalf("unexpected second page: %v", hits)
+	}
+	b.must(200, "PATCH", threads+"/"+two, map[string]any{"archived": true})
+	hits = b.must(200, "GET", query+"&archived=1", nil)["threads"].([]any)
+	if len(hits) != 1 || str(hits[0].(map[string]any), "id") != two {
+		t.Fatalf("unexpected archive: %v", hits)
+	}
+}
+
 func TestSearchAndAnchorlessWait(t *testing.T) {
 	b, a := setup(t)
 	a.must(http.StatusCreated, "POST", "/api/v1/threads", map[string]any{"external_id": "search:100%", "title": "progress 100% done"})

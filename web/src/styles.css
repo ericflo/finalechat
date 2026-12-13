@@ -466,6 +466,8 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   -webkit-line-clamp: 3; overflow: hidden;
 }
 .thread-match { margin-top: 5px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.session-field-label { color: var(--accent-strong); font-size: 12px; font-weight: 600; margin-right: 3px; white-space: nowrap; }
+.session-field-label svg { display: inline; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
 .thread-match .match-label { font-size: 12px; font-weight: 600; color: var(--text-3); margin-right: 3px; }
 
 .segmented { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }

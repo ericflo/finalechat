@@ -210,8 +210,10 @@ type ThreadFilter struct {
 	Limit int
 	// Cursor continues a previous page.
 	Cursor *Cursor
-	// Query is a case-insensitive substring match on title, agent and description.
+	// Query searches title, agent, description, preview and external ID.
 	Query string
+	// SessionFields also searches the named session details shown by the app.
+	SessionFields bool
 }
 
 // ListThreads pages threads by most recent activity.
@@ -231,8 +233,19 @@ func (s *Store) ListThreads(ctx context.Context, userID uuid.UUID, f ThreadFilte
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		args = append(args, "%"+escapeLike(q)+"%")
-		n := itoa(len(args))
-		where += " AND (t.title ILIKE $" + n + " ESCAPE '\\' OR t.agent ILIKE $" + n + " ESCAPE '\\' OR t.description ILIKE $" + n + " ESCAPE '\\' OR t.preview ILIKE $" + n + " ESCAPE '\\' OR t.external_id ILIKE $" + n + " ESCAPE '\\')"
+		like := " ILIKE $" + itoa(len(args)) + " ESCAPE '\\'"
+		var predicates []string
+		for _, field := range []string{"t.title", "t.agent", "t.description", "t.preview", "t.external_id"} {
+			predicates = append(predicates, field+like)
+		}
+		if f.SessionFields {
+			// Search only top-level text values. Integration-specific objects
+			// can be large and their contents are not shown as session details.
+			for _, key := range []string{"project", "cwd", "branch", "host", "hostname", "model"} {
+				predicates = append(predicates, "(jsonb_typeof(t.meta->'"+key+"') = 'string' AND (t.meta->>'"+key+"')"+like+")")
+			}
+		}
+		where += " AND (" + strings.Join(predicates, " OR ") + ")"
 	}
 	rows, err := s.pool.Query(ctx, "SELECT "+threadColumns+" FROM threads t WHERE "+where+" ORDER BY t.last_activity_at DESC, t.id DESC LIMIT $2", args...)
 	if err != nil {

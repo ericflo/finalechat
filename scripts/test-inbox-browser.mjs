@@ -78,6 +78,7 @@ try {
       if (p === '/auth/status') return json({ authenticated: true, user, attachments_enabled: true, features: [], push_enabled: false, signup: 'open', version: 'test' });
       if (p === '/me') return json({ auth: 'session', user, counts: { pending_questions: 1, unread_threads: 1, attention: 2 }, features: [], push_enabled: false, attachments_enabled: true, version: 'test' });
       if (p === '/threads' && url.searchParams.has('q')) {
+        assert.equal(url.searchParams.get('session_fields'), '1');
         const q = url.searchParams.get('q').toLowerCase();
         if (q === 'offline') return route.abort();
         const pool = url.searchParams.get('archived') ? archived : threads;
@@ -513,6 +514,22 @@ try {
     await back.click();
     await rows.first().waitFor();
     assert.equal(await drafts.count(), 0);
+    // Session fields can match immediately in the loaded threads, even
+    // when the server only searches older fields.
+    threads = makeThreads();
+    threads[0].meta = { project: '/home/lee/dev/marketplace', cwd: '/home/lee/dev/marketplace/services' };
+    threads[1].meta = { branch: 'release/marketplace-1.2' };
+    threads[2].meta = { host: 'marketplace-docs' };
+    threads[3].meta = { cwd: '/Users/emma/development/staging/marketplace/export' };
+    threads[4].meta = { relay: { model: 'marketplace' } };
+    await page.goto(base + '/');
+    await search.fill('marketplace');
+    await page.getByText('4 matches · Includes archived').waitFor();
+    assert.deepEqual(await rows.locator('.session-field-label').allTextContents(), ['Branch', 'Project', 'Host', 'Folder']);
+    assert.equal(await rows.locator('.thread-match mark').count(), 4);
+    await row('Checkout race fix').locator('.live-text').waitFor();
+    if (name === 'phone') assert.match(await row('Billing export').locator('.thread-match').innerText(), /…\/staging\/marketplace/);
+    await page.screenshot({ path: path.join(shots, name + '-project.png'), animations: 'disabled' });
     // Hits near the end of a clamped title, summary or preview should
     // remain visible, even when a live status takes the usual preview slot.
     threads = makeThreads();

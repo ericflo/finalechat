@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar, ConfirmSheet, CopyButton, Link, Sheet } from "../components/Common";
+import { SessionMatch } from "../components/SessionMatch";
 import { highlightMatch } from "../components/highlightMatch";
 import {
   IconAlert,
@@ -61,6 +62,7 @@ import {
   needsUser,
   relayBlocked,
   replySource,
+  sessionMatch,
   threadSummary,
   threadTitle,
   type InboxView,
@@ -920,6 +922,9 @@ function ThreadRow({
       if (!showsPreview) extra = preview;
     } else if (t.external_id && match.test(t.external_id)) {
       extra = <><span className="match-label">ID</span> <bdi>{highlightMatch(t.external_id, match, { before: 12 })}</bdi></>;
+    } else {
+      const field = sessionMatch(t, match);
+      if (field) extra = <SessionMatch field={field} pattern={match} />;
     }
   }
   const className = `thread-row ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
