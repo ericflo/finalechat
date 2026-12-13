@@ -749,6 +749,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         host={host}
         onSending={handleSending}
         onCommand={sendCommand}
+        onQuote={setOriginal}
         handle={composer}
       />
       {relayMenu && relay && <RelaySheet thread={id} relay={relay} onClose={() => setRelayMenu(false)} onSend={sendCommand} stopSession={stoppable ? { label: stoppable.stop?.label || "Stop session", onClick: () => { setRelayMenu(false); setStopOpen("stop"); } } : undefined} />}
@@ -1130,11 +1131,23 @@ function SendingStatus({ recipient }: { recipient: string }) {
 /** What the thread can ask of its composer. */
 type ComposerHandle = { quote: (line: string, messageId: string) => void; reuse: (text: string) => void };
 
-function Composer({ navigation, threadId, ended, relay, host, onSending, onCommand, handle }: { navigation?: ReactNode; threadId: string; ended: boolean; relay: ThreadRelay | null; host: string; onSending: (sending: boolean) => void; onCommand: (command: string) => void; handle: React.MutableRefObject<ComposerHandle | null> }) {
+type ComposerProps = {
+  navigation?: ReactNode;
+  threadId: string;
+  ended: boolean;
+  relay: ThreadRelay | null;
+  host: string;
+  onSending: (sending: boolean) => void;
+  onCommand: (command: string) => void;
+  onQuote: (source: LinkedQuote) => void;
+  handle: React.MutableRefObject<ComposerHandle | null>;
+};
+
+function Composer({ navigation, threadId, ended, relay, host, onSending, onCommand, onQuote, handle }: ComposerProps) {
   const attachmentsEnabled = useStore((s) => s.attachmentsEnabled);
   const connection = useStore((s) => s.connection);
   const draft = useStore(s => s.drafts[threadId] ?? emptyReply);
-  const { text, quote, route, attempt } = draft;
+  const { text, quote, route, attempt, replyTo } = draft;
   const busy = !!attempt && !attempt.error;
   const prefix = quotePrefix(quote);
   const replyText = text.slice(prefix.length);
@@ -1452,6 +1465,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
       <div className="composer-tools">
         {(quote || uploads.length > 0) && (
           <ReplyExtras threadId={threadId} quote={quote} uploads={uploads}
+            onOpen={replyTo ? () => onQuote({ quote, replyTo }) : undefined}
             onEdit={() => {
               // Editing moves the quoted text into the field before selecting it.
               flushSync(() => update(text, ""));

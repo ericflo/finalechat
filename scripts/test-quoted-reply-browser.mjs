@@ -61,7 +61,7 @@ try {
       if (p === '/threads') return json({ threads: [work] });
       if (p === '/threads/work') return json({ thread: work });
       if (p === '/threads/work/messages') return json({ messages: recent, has_more: true });
-      if (p === '/messages/earlier') {
+      if (p === '/messages/earlier' || p === '/messages/timing') {
         requests++;
         if (fails) return json({ error: { message: 'Offline.' } }, 503);
         if (release) await release;
@@ -79,6 +79,7 @@ try {
     await open.click();
     const retry = panel.getByRole('button', { name: 'Retry' });
     await retry.waitFor();
+    assert.equal(await panel.locator('blockquote').textContent(), quote);
     fails = false;
     await retry.click();
     await panel.getByText('Search timing').waitFor();
@@ -121,6 +122,44 @@ try {
     finish();
     await page.locator('#message-earlier').waitFor({ state: 'detached' });
     assert.equal(await panel.locator('.original-content').count(), 0);
+    await close.click();
+    // A restored draft can point into an older report. The two-line
+    // preview should still open the exact source, including a selection
+    // which crossed paragraph boundaries before its whitespace collapsed.
+    const lines = [
+      'The median fell from 85 ms to 30 ms after the cache warmed up.',
+      'The slowest request still took 180 ms on the phone.',
+    ];
+    const passage = lines.join(' ');
+    const draft = 'Can we speed up that last request?';
+    source = { ...original, id: 'timing', body:
+      '### First run on a phone\n\n' + lines[0] + '\n\nThe **slowest request** still took 180 ms on the phone.\n\nThe desktop run stayed below 12 ms.',
+      attachments: [] };
+    await page.evaluate(({ passage, draft }) => {
+      localStorage.setItem('fc.draft.reply.u1.work', '> ' + passage + '\n\n' + draft);
+      localStorage.setItem('fc.draft.quote.u1.work', JSON.stringify({ replyTo: 'timing', quote: passage }));
+    }, { passage, draft });
+    const before = requests;
+    await page.goto(base + '/t/work');
+    const preview = page.locator('#quoted-text button');
+    await preview.waitFor();
+    assert.equal(await preview.locator('bdi').textContent(), passage);
+    assert.ok(await preview.evaluate(el => el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1));
+    assert.equal(await page.locator('.composer textarea').inputValue(), draft);
+    await capture('draft');
+    assert.equal(requests, before, 'a restored draft must not fetch anything until opened');
+    await preview.click();
+    await panel.getByText('First run on a phone').waitFor();
+    assert.ok(requests > before);
+    await capture('draft-quote');
+    const marked = await panel.locator('mark.quoted-passage').allTextContents();
+    assert.equal(marked.join('').replace(/\s+/g, ' '), passage);
+    await close.click();
+    assert.equal(await page.locator('.composer textarea').inputValue(), draft);
+    source = { ...source, format: 'text', body: 'Search timing\n\n' + lines.join('  \n\n') + '\nEnd.' };
+    await preview.click();
+    await panel.locator('mark.quoted-passage').first().waitFor();
+    assert.equal((await panel.locator('mark.quoted-passage').allTextContents()).join(' ').replace(/\s+/g, ' '), passage);
     await close.click();
     await page.close();
   }

@@ -118,6 +118,8 @@ try {
       await scope.getByRole('button', { name: 'Reuse text' }).click();
     };
     const quote = page.locator('#quoted-text');
+    const draftSource = quote.getByRole('button', { name: /^View original message/ });
+    const sourceSheet = page.getByRole('dialog', { name: 'Original message' });
     const remove = page.getByRole('button', { name: 'Remove quote' });
     assert.equal(await page.locator('#message-b .message-action.labeled').count(), 0);
     const body = page.locator('#message-c .body p').last();
@@ -289,6 +291,18 @@ try {
     await input.fill('How fast were they before?');
     await page.screenshot({ path: `${shots}/${name}-quoted-reply.png` });
     console.log(`${shots}/${name}-quoted-reply.png`);
+    await input.evaluate(el => el.setSelectionRange(4, 8));
+    if (name === 'desktop') await draftSource.click();
+    else await draftSource.tap();
+    await sourceSheet.getByText('All 42 tests passed.').waitFor();
+    assert.equal((await sourceSheet.locator('mark.quoted-passage').allTextContents()).join(''), selected);
+    await page.screenshot({ path: `${shots}/${name}-draft-source.png`, animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await sourceSheet.waitFor({ state: 'detached' });
+    assert.equal(await input.inputValue(), 'How fast were they before?');
+    assert.equal(await input.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), 'fast');
+    assert.equal(await quote.innerText(), selected);
+    assert.equal(sent.length, 6);
     await send.click();
     await page.locator('#message-sent7').waitFor();
     assert.equal(sent[6].meta['finalechat.reply_to'], 'c');
@@ -299,7 +313,6 @@ try {
     console.log(`${shots}/${name}-sent-reply.png`);
 
     const sourceButton = page.locator('#message-sent7').getByRole('button', { name: /^View original message/ });
-    const sourceSheet = page.getByRole('dialog', { name: 'Original message' });
     const position = await page.evaluate(() => scrollY);
     await sourceButton.click();
     await sourceSheet.getByText('All 42 tests passed.').waitFor();
@@ -413,6 +426,10 @@ try {
     assert.equal(await input.inputValue(), 'Unsent follow-up');
     assert.equal(await quote.innerText(), 'search_results.csv');
     assert.equal(await page.evaluate(async () => (await import('/src/lib/store.ts')).getState().drafts.work.replyTo), 'f');
+    await draftSource.press('Enter');
+    await sourceSheet.getByText('search_results.csv', { exact: true }).waitFor();
+    await sourceSheet.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await input.inputValue(), 'Unsent follow-up');
     await remove.click();
 
     // Files belong to this draft. One failed upload must not silently
@@ -470,6 +487,16 @@ try {
       await details.waitFor();
       assert.equal(await details.locator('#quoted-text').innerText(), 'All 42 tests passed.');
       await captureUpload('compact-details');
+      await draftSource.tap();
+      await details.waitFor({ state: 'detached' });
+      await sourceSheet.getByText('All 42 tests passed.').waitFor();
+      assert.equal(await page.getByRole('dialog').count(), 1);
+      await captureUpload('compact-source');
+      await page.keyboard.press('Escape');
+      await sourceSheet.waitFor({ state: 'detached' });
+      assert.equal(await input.inputValue(), draft);
+      await summary.tap();
+      await details.waitFor();
       await page.setViewportSize({ width: 320, height: 568 });
       assert.equal(await details.locator('.upload-item').count(), 2);
       await page.keyboard.press('Escape');

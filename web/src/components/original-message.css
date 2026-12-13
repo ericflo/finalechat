@@ -10,7 +10,11 @@
   padding: 14px 8px; overflow: auto; overscroll-behavior: contain;
   font-size: var(--chat-size); line-height: 1.5; overflow-wrap: anywhere;
 }
-.original-message .sheet > [role=status] { padding: 16px 8px; }
+.original-message .sheet > [role=status] { padding: 16px 8px; overflow: auto; }
+.original-message [role=status] blockquote {
+  margin: 0 0 12px; padding-inline-start: 10px; border-inline-start: 3px solid var(--accent);
+  color: var(--text-2); line-height: 1.45; overflow-wrap: anywhere;
+}
 .original-jump {
   display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 4px;
   min-height: 44px; padding: 0 8px; border-top: 1px solid var(--border); color: var(--accent-strong);

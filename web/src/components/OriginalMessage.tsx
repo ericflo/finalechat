@@ -66,6 +66,7 @@ export function OriginalMessage({ thread, source, onClose, onJump }: Props) {
       ) : (
         <div role="status">
           {!result && <Spinner />}
+          {result && <blockquote dir="auto">{quote}</blockquote>}
           {result === "missing" && "The original message is no longer available in this thread."}
           {result === "error" && <>Couldn’t load this message. <button className="btn" onClick={() => setResult(undefined)}>Retry</button></>}
         </div>
@@ -107,19 +108,32 @@ function OriginalContent({ message, quote }: { message: Message; quote: string }
 // emphasis and the reader controls keep their structure. Never parse the
 // selected text as HTML or change the transcript's cached markup.
 function markPassage(el: HTMLElement, quote: string) {
-  const text = quote.endsWith("…") ? quote.slice(0, -1) : quote;
+  const text = (quote.endsWith("…") ? quote.slice(0, -1) : quote).replace(/\s+/g, " ").trim();
   const marks: HTMLElement[] = [];
   if (!text) return marks;
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  const parts: Text[] = [];
+  // Reply collapses whitespace, including selections spanning paragraphs.
+  // Treat a plain-text <br> as a line break, then translate the normalized
+  // match back to the original text offsets without rewriting any markup.
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const parts: (Text | HTMLBRElement)[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node instanceof Text && !node.parentElement?.closest(".code-head, .table-head")) parts.push(node);
+    if ((node instanceof Text || node instanceof HTMLBRElement) &&
+        !node.parentElement?.closest(".code-head, .table-head")) parts.push(node);
   }
-  const match = parts.map(node => node.data).join("").indexOf(text);
+  const body = parts.map(node => node instanceof Text ? node.data : "\n").join("");
+  let match = body.replace(/\s+/g, " ").indexOf(text);
   if (match < 0) return marks;
-  const end = match + text.length;
+  let end = match + text.length;
+  for (const space of body.matchAll(/\s{2,}/g)) {
+    if (space.index >= end) break;
+    const extra = space[0].length - 1;
+    if (space.index < match) match += extra;
+    end += extra;
+  }
   let offset = 0;
   for (const node of parts) {
+    if (offset >= end) break;
+    if (node instanceof HTMLBRElement) { offset++; continue; }
     const next = offset + node.length;
     if (next > match && node.length) {
       const range = document.createRange();
@@ -130,7 +144,6 @@ function markPassage(el: HTMLElement, quote: string) {
       range.surroundContents(mark);
       marks.push(mark);
     }
-    if (end <= next) break;
     offset = next;
   }
   return marks;

@@ -10,6 +10,7 @@ type Props = {
   threadId: string;
   quote: string;
   uploads: PendingUpload[];
+  onOpen?: () => void;
   onEdit: () => void;
   onRemove: () => void;
 };
@@ -18,13 +19,13 @@ type Props = {
 // controls in one place so rotating the device never duplicates controls
 // or interrupts a retry. Mount the sheet outside the sticky composer so
 // it can cover the header and stay fixed to the viewport.
-export function ReplyExtras({ threadId, quote, uploads, onEdit, onRemove }: Props) {
+export function ReplyExtras({ threadId, quote, uploads, onOpen, onEdit, onRemove }: Props) {
   const [open, setOpen] = useState(false);
   const failed = uploads.some(u => u.error);
   const uploading = uploads.some(u => !u.attachment && !u.error);
   const files = uploads.length === 1 ? uploads[0]!.file.name : `${uploads.length} files`;
-  const changeQuote = (change: () => void) => {
-    // Let the sheet restore focus before the editor takes it. Keep both
+  const actOnQuote = (change: () => void) => {
+    // Let the sheet restore focus before opening the original or editor. Keep both
     // inside the tap so mobile browsers can show the keyboard.
     if (open) flushSync(() => setOpen(false));
     change();
@@ -34,11 +35,22 @@ export function ReplyExtras({ threadId, quote, uploads, onEdit, onRemove }: Prop
       {quote && (
         <div className="reply-preview" role="group" aria-label="Quoted message">
           <IconReply aria-hidden />
-          <span dir="auto" id="quoted-text" role="status">{quote}</span>
-          <button type="button" aria-label="Edit quote" title="Edit quote" onClick={() => changeQuote(onEdit)}>
+          <span id="quoted-text" role="status">
+            {onOpen ? (
+              <button type="button" className="reply-original" aria-haspopup="dialog" title="View original message"
+                aria-label={`View original message — ${quote}`}
+                onMouseDown={e => {
+                  if (document.activeElement?.matches(".composer textarea")) e.preventDefault();
+                }}
+                onClick={() => actOnQuote(onOpen)}>
+                <bdi>{quote}</bdi><IconChevron aria-hidden />
+              </button>
+            ) : <bdi>{quote}</bdi>}
+          </span>
+          <button type="button" aria-label="Edit quote" title="Edit quote" onClick={() => actOnQuote(onEdit)}>
             <IconEdit aria-hidden />
           </button>
-          <button type="button" aria-label="Remove quote" title="Remove quote" onClick={() => changeQuote(onRemove)}>
+          <button type="button" aria-label="Remove quote" title="Remove quote" onClick={() => actOnQuote(onRemove)}>
             <IconClose aria-hidden />
           </button>
         </div>
