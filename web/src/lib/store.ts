@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { quotePrefix, replySummary, type ReplyAttempt } from "./reply";
+import { draftPrefix, migrateReply, readReplies, storeReply } from "./replyStorage";
 import { forgetSearches } from "./searchMemory";
 import { forgetUploads, useDraftUploads, type PendingUpload } from "./uploads";
 import { api, APIError } from "./api";
@@ -86,7 +87,7 @@ const defaultSettings: Settings = { notify_all_messages: false, remote_mode: fal
 const emptyCounts: Counts = { pending_questions: 0, unread_threads: 0, attention: 0 };
 
 const snapshotKey = "fc.snapshot";
-const draftPrefix = "fc.draft.";
+let legacyDrafts = new Set<string>();
 
 interface Snapshot {
   user: User;
@@ -109,20 +110,10 @@ function readSnapshot(): Snapshot | null {
   }
 }
 
-function readDrafts(): Record<string, ReplyDraft> {
-  const out: Record<string, ReplyDraft> = {};
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(draftPrefix)) {
-        const v = localStorage.getItem(key);
-        if (v) out[key.slice(draftPrefix.length)] = { ...emptyReply, text: v };
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return out;
+function readDrafts(owner: string): Record<string, ReplyDraft> {
+  const { replies, legacy } = readReplies(owner);
+  legacyDrafts = legacy;
+  return Object.fromEntries(Array.from(replies, ([id, text]) => [id, { ...emptyReply, text }]));
 }
 
 // Only hydrate the cached inbox after resolving the account. Until then
@@ -183,8 +174,20 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
     forgetSearches();
     // Only the stored text can outlive a session. Forget pending requests
     // and recipient choices, including when a session expires mid-send.
-    next.drafts = next.user ? readDrafts() : {};
+    legacyDrafts.clear();
+    next.drafts = next.user ? readDrafts(next.user.id) : {};
     next.preferenceWrites = {};
+  }
+  const user = next.user ?? state.user;
+  if (user && next.threads && legacyDrafts.size && !(next.fromSnapshot ?? state.fromSnapshot)) {
+    const restored: Record<string, ReplyDraft> = {};
+    for (const id of legacyDrafts) {
+      if (next.threads[id]?.id !== id) continue;
+      legacyDrafts.delete(id);
+      const text = migrateReply(user.id, id);
+      if (text) restored[id] = { ...emptyReply, text };
+    }
+    if (Object.keys(restored).length) next.drafts = { ...restored, ...(next.drafts ?? state.drafts) };
   }
   if (next.settings) {
     settingsRevision++;
@@ -529,6 +532,30 @@ async function loadStars(user: string, signal: AbortSignal) {
   if (changes.length) upsertThreads(changes, source, true);
 }
 
+// Restore individual drafts outside the first page without walking the
+// archive. Keep these background lookups bounded and out of pagination.
+// No reply text is transmitted. A failed lookup leaves the draft intact.
+async function restoreDraftThreads(skip: Set<string>) {
+  const source = rest();
+  const hasDraft = (id: string) => !!state.drafts[id] || legacyDrafts.has(id);
+  const candidates = new Set([...Object.keys(state.drafts), ...legacyDrafts]);
+  const ids = [...candidates].filter(id => !state.threads[id] && !skip.has(id));
+  const pending = ids.values();
+  async function worker() {
+    for (const id of pending) {
+      if (source.session !== session) return;
+      if (!hasDraft(id) || state.threads[id]) continue;
+      try {
+        const { thread } = await api.getThread(id);
+        if (thread?.id === id && hasDraft(id) && !state.threads[id]) upsertThreads([thread], source, true);
+      } catch {
+        // Offline or deleted elsewhere. Don't resurrect a row from cache.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, worker));
+}
+
 // A foreground refresh, manual retry and reconnect can overlap. Only the
 // most recent result should determine the list and its recovery controls.
 let inboxRequest = 0;
@@ -546,6 +573,7 @@ export async function loadInbox(): Promise<void> {
       reloadSession();
       return;
     }
+    const firstLoad = !state.inboxLoaded || state.fromSnapshot;
     const page = threads.threads;
     const oldest = page.length ? page[page.length - 1]!.last_activity_at : "";
     // A page with more behind it says nothing about older threads; a page
@@ -591,7 +619,9 @@ export async function loadInbox(): Promise<void> {
     // A pending question whose thread is archived or past the first page
     // still needs its thread for the card's name and link.
     const missing = pending.questions.map((q) => q.thread_id).filter((id, i, all) => !state.threads[id] && all.indexOf(id) === i);
-    for (const id of missing.slice(0, 10)) {
+    const lookups = missing.slice(0, 10);
+    if (firstLoad) void restoreDraftThreads(new Set(lookups));
+    for (const id of lookups) {
       const source = rest();
       api
         .getThread(id)
@@ -999,10 +1029,9 @@ function forgetThreads(ids: string[]) {
     }
     return { threads, drafts, questionDrafts, messages, threadQuestions, threadLoaded, pending: s.pending.filter((q) => !gone.has(q.thread_id)) };
   });
-  try {
-    for (const id of gone) localStorage.removeItem(draftPrefix + id);
-  } catch {
-    // Storage may be disabled.
+  if (state.user) for (const id of gone) {
+    legacyDrafts.delete(id);
+    storeReply(state.user.id, id, "");
   }
 }
 
@@ -1083,14 +1112,8 @@ export function setQuestionDraft(id: string, draft: QuestionDraft | null) {
 // Persist only editable Markdown. Routing, quote presentation, in-flight
 // sends and retry keys are shared within the tab across thread switches.
 export function saveReplyText(threadId: string) {
-  if (!state.threads[threadId]) return;
-  const text = state.drafts[threadId]?.text ?? "";
-  try {
-    if (text.trim()) localStorage.setItem(draftPrefix + threadId, text);
-    else localStorage.removeItem(draftPrefix + threadId);
-  } catch {
-    // Storage may be disabled.
-  }
+  if (!state.user || !state.threads[threadId]) return;
+  storeReply(state.user.id, threadId, state.drafts[threadId]?.text ?? "");
 }
 
 export function editReply(threadId: string, patch: Partial<Omit<ReplyDraft, "revision">>) {

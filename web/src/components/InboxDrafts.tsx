@@ -9,7 +9,7 @@ import "./inbox-drafts.css";
 
 type Entry = DraftPreview & { thread: Thread; question?: string; prompt?: string };
 
-export function InboxDrafts({ now }: { now: number }) {
+export function InboxDrafts({ now, list }: { now: number; list: Thread[] }) {
   const [open, setOpen] = useState(false);
   const threads = useStore(s => s.threads);
   const drafts = useStore(s => s.drafts);
@@ -18,7 +18,6 @@ export function InboxDrafts({ now }: { now: number }) {
   const pending = useStore(s => s.pending);
   const entries: Entry[] = [];
 
-  // Storage can also contain old replies and connector preferences.
   // Only surface replies with a thread in the current account.
   for (const id of new Set([...Object.keys(drafts), ...uploads.keys()])) {
     const thread = threads[id];
@@ -34,10 +33,23 @@ export function InboxDrafts({ now }: { now: number }) {
     if (text) entries.push({ thread, question: q.id, prompt: q.prompt, label: "Answer", kind: "draft", text });
   }
 
-  // An ordinary lone draft already has a preview in the list. Keep an
-  // open sheet mounted if a live event resolves the last question.
+  // The first few rows already show their previews. Link straight to a
+  // single older or failed reply, without asking the user to pick it again.
+  // Keep an open picker mounted as live events resolve questions.
   const failures = entries.filter(entry => entry.kind === "failed").length;
-  if (!open && entries.length < 2 && !failures && !entries[0]?.thread.archived_at) return null;
+  if (!open && entries.length < 2) {
+    const only = entries[0];
+    if (!only || only.question || (!failures && list.slice(0, 3).includes(only.thread))) return null;
+    return (
+      <Link className="drafts-link single" data-kind={only.kind} href={`/t/${only.thread.id}`}>
+        {failures ? <IconAlert aria-hidden /> : <IconEdit aria-hidden />}
+        <span>{only.label}</span>
+        <bdi>{threadTitle(only.thread)}</bdi>
+        {only.thread.archived_at && <span className="pill muted">Archived</span>}
+        <IconChevron aria-hidden />
+      </Link>
+    );
+  }
   entries.sort((a, b) => Number(b.kind === "failed") - Number(a.kind === "failed") ||
     b.thread.last_activity_at.localeCompare(a.thread.last_activity_at));
   return (

@@ -53,6 +53,8 @@ try {
         await inboxDelay;
         return json({ threads: [current] });
       }
+      if (p === '/threads/previous') return route.fulfill({status: 404, json: {error:{code:'not_found'}}});
+      if (p === '/threads/past') return json({thread:{...thread('past', 'Release notes'), archived_at: now}});
       if (p === '/threads/work') {
         await threadDelay;
         return json({ thread: work });
@@ -65,6 +67,11 @@ try {
       sessionStorage.setItem('seeded', '1');
       localStorage.setItem('fc.snapshot', JSON.stringify({ user: owner, settings: owner.settings, counts, threads: [previous] }));
       localStorage.setItem('fc.draft.previous', 'Which train should we take?');
+      localStorage.setItem('fc.draft.reply.Sam.work', 'Draft for another owner.');
+      localStorage.setItem('fc.draft.starter', 'connector');
+      localStorage.setItem('fc.draft.connector.agent', 'pi');
+      localStorage.setItem('fc.draft.work', 'Check release notes.');
+      localStorage.setItem('fc.draft.past', 'Keep this archive for March.');
     }, { owner: profile('Sam'), previous, counts });
     const capture = async state => {
       const file = path.join(shots, name + '-' + state + '.png');
@@ -82,7 +89,15 @@ try {
     releaseInbox();
     await page.getByText(work.title).waitFor();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('fc.snapshot'))?.user.id === 'Ada');
+    await page.locator('.drafts-link').waitFor();
     await capture('loaded');
+    assert.equal(await page.locator('.thread-draft bdi').innerText(), 'Check release notes.');
+    assert.deepEqual(await page.evaluate(async () => {
+      const { getState } = await import('/src/lib/store.ts');
+      return [Object.keys(getState().drafts).sort(), localStorage.getItem('fc.draft.reply.Ada.work'),
+        localStorage.getItem('fc.draft.work'), localStorage.getItem('fc.draft.previous'),
+        localStorage.getItem('fc.draft.reply.Sam.work')];
+    }), [['past', 'work'], 'Check release notes.', null, 'Which train should we take?', 'Draft for another owner.']);
 
     // Hold a thread response across a sign-out and fresh sign-in.
     const requested = page.waitForRequest('**/api/v1/threads/work');

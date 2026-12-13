@@ -14,7 +14,10 @@
   font-weight: 600;
   border-radius: 12px;
 }
-.drafts-link:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.drafts-link.single span { flex: none; }
+.drafts-link.single bdi { font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drafts-link.single[data-kind="failed"] { background: var(--red-soft); color: var(--red-text); }
+.drafts-link:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--accent); }
 .drafts-link svg, .draft-choice svg { flex: none; width: 17px; height: 17px; }
 .drafts-link > svg:last-child, .inbox-drafts .sheet-title button { margin-left: auto; }
 .drafts-failed { gap: 4px; font-size: 13px; color: var(--red-text); background: var(--surface); padding: 2px 7px; border-radius: 8px; }

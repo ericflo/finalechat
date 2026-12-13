@@ -468,6 +468,34 @@ try {
     await page.locator('.messages [data-question-id=q1]').waitFor();
     assert.equal(new URL(page.url()).search, '?q=q1');
     assert.equal(await answer.inputValue(), 'Wait for the smoke tests');
+    // A new browser visit doesn't include the archived thread in the
+    // cached inbox. Restore only the title of the thread with a draft.
+    await back.click();
+    await row(subject).click();
+    await replyBox.fill('');
+    await back.click();
+    await chip('Archived').click();
+    await row('Old migration').click();
+    await replyBox.fill('Save the ledger export for March.');
+    await back.click();
+    await chip('All').click();
+    const archiveRequests = [];
+    page.on('request', req => {
+      const url = new URL(req.url());
+      if (url.pathname === '/api/v1/threads' && url.searchParams.get('archived')) archiveRequests.push(req.url());
+    });
+    await page.reload();
+    await drafts.waitFor();
+    assert.equal(await drafts.getAttribute('href'), '/t/e');
+    assert.match(await drafts.innerText(), /Archived/);
+    await page.screenshot({ path: path.join(shots, name + '-restored-archive.png'), animations: 'disabled' });
+    assert.deepEqual(archiveRequests, []);
+    await drafts.click();
+    assert.equal(await replyBox.inputValue(), 'Save the ledger export for March.');
+    await replyBox.fill('');
+    await back.click();
+    await rows.first().waitFor();
+    assert.equal(await drafts.count(), 0);
     await page.close();
   }
   assert.deepEqual(errors, []);

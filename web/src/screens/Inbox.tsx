@@ -598,7 +598,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                 </div>
               )}
               {inboxLoaded && !selectMode && !searching && !needsYou && view === "all" && (
-                <InboxDrafts now={now} />
+                <InboxDrafts now={now} list={list} />
               )}
               {waitingForInbox && inboxProblem ? (
                 <InboxRecovery />

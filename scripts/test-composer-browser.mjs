@@ -278,7 +278,7 @@ try {
     await input.fill('Unsent follow-up');
     const saved = '> search_results.csv\n\nUnsent follow-up';
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    assert.equal(await page.evaluate(() => localStorage.getItem('fc.draft.work')), saved);
+    assert.equal(await page.evaluate(() => localStorage.getItem('fc.draft.reply.u1.work')), saved);
     threads.design = { ...thread('design', {}), title: 'Design review' };
     threads.work.activity = { kind: 'working', text: 'Checking ranking changes', since: ago(2), at: now(), expires_at: ago(-10) };
     await page.reload();
@@ -313,9 +313,9 @@ try {
     assert.equal(await ranking.locator('.live-text').innerText(), 'Checking ranking changes');
     const drafts = page.locator('.drafts-link');
     const draftList = page.getByRole('dialog', { name: 'Drafts', exact: true });
-    assert.match(await drafts.innerText(), /1 failed/);
+    assert.match(await drafts.innerText(), /Upload failed/);
+    assert.equal(await drafts.getAttribute('href'), '/t/work');
     await drafts.click();
-    await draftList.getByRole('link', { name: /Upload failed notes.txt/ }).click();
     await retryFile.waitFor();
     const details = page.getByRole('dialog', { name: 'Reply details' });
     if (name === 'phone') {
