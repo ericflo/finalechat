@@ -46,13 +46,16 @@ function remember(key: string, value: string): string {
   return value;
 }
 
-/** Wraps each code block so a copy button can sit outside the scroller. */
-function decorateCode(html: string): string {
+/** The controls stay put while a wide snippet scrolls. */
+function decorateCode(html: string, documentMode: boolean): string {
   if (!html.includes("<pre>")) return html;
+  // The docs already wrap on narrow screens.
+  const wrap = documentMode ? "" : '<button type="button" class="code-wrap" aria-pressed="false" aria-label="Wrap lines" title="Wrap lines">Wrap</button>';
+  const expand = '<button type="button" class="code-expand" aria-label="Expand code" title="Expand code" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3h5v5m0-5-5.5 5.5M8 17H3v-5m0 5 5.5-5.5"/></svg></button>';
   return html
     .replace(/<pre>(?:<code(?: class="language-([\w+.#-]+)")?>)?/g, (m, lang: string | undefined) => {
       const chip = lang ? `<span class="code-lang">${escapeHTML(lang)}</span>` : "<span></span>";
-      return `<div class="code-block" dir="ltr"><div class="code-head">${chip}<button type="button" class="code-copy" aria-label="Copy code">Copy</button></div>${m}`;
+      return `<div class="code-block" dir="ltr"><div class="code-head">${chip}${wrap}<button type="button" class="code-copy" aria-label="Copy code">Copy</button>${expand}</div>${m}`;
     })
     .replace(/<\/pre>/g, "</pre></div>");
 }
@@ -85,7 +88,8 @@ export function renderMarkdown(source: string, mode: "message" | "document" | "d
     ADD_ATTR: ["target"],
   });
   // Avoid keeping a copy of every keystroke in the rendered message cache.
-  return mode === "draft" ? decorateCode(clean) : remember(key, decorateCode(clean));
+  const result = decorateCode(clean, mode === "document");
+  return mode === "draft" ? result : remember(key, result);
 }
 
 export function escapeHTML(s: string): string {

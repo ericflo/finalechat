@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCodeActions } from "../components/CodeReader";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { BookmarkButton } from "../components/BookmarkButton";
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
-import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
+import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
 import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBookmark, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
@@ -87,6 +88,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     return () => window.removeEventListener("keydown", shortcut);
   }, [id, finding]);
   const [hasArtifacts, setHasArtifacts] = useState(false);
+  const code = useCodeActions();
   const focusedMessage = useLinkedMessage(id, highlightMessage);
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -424,7 +426,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             ) : null} />
         ) : null}
       />
-      <div ref={listRef} className="messages" onClick={copyCode}>
+      {code.reader}
+      <div ref={listRef} className="messages" onClick={code.onClick}>
         {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
             <LinkedMessage
               key={focusedMessage.id}

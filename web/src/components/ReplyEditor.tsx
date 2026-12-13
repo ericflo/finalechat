@@ -1,7 +1,8 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCodeActions } from "./CodeReader";
 import { formatMarkdown, type Format } from "../lib/formatting";
 import { renderMarkdown } from "../lib/markdown";
-import { Avatar, copyCode, Sheet } from "./Common";
+import { Avatar, Sheet } from "./Common";
 import { IconAttach, IconCheck, IconEdit } from "./Icons";
 import "./reply-editor.css";
 
@@ -37,10 +38,11 @@ type Props = {
 };
 
 function DraftPreview({ text }: { text: string }) {
+  const code = useCodeActions();
   const source = useDeferredValue(text.trim());
   const html = useMemo(() => renderMarkdown(source, "draft"), [source]);
   return source ? (
-    <div className="md" onClick={copyCode} dangerouslySetInnerHTML={{ __html: html }} />
+    <>{code.reader}<div className="md" onClick={code.onClick} dangerouslySetInnerHTML={{ __html: html }} /></>
   ) : <p className="preview-empty">Your formatted reply will appear here.</p>;
 }
 
