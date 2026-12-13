@@ -1,17 +1,16 @@
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ThreadMatches, snippet, type ThreadMatch } from "./ThreadMatches";
 import { stripANSI } from "../lib/markdown";
 import type { Message, Question } from "../lib/types";
-import { IconClose, IconDown, IconSearch } from "./Icons";
+import { IconClose, IconDown, IconList, IconSearch } from "./Icons";
 
 export type ThreadItem = { kind: "message"; at: string; m: Message } | { kind: "question"; at: string; q: Question };
 
-type Entry = { id: string; text: string; question: boolean; at: string };
-
-function questionEntry(q: Question): Entry {
+function questionEntry(q: Question): ThreadMatch {
   return {
     id: q.id,
-    question: true,
+    source: "Question",
     at: q.created_at,
     text: [
       q.prompt, ...(q.answer?.selected ?? []), q.answer?.text,
@@ -20,10 +19,12 @@ function questionEntry(q: Question): Entry {
   };
 }
 
-function entry(it: ThreadItem): Entry {
+function entry(it: ThreadItem): ThreadMatch {
   if (it.kind === "question") return questionEntry(it.q);
-  const { id, body, attachments } = it.m;
-  return { id, question: false, at: it.at, text: [stripANSI(body), ...(attachments ?? []).map(a => a.filename)].join("\n") };
+  const { id, body, attachments, sender, origin, meta } = it.m;
+  const source = sender === "system" ? "System" : sender === "user" ? (origin === "token" ? "Terminal" : "You")
+    : meta.kind === "relay_report" ? "Report" : "Agent";
+  return { id, source, at: it.at, text: [stripANSI(body), ...(attachments ?? []).map(a => a.filename)].join("\n") };
 }
 
 // A soft wrap in a path splits the text into siblings around <wbr>.
@@ -89,15 +90,6 @@ function reveal(id: string, question: boolean, pattern: RegExp) {
   };
 }
 
-function snippet(text: string, pattern: RegExp) {
-  const match = pattern.exec(text);
-  if (!match) return null;
-  const start = Math.max(0, match.index - 12);
-  const clean = (part: string) => part.replace(/\*\*|~~|`+|^#{1,6} /gm, "").replace(/\s+/g, " ");
-  const end = match.index + match[0].length;
-  return <>{start > 0 && "…"}{clean(text.slice(start, match.index))}<mark>{match[0]}</mark>{clean(text.slice(end, end + 72))}</>;
-}
-
 type Props = {
   items: ThreadItem[];
   held: Question[];
@@ -110,6 +102,8 @@ type Props = {
 
 export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatch, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const [showList, setShowList] = useState(false);
+  const [jump, setJump] = useState(0);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const previous = useRef<{ before: string; seen: Set<string> } | null>(null);
@@ -122,7 +116,7 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
   const index = Math.max(0, matches.findIndex(it => it.id === selected));
   const current = matches[index];
   const id = current?.id;
-  const question = current?.question;
+  const question = current?.source === "Question";
   useLayoutEffect(() => {
     if (previous.current && !loading) {
       const { before, seen } = previous.current;
@@ -152,12 +146,12 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
     // report or long message has opened by the time we measure its text.
     onMatch(id);
     let clear: (() => void) | undefined;
-    const frame = requestAnimationFrame(() => { clear = reveal(id, !!question, pattern); });
+    const frame = requestAnimationFrame(() => { clear = reveal(id, question, pattern); });
     return () => {
       cancelAnimationFrame(frame);
       clear?.();
     };
-  }, [id, question, pattern, settled, onMatch]);
+  }, [id, question, pattern, settled, onMatch, jump]);
 
   const change = (text: string) => {
     previous.current = null;
@@ -174,6 +168,7 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
   const count = current ? `${index + 1} of ${matches.length}` : hasOlder ? "No matches loaded" : "No matches";
   return (
     <div className="thread-find" role="search" aria-label="Find in thread" onKeyDown={e => {
+      if (showList) return;
       if (e.key === "Escape" && !e.nativeEvent.isComposing) {
         e.preventDefault();
         onClose();
@@ -206,13 +201,34 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
         <button type="button" className="icon-btn" title="Newer match (Shift+Enter)" aria-label="Newer match" disabled={matches.length < 2} onClick={() => move(-1)}><IconDown /></button>
       </div>
       <div className="find-info">
-        <span role="status">{term ? count : scope}</span>
+        {current ? (
+          <button type="button" className="open-matches" aria-label="View matches" aria-description={count} title="View matches" aria-haspopup="dialog"
+            onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              setShowList(true);
+            }}>
+            <IconList aria-hidden />
+            <span role="status">{count}</span>
+          </button>
+        ) : <span role="status">{term ? count : scope}</span>}
         {current && pattern && <span className="find-excerpt">{snippet(current.text, pattern)}</span>}
         {hasOlder && <button type="button" disabled={loading} onClick={() => {
           previous.current = { before: items[0]?.at ?? "", seen: new Set(entries.map(it => it.id)) };
           void onEarlier();
         }}>{loading ? "Loading…" : "Search earlier"}</button>}
       </div>
+      {showList && pattern && (
+        <ThreadMatches matches={matches} current={index} pattern={pattern} recent={hasOlder}
+          onClose={() => setShowList(false)}
+          onSelect={key => {
+            previous.current = null;
+            setShowList(false);
+            onMatch(null);
+            setSelected(key);
+            // Picking the current row should locate it again after scrolling.
+            setJump(n => n + 1);
+          }} />
+      )}
     </div>
   );
 }
