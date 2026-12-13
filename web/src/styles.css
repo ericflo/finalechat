@@ -286,6 +286,25 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .thread-list.cards { gap: 10px; }
 /* Threads share one surface: a list, not a stack of cards. */
 .thread-list.grouped { gap: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.starred-list:has(+ .thread-list) { margin-bottom: 12px; }
+.starred-toggle {
+  width: 100%; min-height: 44px; display: flex; align-items: center; gap: 7px;
+  font-size: 14px; font-weight: 650; color: var(--amber-text); padding: 7px 12px 7px 15px;
+  background: color-mix(in srgb, var(--amber-soft) 58%, transparent);
+}
+.starred-toggle:hover { background: var(--amber-soft); }
+.starred-toggle:focus-visible { outline-offset: -3px; border-radius: 12px; }
+.starred-toggle .thread-star { display: block; color: var(--amber); width: 17px; height: 17px; }
+.starred-count { background: var(--amber-soft); padding: 1px 7px; border-radius: 999px; font-size: 12px; }
+.starred-toggle > svg { margin-left: auto; color: var(--text-2); width: 18px; height: 18px; flex: none; transition: transform .18s var(--ease); }
+.starred-toggle[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.starred-summary { display: flex; flex-wrap: wrap; flex: 1; justify-content: flex-end; gap: 4px 10px; font-size: 12px; font-weight: 600; }
+.starred-summary > span { white-space: nowrap; }
+.starred-summary .unread { color: var(--accent-strong); }
+.starred-summary .working { color: var(--green-text); }
+#inbox-starred { border-top: 1px solid var(--border); }
+#inbox-starred .thread-star { display: none; }
+#inbox-starred > .thread-row:first-child { border-top: 0; }
 .thread-list.stale { opacity: 0.85; }
 /* One thread: title, then what it is about, then (only when there is
    something to say) what is happening now. The bar on the left edge carries

@@ -207,7 +207,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     return { unread, working, active, archived };
   }, [matches, now, live]);
 
-  const list = useMemo(() => {
+  const { stars, rest } = useMemo(() => {
     // All includes the archive during search. Other filters always narrow the result.
     const latest = matches
       .filter((t) => (searching && view === "all") || inView(t, view, now, live))
@@ -224,10 +224,26 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     const rows = orderHold.ids.flatMap(id => byId.get(id) ?? []);
     // Starring moves only that thread. Keep the underlying order intact
     // so removing the star returns it to its place in the active list.
-    if (view !== "all" || searching || needsYou) return rows;
-    return [...rows.filter(t => t.starred), ...rows.filter(t => !t.starred)];
+    if (view !== "all" || searching || needsYou) return { stars: [], rest: rows };
+    const stars = rows.filter(t => t.starred);
+    const rest = rows.filter(t => !t.starred);
+    // A lone favorite already has its own star. Save the space of a heading.
+    return stars.length >= 2 ? { stars, rest } : { stars: [], rest: [...stars, ...rest] };
   }, [matches, view, term, searching, needsYou, now, live, older]);
 
+  // A folded group is absent from keyboard navigation, range selection
+  // and bulk actions. Searching or filtering always includes its threads.
+  const starsKey = "fc.folded-stars." + useStore(s => s.user && s.user.id);
+  const [folded, setFolded] = useState(() => {
+    try { return sessionStorage.getItem(starsKey) === "1"; }
+    catch { return false; }
+  });
+  const list = useMemo(() => folded || !stars.length ? rest : [...stars, ...rest], [stars, rest, folded]);
+  const toggleStars = () => {
+    setFolded(!folded);
+    try { sessionStorage.setItem(starsKey, folded ? "0" : "1"); }
+    catch { /* The choice still applies on this screen. */ }
+  };
   const selectedIds = useMemo(() => [...selected], [selected]);
   // Indeterminate state for the header select-all checkbox.
   useEffect(() => {
@@ -323,6 +339,15 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const showThreads = !needsYou || list.length > 0 || !inboxLoaded;
   const waitingForInbox = !inboxLoaded && !searching && tab === "active";
   const visiblePending = showAllPending ? pending : pending.slice(0, 2);
+
+  const offset = folded ? 0 : stars.length;
+  const renderRow = (t: Thread, index: number) => (
+    <ThreadRow key={t.id} t={t} match={match} showAgent={showAgent} returned={returned === t.id}
+      onMenu={() => setRowMenuId(t.id)} selectMode={selectMode} disabled={bulkBusy} selected={selected.has(t.id)}
+      onToggleSelect={event => toggleSelectRange(t.id, index, !!event?.shiftKey, list.map(x => x.id))}
+      onEnterSelect={() => enterSelect(t.id)}
+    />
+  );
 
   return (
     <div className={`page inbox${pending.length > 0 && showThreads ? " with-questions" : ""}`}>
@@ -589,37 +614,32 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                 <InboxLoading label={searching ? "Searching threads" : tab === "archived" ? "Loading archive" : "Loading inbox"} />
               ) : view === "all" && !all.length && !pending.length && !searching && !fromSnapshot ? (
                 <InboxWelcome start={start} />
-              ) : list.length === 0 ? (
+              ) : !stars.length && !rest.length ? (
                 pageFailed || loadingPage ? null : more ? (
                   <p className="page-hint">No matches in the threads loaded so far.</p>
                 ) : <EmptyThreads view={view} searching={searching} onSearch={searchMessages} />
               ) : (
-                <div
-                  className={`thread-list grouped ${fromSnapshot ? "stale" : ""}`}
-                >
-                  {list.map((t, i) => (
-                    <ThreadRow
-                      key={t.id}
-                      t={t}
-                      match={match}
-                      showAgent={showAgent}
-                      returned={returned === t.id}
-                      onMenu={() => setRowMenuId(t.id)}
-                      selectMode={selectMode}
-                      disabled={bulkBusy}
-                      selected={selected.has(t.id)}
-                      onToggleSelect={(e) =>
-                        toggleSelectRange(
-                          t.id,
-                          i,
-                          !!(e && (e as { shiftKey?: boolean }).shiftKey),
-                          list.map((x) => x.id),
-                        )
-                      }
-                      onEnterSelect={() => enterSelect(t.id)}
-                    />
-                  ))}
-                </div>
+                <>
+                  {stars.length > 0 && (
+                    <div className={`thread-list grouped starred-list${fromSnapshot ? " stale" : ""}`}>
+                      <h2>
+                        <button type="button" className="starred-toggle" aria-expanded={!folded}
+                          aria-controls="inbox-starred" onClick={toggleStars} disabled={bulkBusy}>
+                          <span aria-hidden="true"><ThreadStar /></span>
+                          Starred <span className="starred-count">{stars.length}</span>
+                          {folded && <StarredSummary threads={stars} now={now} />}
+                          <IconChevron aria-hidden />
+                        </button>
+                      </h2>
+                      <div id="inbox-starred" role="group" aria-label="Starred threads" hidden={folded}>{!folded && stars.map(renderRow)}</div>
+                    </div>
+                  )}
+                  {rest.length > 0 && (
+                    <div className={`thread-list grouped${fromSnapshot ? " stale" : ""}`}>
+                      {rest.map((t, index) => renderRow(t, index + offset))}
+                    </div>
+                  )}
+                </>
               )}
               {!waitingForInbox && (more || pageFailed || loadingPage) && (
                 <div className="inbox-pages">
@@ -700,6 +720,20 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         />
       )}
     </div>
+  );
+}
+
+function StarredSummary({ threads, now }: { threads: Thread[]; now: number }) {
+  const live = useStore(s => s.live);
+  const waiting = threads.filter(t => needsUser(t, now, live)).length;
+  const unread = threads.filter(t => inView(t, "unread", now)).length;
+  const working = threads.filter(t => isWorking(t, now)).length;
+  return (
+    <span className="starred-summary">
+      {waiting > 0 && <span className="waiting">{waiting} need{waiting === 1 ? "s" : ""} you</span>}
+      {unread > 0 && <span className="unread">{unread} unread</span>}
+      {working > 0 && <span className="working">{working} working</span>}
+    </span>
   );
 }
 

@@ -99,6 +99,8 @@ try {
     await page.goto(base + '/');
     await page.getByText('Design review').waitFor();
     assert.equal((await titles())[0], 'Design review');
+    const group = page.getByRole('button', { name: /^Starred 2/ });
+    assert.equal(await page.locator('.starred-toggle').count(), 0, 'a lone star stays pinned without a heading');
     await button('Actions for App icon sketches').click();
     await capture('menu');
     await button('Star thread').click();
@@ -106,10 +108,45 @@ try {
     assert.equal(await page.locator('.thread-row .thread-star').count(), 2);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('fc.snapshot') || '{}').threads?.filter(t => t.starred).length === 2);
     await page.evaluate(() => localStorage.removeItem('fc.snapshot'));
+    entries[2].unread_count = 3;
+    entries[6].activity = { kind: 'working', text: 'Drawing the new layout', since: ago(2), at: ago(0), expires_at: ago(-5) };
     await page.reload();
     await page.getByText('Design review').waitFor();
     assert.deepEqual((await titles()).slice(0, 2), ['App icon sketches', 'Design review']);
     await capture('inbox');
+    // Search, other filters and drafts still reach a folded favorite. The
+    // normal list's keyboard navigation and bulk selection skip hidden rows.
+    await group.click();
+    assert.equal(await group.getAttribute('aria-expanded'), 'false');
+    assert.match(await group.textContent(), /1 unread.*1 working/);
+    await capture('folded');
+    const search = page.getByRole('searchbox', { name: 'Search threads' });
+    await search.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '/t/0');
+    await search.fill('icon sketches');
+    await page.getByText('1 match · Includes archived').waitFor();
+    assert.deepEqual(queries.map(q => q.q), ['icon sketches', 'icon sketches']);
+    queries.length = 0; // The switcher starts with a local-only filter below.
+    assert.deepEqual(await titles(), ['App icon sketches']);
+    await search.press('Escape');
+    await page.locator('.view-chip.unread').click();
+    assert.deepEqual(await titles(), ['Release checklist', 'App icon sketches']);
+    await page.locator('.view-chip.all').click();
+    await group.waitFor();
+    await button('Select threads').click();
+    await button('Select all visible').click();
+    assert.equal(await page.locator('.thread-row input:checked').count(), 4);
+    await group.click();
+    assert.equal(await page.locator('#inbox-starred input:checked').count(), 0);
+    await page.getByRole('checkbox', { name: 'Select Design review' }).check();
+    await group.click();
+    await page.locator('.bulk-count').getByText('4 selected').waitFor();
+    await button('Done selecting').click();
+    await page.reload();
+    await group.waitFor();
+    assert.equal(await group.getAttribute('aria-expanded'), 'false');
+    await group.press('Enter');
+    assert.equal((await titles()).length, 6);
     await button('Load older threads').click();
     await page.getByText('Tablet layout', { exact: true }).waitFor();
     assert.equal((await titles()).length, 7);
@@ -228,7 +265,7 @@ try {
       assert.equal(await nav.locator('[aria-current=page]').count(), 1);
     }
     await back.click();
-    await page.locator('.thread-list').waitFor();
+    await page.locator('.inbox .thread-row').first().waitFor();
     await page.close();
   }
   assert.deepEqual(errors, []);
