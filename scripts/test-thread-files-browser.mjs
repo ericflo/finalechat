@@ -136,6 +136,56 @@ try {
       await page.waitForFunction(n => document.querySelectorAll('.files-grid article').length === n, n);
     };
     await count(14);
+    // Select two files across searches and layouts. Closing the comparison
+    // returns to the pair, and removal elsewhere clears only the affected slot.
+    const pairSearch = panel.getByRole('searchbox');
+    const pairDialog = page.getByRole('dialog', { name: 'Compare selected images' });
+    await button('Choose images to compare').click();
+    await button('Select Design review.png').click();
+    assert.ok(await button('Compare').isDisabled());
+    await capture('pick');
+    await pairSearch.fill('inbox');
+    await button('Select Inbox on mobile.png').click();
+    await capture('pair');
+    await button('List view').click();
+    assert.equal(await button('Remove Inbox on mobile.png').getAttribute('aria-pressed'), 'true');
+    await button('Compare').click();
+    await pairDialog.waitFor();
+    await page.waitForFunction(() => {
+      const images = [...document.querySelectorAll('.compare-pane img')];
+      return images.length === 2 && images.every(el => el.complete && el.naturalWidth);
+    });
+    assert.match(await pairDialog.locator('.compare-label').first().textContent(), /Design review/);
+    assert.match(await pairDialog.locator('.compare-label').last().textContent(), /Inbox on mobile/);
+    await capture('chosen');
+    await page.keyboard.press('Escape');
+    await pairDialog.waitFor({ state: 'detached' });
+    assert.ok(await button('Compare').evaluate(el => document.activeElement === el));
+    await button('Remove image A, Design review.png').click();
+    await button('Clear filename search').click();
+    await button('Load earlier files').click();
+    await button('Select ' + files[20].filename).click();
+    await capture('older-pair');
+    if (name === 'phone') {
+      for (const [w, h] of [[320, 640], [740, 320], [width, height]]) {
+        await page.setViewportSize({ width: w, height: h });
+        assert.ok(await panel.evaluate(el => [el, ...el.querySelectorAll('.files-tools,.pair-tray,.files-scroll,.file-tile')].every(n => n.scrollWidth <= n.clientWidth + 1)));
+        if (h === 320) await capture('pair-landscape');
+      }
+    }
+    await button('Compare').click();
+    await pairDialog.waitFor();
+    await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('message.deleted', {
+      data: JSON.stringify({ thread, message_id: 'm20' }),
+    })), thread);
+    await pairDialog.waitFor({ state: 'detached' });
+    assert.equal(await button('Remove image A, ' + files[20].filename).count(), 0);
+    assert.ok(await button('Remove image B, Inbox on mobile.png').isVisible());
+    assert.ok(await button('Compare').isDisabled());
+    await button('Cancel image selection').click();
+    await button('Grid view').click();
+    await button('Open Design review.png').waitFor();
+    await count(14);
     const requests = reads.length;
     await button('List view').click();
     assert.equal(await button('List view').getAttribute('aria-pressed'), 'true');

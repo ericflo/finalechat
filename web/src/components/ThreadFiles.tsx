@@ -7,8 +7,9 @@ import { getState, onMessageRemoved, useStore } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, serverNow, shortTime } from "../lib/time";
 import type { Attachment } from "../lib/types";
 import { canPreviewText, TextPreviewButton } from "./TextPreview";
+import { PairTray, useFilePair, type Pair } from "./FilePair";
 import { humanSize, ImageViewer } from "./Attachments";
-import { IconBook, IconChevron, IconClose, IconDown, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconSearch } from "./Icons";
+import { IconBook, IconChevron, IconClose, IconCompare, IconDown, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconSearch } from "./Icons";
 import "./thread-files.css";
 
 const filters = [["", "All"], ["image", "Images"], ["file", "Other files"]] as const;
@@ -52,6 +53,8 @@ export function ThreadFiles({ thread, title, onClose, onMessage }: Props) {
   const [kind, setKind] = useState<Kind>("");
   const [query, setQuery] = useState("");
   const term = query.trim();
+  const { pair, toggle, pick } = useFilePair(thread);
+  const filter = pair ? "image" : kind;
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -62,7 +65,8 @@ export function ThreadFiles({ thread, title, onClose, onMessage }: Props) {
     <dialog ref={dialog} className="thread-files" aria-labelledby="files-title" onCancel={e => {
       if (e.target !== e.currentTarget) return;
       e.preventDefault();
-      onClose();
+      if (pair) toggle();
+      else onClose();
     }} onClick={e => { if (e.target === dialog.current) onClose(); }}>
       <div className="files-panel">
         <div className="files-head">
@@ -81,20 +85,34 @@ export function ThreadFiles({ thread, title, onClose, onMessage }: Props) {
               <input type="search" ref={input} aria-label="Search filenames" aria-keyshortcuts="Control+K Meta+K" placeholder="Search filenames" value={query} onChange={e => setQuery(e.target.value)} />
               {query && <button type="button" aria-label="Clear filename search" onClick={() => { setQuery(""); input.current?.focus(); }}><IconClose aria-hidden /></button>}
             </div>
-            <div className="files-filter" role="group" aria-label="File type">
-              {filters.map(([value, label]) => (
-                <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>
-              ))}
-            </div>
+            {pair ? (
+              <span role="status" className="pair-prompt">
+                {!pair[0] ? "Choose image A" : !pair[1] ? "Choose image B" : "Remove A or B to change your picks"}
+              </span>
+            ) : (
+              <div className="files-filter" role="group" aria-label="File type">
+                {filters.map(([value, label]) => (
+                  <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>
+                ))}
+              </div>
+            )}
+            <button type="button" className="pair-toggle" onClick={toggle} aria-pressed={!!pair}
+              aria-label={pair ? "Cancel image selection" : "Choose images to compare"}>
+              {pair ? "Cancel" : <><IconCompare aria-hidden />Compare</>}
+            </button>
           </div>
         </div>
-        <FileResults key={JSON.stringify([thread, kind, term])} thread={thread} layout={layout} kind={kind} term={term} onMessage={onMessage} />
+        <FileResults key={JSON.stringify([thread, filter, term])} thread={thread} layout={layout} kind={filter}
+          term={term} onMessage={onMessage} pair={pair} pick={pick} />
+        {pair && <PairTray pair={pair} pick={pick} />}
       </div>
     </dialog>
   );
 }
 
-type Search = Pick<Props, "thread" | "onMessage"> & { kind: Kind; term: string; layout: Layout };
+type Search = Pick<Props, "thread" | "onMessage"> & {
+  kind: Kind; term: string; layout: Layout; pair: Pair | null; pick: (file: Attachment) => void;
+};
 
 // Keep the final word and extension visible in narrow grid tiles. In
 // list view the entire filename can wrap, including long unbroken names.
@@ -116,7 +134,7 @@ function mergeFiles(previous: Attachment[], added: Attachment[]) {
 
 // Each search owns its pagination and its abort signal. Late pages from a
 // previous search can never be appended to the new grid.
-function FileResults({ thread, kind, term, layout, onMessage }: Search) {
+function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Search) {
   const match = useSearchPattern(term);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [cursor, setCursor] = useState<string>();
@@ -203,6 +221,7 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
   }, [thread, kind, term, cursor, attempt]);
 
   const images = files.filter(a => a.kind === "image");
+  const full = !!(pair?.[0] && pair[1]);
   let index = 0;
   const days: { at: string; files: Attachment[] }[] = [];
   for (const file of files) {
@@ -242,6 +261,7 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
             <div className="files-grid">
               {day.files.map(file => {
                 const position = file.kind === "image" ? index++ : -1;
+                const slot = pair?.[0]?.id === file.id ? "A" : pair?.[1]?.id === file.id ? "B" : undefined;
                 const previewable = canPreviewText(file);
                 const facts = layout === "list" ? `file-facts-${file.id}` : undefined;
                 const content = (
@@ -249,7 +269,8 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
                     <span className="file-preview">{file.kind === "image"
                       ? <img loading="lazy" decoding="async" src={file.thumb_url ?? file.url} alt="" />
                       : <><IconFile aria-hidden />{previewable ? <IconBook aria-hidden /> : <IconDownload aria-hidden />}</>}
-                      {recent?.has(file.id) && <span className="file-new">New</span>}
+                      {pair ? <span className="pair-tag" aria-hidden>{slot}</span>
+                        : recent?.has(file.id) && <span className="file-new">New</span>}
                     </span>
                     <span className="file-details">
                       <bdi className="file-name">{fileName(file.filename, layout, match)}</bdi>
@@ -262,8 +283,14 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
                   </>
                 );
                 return (
-                  <article key={file.id} data-file-id={file.id} title={file.filename}>
-                    {file.kind === "image" ? (
+                  <article key={file.id} data-file-id={file.id} data-slot={slot} title={file.filename}>
+                    {pair ? (
+                      <button className="file-tile" data-search-result="" aria-describedby={facts} type="button"
+                        aria-label={`${slot ? "Remove" : "Select"} ${file.filename}`} aria-pressed={!!slot}
+                        aria-disabled={!slot && full} onClick={() => pick(file)}>
+                        {content}
+                      </button>
+                    ) : file.kind === "image" ? (
                       <button className="file-tile" data-search-result="" aria-describedby={facts} type="button" aria-label={`Open ${file.filename}`} onClick={() => setViewing({ images, index: position })}>
                         {content}
                       </button>
@@ -276,12 +303,12 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
                         {content}
                       </a>
                     )}
-                    <div className="file-actions">
+                    {!pair && <div className="file-actions">
                       {layout === "grid" && <span title={fullDateTime(file.created_at)}>{humanSize(file.size)}</span>}
                       {file.message_id && <button type="button" aria-label={`Go to message for ${file.filename}`} onClick={() => onMessage(file.message_id!)}>
                         Message <IconChevron aria-hidden />
                       </button>}
-                    </div>
+                    </div>}
                   </article>
                 );
               })}

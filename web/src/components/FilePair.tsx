@@ -1,0 +1,91 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { onMessageRemoved } from "../lib/store";
+import type { Attachment } from "../lib/types";
+import { IconClose, IconCompare } from "./Icons";
+import { ImageComparison } from "./ImageComparison";
+import "./file-pair.css";
+
+export type Pair = [Attachment | null, Attachment | null];
+
+// Selections live above the results, which remount on each filename change.
+// Keep slot B in place if A is removed, including by a live deletion.
+export function useFilePair(thread: string) {
+  const [pair, setPair] = useState<Pair | null>(null);
+  useEffect(() => onMessageRemoved((owner, id) => {
+    if (thread !== owner) return;
+    setPair(old => {
+      if (!old?.some(file => file?.message_id === id)) return old;
+      return [old[0]?.message_id === id ? null : old[0], old[1]?.message_id === id ? null : old[1]];
+    });
+  }), [thread]);
+
+  const pick = (file: Attachment) => setPair(old => {
+    if (!old || file.kind !== "image") return old;
+    const [a, b] = old;
+    if (a?.id === file.id) return [null, b];
+    if (b?.id === file.id) return [a, null];
+    return !a ? [file, b] : !b ? [a, file] : old;
+  });
+
+  return { pair, pick, toggle: () => setPair(old => old ? null : [null, null]) };
+}
+
+export function PairTray({ pair, pick }: { pair: Pair; pick: (file: Attachment) => void }) {
+  const [a, b] = pair;
+  const [open, setOpen] = useState(false);
+  const tray = useRef<HTMLDivElement>(null);
+  const launch = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const ready = !!a && !!b;
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (!ready) {
+      setOpen(false);
+      return;
+    }
+    const el = dialog.current!;
+    el.showModal();
+    el.querySelector<HTMLButtonElement>(".compare-done")?.focus();
+    return () => {
+      el.close();
+      const target = launch.current?.disabled ? tray.current : launch.current;
+      target?.focus({ preventScroll: true });
+    };
+  }, [open, ready]);
+
+  return (
+    <div className="pair-tray" ref={tray} tabIndex={-1} role="group" aria-label="Selected images">
+      {pair.map((file, i) => {
+        const slot = i ? "B" : "A";
+        return file ? (
+          <button key={slot} type="button" className="pair-slot" data-slot={slot}
+            aria-label={`Remove image ${slot}, ${file.filename}`} title={file.filename} onClick={event => {
+              if (!event.detail) tray.current?.focus({ preventScroll: true });
+              pick(file);
+            }}>
+            {file.thumb_url && <img src={file.thumb_url} alt="" />}
+            <span className="pair-tag">{slot}</span>
+            <bdi>{file.filename}</bdi>
+            <IconClose aria-hidden />
+          </button>
+        ) : (
+          <div key={slot} className="pair-slot empty-slot" data-slot={slot}>
+            <span className="pair-tag">{slot}</span><span>Choose image</span>
+          </div>
+        );
+      })}
+      <button ref={launch} type="button" className="btn primary" disabled={!ready} onClick={() => setOpen(true)}>
+        <IconCompare aria-hidden />Compare
+      </button>
+      {open && a && b && createPortal(
+        <dialog ref={dialog} className="viewer" aria-label="Compare selected images" onCancel={event => {
+          event.preventDefault();
+          setOpen(false);
+        }}>
+          <ImageComparison items={[a, b]} index={0} onDone={() => setOpen(false)} />
+        </dialog>, document.body
+      )}
+    </div>
+  );
+}
