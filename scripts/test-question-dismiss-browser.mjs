@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Dismissing a question card in Chromium, phone and desktop, against mocked
+// Question cards on phone, tablet and desktop, against mocked
 // APIs: Dismiss asks once, says nothing is sent, and then makes exactly one
 // request, POST /questions/{id}/dismiss. No answer and no message is posted
 // on the user's behalf, the card leaves the "needs you" list, and in the
-// thread it reads as dismissed with nothing sent.
+// thread it reads as dismissed with nothing sent. Also exercise keyboard
+// input, multi-select, navigation with an unsent answer and a pending send.
 //
 //   FINALECHAT_PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node scripts/test-question-dismiss-browser.mjs
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import { createServer } from '../web/node_modules/vite/dist/node/index.js';
 import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { chromium } = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
 const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-question-dismiss';
 await mkdir(shots, { recursive: true });
 
@@ -31,14 +32,19 @@ const messages = [{ id: 'm1', thread_id: 'b', sender: 'agent', origin: 'token', 
 const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
 await server.listen();
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');
-const browser = await chromium.launch({ headless: true });
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 const errors = [];
 try {
-  for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1280, 900]]) {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1280, 900]]) {
     let thread = makeThread();
     let question = makeQuestion();
     const writes = [];
+    let release;
+    const delayed = new Promise(resolve => { release = resolve; });
+    let fail = true;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+    page.setDefaultTimeout(6500);
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.route('**/*', async (route) => {
       const req = route.request();
@@ -49,6 +55,14 @@ try {
       const json = (v) => route.fulfill({ json: v, headers: { date: new Date().toUTCString() } });
       const pending = question.status === 'pending' ? 1 : 0;
       if (req.method() !== 'GET' && p !== '/threads/b/read') writes.push(`${req.method()} ${p}`);
+      if (p === '/questions/q2/answer' && req.method() === 'POST') {
+        if (fail) return route.fulfill({ status: 503, json: { error: { message: 'Please retry', code: 'busy' } } });
+        await delayed;
+        const answer = req.postDataJSON();
+        question = { ...question, status: 'answered', answer, answered_at: new Date().toISOString() };
+        thread = { ...thread, pending_questions: 0 };
+        return json({ question, thread, message: { ...messages[0], id: 'response', sender: 'user', body: answer.text, meta: { kind: 'answer', question_id: question.id } } });
+      }
       if (p === '/questions/q1/dismiss' && req.method() === 'POST') {
         question = { ...question, status: 'dismissed', answered_at: new Date().toISOString() };
         thread = { ...thread, pending_questions: 0 };
@@ -73,6 +87,21 @@ try {
     await page.goto(base + '/');
     const card = page.locator('.question[data-question-id="q1"]');
     await card.waitFor();
+    const first = card.getByRole('radio').first();
+    const last = card.getByRole('radio').last();
+    await first.focus();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await last.getAttribute('aria-checked'), 'true');
+    assert.ok(await last.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await first.getAttribute('aria-checked'), 'true');
+    await page.keyboard.press('Space');
+    assert.equal(await card.getByRole('radio', { checked: true }).count(), 0);
+    await card.locator('.q-foot button').click();
+    await card.locator('.q-confirm').waitFor();
+    await page.keyboard.press('Escape');
+    await card.locator('.q-confirm').waitFor({ state: 'detached' });
+    assert.ok(await card.locator('.q-foot button').evaluate(el => el === document.activeElement));
     await card.locator('.q-foot button', { hasText: /^Dismiss$/ }).click();
     const confirm = card.locator('.q-confirm');
     await confirm.waitFor();
@@ -104,10 +133,68 @@ try {
     assert.deepEqual(writes, ['POST /questions/q1/dismiss']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
     await page.screenshot({ path: `${shots}/${name}-dismissed-thread.png` });
+    // An answer started in the inbox can be finished inside the thread.
+    thread = makeThread();
+    question = {
+      ...makeQuestion(), id: 'q2', prompt: 'Which checks should I run before shipping?', multi_select: true,
+      options: ['Phone layout', 'Keyboard navigation', 'Color contrast', 'Offline access', 'Page speed', 'Screen readers', 'Tablet layout'].map(label => ({ label })),
+    };
+    const multi = page.locator('.question[data-question-id="q2"]');
+    const input = multi.locator('.q-free textarea');
+    const checks = multi.getByRole('checkbox', { checked: true });
+    const note = 'Please also check dark mode.';
+    const shot = async (kind) => {
+      const file = `${shots}/${name}-${kind}.png`;
+      await page.screenshot({ path: file });
+      console.log(file);
+    };
+    await page.goto(base + '/');
+    await multi.getByRole('checkbox', { name: 'Phone layout' }).click();
+    await multi.getByRole('checkbox', { name: 'Color contrast' }).click();
+    await input.fill(note);
+    await shot('multi');
+    await multi.locator('.q-agent').click();
+    await page.locator('#message-m1').waitFor();
+    assert.equal(await checks.count(), 2);
+    assert.equal(await input.inputValue(), note);
+    await multi.getByText('2 of 7 selected').waitFor();
+    await shot('thread');
+    await multi.getByRole('button', { name: /more options/ }).click();
+    await page.waitForFunction(() => document.activeElement.textContent === 'Screen readers');
+    await page.keyboard.press('Space');
+    await page.goBack();
+    await multi.locator('.q-agent').waitFor();
+    assert.equal(await checks.count(), 3, 'a restored choice beyond the fold must be visible');
+    await multi.getByRole('button', { name: 'Clear choices' }).click();
+    assert.equal(await checks.count(), 0);
+    assert.equal(await input.inputValue(), note);
+    await multi.getByRole('checkbox', { name: 'Keyboard navigation' }).click();
+    await input.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true });
+    assert.deepEqual(writes, ['POST /questions/q1/dismiss']);
+
+    // A failed send keeps the draft. Until the retry settles, neither card
+    // permits a second action, including after a route change.
+    await input.press('Control+Enter');
+    await page.getByText('Please retry').waitFor();
+    assert.equal(await input.inputValue(), note);
+    assert.equal(await checks.count(), 1);
+    fail = false;
+    await multi.locator('.q-send').click();
+    await multi.locator('.q-agent').click();
+    await page.locator('#message-m1').waitFor();
+    assert.ok(await multi.locator('.q-send').isDisabled());
+    assert.ok(await multi.locator('.q-foot button').isDisabled());
+    assert.ok(await input.isDisabled());
+    release();
+    await multi.locator('.q-answer').waitFor();
+    assert.equal(question.answer.text, note);
+    assert.deepEqual(question.answer.selected, ['Keyboard navigation']);
+    assert.deepEqual(writes, ['POST /questions/q1/dismiss', 'POST /questions/q2/answer', 'POST /questions/q2/answer']);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log(`PASS question dismiss: one confirmation, one request, no answer or message sent; screenshots in ${shots}`);
+  console.log(`PASS question dismissal, keyboard choices, drafts, retry and delayed answer; screenshots in ${shots}`);
 } finally {
   await browser.close();
   await server.close();

@@ -17,6 +17,13 @@ export interface Toast {
 
 export type ThreadLoad = "ok" | "missing" | "error";
 
+export interface QuestionDraft {
+  threadId: string;
+  selected: string[];
+  text: string;
+  action?: "answer" | "dismiss";
+}
+
 export interface State {
   /** null while the initial auth check runs; false when signed out. */
   user: User | null | false;
@@ -45,6 +52,8 @@ export interface State {
   /** Server time of the last status event applied per thread; older activity in any payload is ignored. */
   activitySeen: Record<string, number>;
   pending: Question[];
+  /** Shared by the inbox and thread while this tab is open. Never cached on disk. */
+  questionDrafts: Record<string, QuestionDraft>;
   toasts: Toast[];
   drafts: Record<string, string>;
   /** Conversations whose agent session is running now, by thread id. */
@@ -121,6 +130,7 @@ let state: State = {
   unreadMarker: {},
   activitySeen: {},
   pending: [],
+  questionDrafts: {},
   toasts: [],
   drafts: typeof localStorage !== "undefined" ? readDrafts() : {},
   live: {},
@@ -319,6 +329,7 @@ async function forgetAccount(): Promise<void> {
     unreadMarker: {},
     activitySeen: {},
     drafts: {},
+    questionDrafts: {},
     pending: [],
     inboxLoaded: false,
     inboxExhausted: false,
@@ -695,7 +706,10 @@ function upsertQuestion(q: Question) {
     }
     let pending = s.pending.filter((x) => x.id !== q.id);
     if (q.status === "pending") pending = [q, ...pending];
-    return { threadQuestions, pending };
+    if (q.status === "pending" || !s.questionDrafts[q.id]) return { threadQuestions, pending };
+    const questionDrafts = { ...s.questionDrafts };
+    delete questionDrafts[q.id];
+    return { threadQuestions, pending, questionDrafts };
   });
 }
 
@@ -800,7 +814,11 @@ function forgetThread(id: string) {
     delete threadQuestions[id];
     const threadLoaded = { ...s.threadLoaded };
     delete threadLoaded[id];
-    return { threads, drafts, messages, threadQuestions, threadLoaded, pending: s.pending.filter((q) => q.thread_id !== id) };
+    const questionDrafts = { ...s.questionDrafts };
+    for (const [key, draft] of Object.entries(questionDrafts)) {
+      if (draft.threadId === id) delete questionDrafts[key];
+    }
+    return { threads, drafts, questionDrafts, messages, threadQuestions, threadLoaded, pending: s.pending.filter((q) => q.thread_id !== id) };
   });
   try {
     localStorage.removeItem(draftPrefix + id);
@@ -822,7 +840,14 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Drafts survive navigation, backgrounding and the app being evicted.
+// Question drafts survive in-app navigation. Message drafts also survive eviction.
+
+export function setQuestionDraft(id: string, draft: QuestionDraft | null) {
+  const questionDrafts = { ...state.questionDrafts };
+  if (draft && (draft.action || draft.selected.length || draft.text)) questionDrafts[id] = draft;
+  else delete questionDrafts[id];
+  set({ questionDrafts });
+}
 
 export function setDraft(threadId: string, text: string) {
   const trimmed = text.trim();

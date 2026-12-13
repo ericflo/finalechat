@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { answerQuestion, dismissQuestion, toast, useStore } from "../lib/store";
+import { answerQuestion, dismissQuestion, getState, setQuestionDraft, toast, useStore, type QuestionDraft } from "../lib/store";
 import type { Question } from "../lib/types";
-import { compactTime, countdown, fullDateTime, useNow } from "../lib/time";
+import { compactTime, countdown, fullDateTime, serverNow, useNow } from "../lib/time";
 import { IconCheck } from "./Icons";
 import { Link, Linkified } from "./Common";
 
@@ -10,11 +10,15 @@ const maxOptions = 5;
 
 export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgent, highlight }: { q: Question; showThread?: boolean; showAgent?: boolean; highlight?: boolean }) {
   const thread = useStore((s) => s.threads[q.thread_id]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const draft = useStore((s) => s.questionDrafts[q.id]);
+  const { selected = [], text = "", action } = draft ?? {};
+  const busy = !!action;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const options = useRef<HTMLDivElement>(null);
+  const edit = (change: Partial<Pick<QuestionDraft, "selected" | "text">>) => setQuestionDraft(q.id, { threadId: q.thread_id, selected, text, ...change });
   const [confirmDismiss, setConfirmDismiss] = useState(false);
-  const [allOptions, setAllOptions] = useState(false);
+  // Never hide a restored choice behind the expander.
+  const [allOptions, setAllOptions] = useState(() => q.options.slice(maxOptions).some((o) => selected.includes(o.label)));
   const ref = useRef<HTMLDivElement>(null);
   // In the inbox the card sits above the thread list, so it stays small: a
   // long prompt is cut to a few lines until asked for, and the send button
@@ -44,7 +48,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   }, [confirmDismiss]);
   const expiresAt = q.expires_at ? new Date(q.expires_at).getTime() : 0;
   // Tick every second in the last ten minutes, every half minute otherwise.
-  const now = useNow(q.status === "pending" && expiresAt && expiresAt - Date.now() < 10 * 60 * 1000 ? 1000 : 30000);
+  const now = useNow(q.status === "pending" && expiresAt && expiresAt - serverNow() < 10 * 60 * 1000 ? 1000 : 30000);
   const remaining = expiresAt ? expiresAt - now : Infinity;
   // The server sweeps expiries every few seconds; the card flips at zero on its own.
   const pending = q.status === "pending" && remaining > 0;
@@ -65,39 +69,64 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
     return () => window.clearTimeout(t);
   }, [confirmDismiss]);
 
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }, [text]);
+
+  useEffect(() => {
+    if (!pending && draft) setQuestionDraft(q.id, null);
+  }, [pending, draft, q.id]);
+
   const toggle = (label: string) => {
-    if (!pending) return;
-    setSelected((cur) => {
-      if (q.multi_select) return cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label];
-      return cur.includes(label) ? [] : [label];
-    });
+    if (!pending || busy) return;
+    const next = selected.includes(label) ? selected.filter((l) => l !== label) : q.multi_select ? [...selected, label] : [label];
+    edit({ selected: next });
   };
 
-  const canSubmit = pending && !busy && (selected.length > 0 || text.trim().length > 0);
-
-  const submit = async () => {
-    if (!canSubmit) return;
-    setBusy(true);
-    try {
-      await answerQuestion(q.id, { selected, text: text.trim() || undefined });
-      if (navigator.vibrate) navigator.vibrate(12);
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not send the answer.", "error");
-    } finally {
-      setBusy(false);
+  const expanded = allOptions || q.options.length <= maxOptions;
+  const pair = q.options.length === 2 && q.options.every((o) => !o.description && o.label.length <= 12);
+  const short = q.options.every((o) => !o.description && o.label.length <= 28);
+  const visible = expanded ? q.options : q.options.slice(0, maxOptions);
+  const focusOption = (i: number) => options.current?.querySelectorAll<HTMLButtonElement>(".q-option")[i]?.focus();
+  const moveChoice = (e: React.KeyboardEvent, index: number) => {
+    if (q.multi_select || busy || e.altKey || e.metaKey || e.ctrlKey) return;
+    const n = visible.length;
+    let next: number;
+    switch (e.key) {
+      case "ArrowUp": case "ArrowLeft": next = (index + n - 1) % n; break;
+      case "ArrowDown": case "ArrowRight": next = (index + 1) % n; break;
+      case "Home": next = 0; break;
+      case "End": next = n - 1; break;
+      default: return;
     }
+    e.preventDefault();
+    edit({ selected: [visible[next]!.label] });
+    focusOption(next);
   };
 
-  const dismiss = async () => {
+  const label = !q.multi_select && !text.trim() ? selected[0] : undefined;
+  const sendLabel = label && label.length <= 32 ? `Send · ${label}` : "Send answer";
+  const canSubmit = pending && !busy && !confirmDismiss && (selected.length > 0 || text.trim().length > 0);
+  const resolve = async (kind: "answer" | "dismiss") => {
+    if (!pending || busy || (kind === "answer" && !canSubmit)) return;
     setConfirmDismiss(false);
-    setBusy(true);
+    // A navigation during delivery must not offer another Send or Dismiss.
+    const attempt = { threadId: q.thread_id, selected, text, action: kind };
+    setQuestionDraft(q.id, attempt);
     try {
-      await dismissQuestion(q.id);
-      toast("Dismissed. Nothing was sent to the agent.");
+      if (kind === "answer") {
+        await answerQuestion(q.id, { selected, text: text.trim() || undefined });
+        if (navigator.vibrate) navigator.vibrate(12);
+      } else {
+        await dismissQuestion(q.id);
+        toast("Dismissed. Nothing was sent to the agent.");
+      }
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not dismiss.", "error");
-    } finally {
-      setBusy(false);
+      if (getState().questionDrafts[q.id] === attempt) setQuestionDraft(q.id, draft ?? null);
+      toast(err instanceof Error ? err.message : kind === "answer" ? "Could not send the answer." : "Could not dismiss.", "error");
     }
   };
 
@@ -107,7 +136,12 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   const urgent = pending && remaining < 2 * 60 * 1000;
 
   return (
-    <div ref={ref} className={`question ${pending ? "" : "resolved"} ${highlight ? "highlight" : ""}`} data-question-id={q.id} data-scroll-anchor={showThread ? `/t/${q.thread_id}?q=${q.id}` : undefined}>
+    <div ref={ref} onKeyDown={(e) => {
+      if (e.key === "Escape" && confirmDismiss) {
+        e.preventDefault();
+        setConfirmDismiss(false);
+      }
+    }} className={`question ${pending ? "" : "resolved"} ${highlight ? "highlight" : ""}`} data-question-id={q.id} data-scroll-anchor={showThread ? `/t/${q.thread_id}?q=${q.id}` : undefined}>
       <div className="q-head">
         {showThread && thread && (
           <Link href={`/t/${thread.id}?q=${q.id}`} className="q-agent" aria-label={`Open thread ${thread.title || thread.agent}`}>
@@ -124,7 +158,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
       </div>
       {/* In the inbox the prompt is a preview: paragraphs run on consecutive
           lines, so the cut never lands on an empty one. */}
-      <div ref={promptRef} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
+      <div ref={promptRef} id={`q-prompt-${q.id}`} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
       {compact && promptCut && !wholePrompt && (
         <button type="button" className="q-more" onClick={() => setWholePrompt(true)}>
           Show all
@@ -133,9 +167,20 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
 
       {pending && (
         <>
+          {q.options.length > 0 && q.multi_select && (
+            <div className="q-selection">
+              <span aria-live="polite">{selected.length ? `${selected.length} of ${q.options.length} selected` : "Select all that apply"}</span>
+              {selected.length > 0 && <button type="button" disabled={busy} onClick={() => { edit({ selected: [] }); focusOption(0); }}>Clear choices</button>}
+            </div>
+          )}
           {q.options.length > 0 && (
-            <div className={`q-options${compact && q.options.length === 2 && q.options.every((o) => !o.description && o.label.length <= 12) ? " pair" : ""}`} role={q.multi_select ? "group" : "radiogroup"}>
-              {(allOptions || q.options.length <= maxOptions ? q.options : q.options.slice(0, maxOptions)).map((o) => {
+            <div
+              ref={options}
+              className={`q-options${pair ? " pair" : short ? " short" : ""}`}
+              role={q.multi_select ? "group" : "radiogroup"}
+              aria-labelledby={`q-prompt-${q.id}`}
+            >
+              {visible.map((o, i) => {
                 const on = selected.includes(o.label);
                 return (
                   <button
@@ -144,6 +189,8 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
                     className={`q-option ${on ? "selected" : ""}`}
                     role={q.multi_select ? "checkbox" : "radio"}
                     aria-checked={on}
+                    tabIndex={q.multi_select || on || (!selected.length && i === 0) ? 0 : -1}
+                    onKeyDown={(e) => moveChoice(e, i)}
                     disabled={busy}
                     onClick={() => toggle(o.label)}
                   >
@@ -155,34 +202,41 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
                   </button>
                 );
               })}
-              {!allOptions && q.options.length > maxOptions && (
-                <button type="button" className="btn small" onClick={() => setAllOptions(true)}>
-                  +{q.options.length - maxOptions} more option{q.options.length - maxOptions === 1 ? "" : "s"}
-                </button>
-              )}
             </div>
+          )}
+          {!expanded && (
+            <button type="button" className="btn small q-expand" onClick={() => {
+              setAllOptions(true);
+              requestAnimationFrame(() => focusOption(maxOptions));
+            }}>
+              +{q.options.length - maxOptions} more option{q.options.length - maxOptions === 1 ? "" : "s"}
+            </button>
           )}
           {q.allow_freeform && (
             <div className="q-free">
               <textarea
-                placeholder={q.options.length > 0 ? "Or write your own answer…" : "Write your answer…"}
+                ref={input}
+                placeholder={selected.length ? "Add a note (optional)…" : q.options.length ? "Or write your own answer…" : "Write your answer…"}
+                aria-label={selected.length ? "Add a note" : "Your answer"}
+                aria-describedby={`q-prompt-${q.id}`}
+                disabled={busy}
                 value={text}
                 rows={1}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  e.target.style.height = "auto";
-                  e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`;
-                }}
+                onChange={(e) => edit({ text: e.target.value })}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void submit();
+                  if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    void resolve("answer");
+                  }
                 }}
               />
             </div>
           )}
           <div className="q-actions">
-            {(!compact || canSubmit || busy) && (
-              <button type="button" className="btn primary q-send" disabled={!canSubmit} onClick={submit}>
-                {busy ? "Sending…" : selected.length > 0 && !q.multi_select && !text.trim() ? `Send · ${selected[0]}` : "Send answer"}
+            {(!compact || canSubmit || action === "answer") && (
+              <button type="button" className="btn primary q-send" disabled={!canSubmit} onClick={() => void resolve("answer")}>
+                {action === "answer" ? "Sending…" : sendLabel}
               </button>
             )}
             <div className="q-foot">
@@ -201,7 +255,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
                 aria-controls={`q-confirm-${q.id}`}
                 onClick={() => setConfirmDismiss(true)}
               >
-                Dismiss
+                {action === "dismiss" ? "Dismissing…" : "Dismiss"}
               </button>
             </div>
             {confirmDismiss && (
@@ -211,8 +265,8 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
                   <button ref={keepRef} type="button" className="btn small" onClick={() => setConfirmDismiss(false)}>
                     Keep
                   </button>
-                  <button type="button" className="btn small danger" disabled={busy} onClick={dismiss}>
-                    Dismiss
+                  <button type="button" className="btn small danger" disabled={busy} onClick={() => void resolve("dismiss")}>
+                    {action === "dismiss" ? "Dismissing…" : "Dismiss"}
                   </button>
                 </div>
               </div>
