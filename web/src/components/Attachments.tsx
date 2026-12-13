@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PendingUpload } from "../lib/uploads";
 import type { Attachment } from "../lib/types";
 import { canPreviewText, TextPreviewButton } from "./TextPreview";
 import { ScreenshotReader } from "./ScreenshotReader";
 import { ImageComparison } from "./ImageComparison";
+import { FilePeek } from "./FilePeek";
 import { onMessageRemoved } from "../lib/store";
 import { IconBack, IconBook, IconClose, IconCompare, IconDownload, IconFile, IconRefresh, IconMinus, IconPlus } from "./Icons";
 
@@ -69,7 +70,8 @@ function imageRows(images: Attachment[]) {
 
 /** Renders a message's attachments: an image grid plus file chips. */
 export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen: (images: Attachment[], index: number) => void }) {
-  const images = items.filter((a) => a.kind === "image");
+  const grid = useRef<HTMLDivElement>(null);
+  const images = useMemo(() => items.filter((a) => a.kind === "image"), [items]);
   const files = items.filter((a) => a.kind !== "image");
   const rows = imageRows(images);
   const portrait = images.length === 1 && rows[0]!.width < 0.8 ? images[0] : null;
@@ -77,7 +79,7 @@ export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen:
   return (
     <>
       {images.length > 0 && (
-        <div className={`att-grid${images.length === 1 ? " single" : ""}${portrait ? " portrait" : ""}`}>
+        <div ref={grid} className={`att-grid${images.length === 1 ? " single" : ""}${portrait ? " portrait" : ""}`}>
           {rows.map(({ tiles, width }) => (
             <div key={tiles[0]!.image.id} className="att-row"
               style={{ width: Math.round(width * maxHeight), aspectRatio: width }}>
@@ -86,6 +88,7 @@ export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen:
                   key={a.id}
                   type="button"
                   className="att-image"
+                  data-peek={index}
                   style={{ flexGrow: shape / width }}
                   onClick={() => onOpen(images, index)}
                   aria-label={`Open ${a.filename}`}
@@ -108,6 +111,7 @@ export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen:
           )}
         </div>
       )}
+      {images.length > 0 && <FilePeek gallery={grid} images={images} />}
       {files.map((a) => canPreviewText(a) ? (
         <div className="att-file previewable" key={a.id}>
           <TextPreviewButton file={a}>

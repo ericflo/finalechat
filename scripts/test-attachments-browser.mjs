@@ -97,6 +97,46 @@ try {
     const button = name => dialog.getByRole('button', { name, exact: true });
     const position = dialog.locator('.viewer-count');
     const scale = dialog.locator('.viewer-fit');
+    // Each message has an independent strip. Holding an image must not
+    // open the viewer on release, quote the message or navigate away.
+    const peek = page.locator('.file-peek');
+    const start = trio.first();
+    await start.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const top = await page.evaluate(() => scrollY);
+    const bounds = await start.boundingBox();
+    const point = { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) };
+    const cdp = engine === 'chromium' && width < 900 ? await page.context().newCDPSession(page) : null;
+    if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    else {
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+    }
+    await peek.getByText('1 / 3').waitFor();
+    const next = { ...point, x: point.x + 108 };
+    if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [next] });
+    else await page.mouse.move(next.x, next.y);
+    await peek.getByText('3 / 3').waitFor();
+    assert.equal(await peek.locator('bdi').textContent(), images[2].filename);
+    await peek.locator('.peek-image').evaluate(el => el.decode());
+    await page.screenshot({ path: path.join(shots, width + '-message-preview.png'), animations: 'disabled' });
+    if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    else await page.mouse.up();
+    await peek.waitFor({ state: 'detached' });
+    assert.equal(await dialog.count(), 0);
+    assert.equal(await page.evaluate(() => scrollY), top);
+    assert.equal(await page.locator('.composer textarea').inputValue(), '');
+    await tiles.first().focus();
+    await page.keyboard.down('Space');
+    await peek.getByText('1 / 8').waitFor();
+    await page.keyboard.press('ArrowRight');
+    await peek.getByText('2 / 8').waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.up('Space');
+    await dialog.waitFor();
+    assert.equal(await position.innerText(), '2 / 8');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert.ok(await tiles.first().evaluate(el => el === document.activeElement));
     const opener = tiles.last();
     await opener.focus();
     await opener.press('Enter');

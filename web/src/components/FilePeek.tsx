@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { dragOrigin, listenForDrag } from "../lib/drag";
 import type { Attachment } from "../lib/types";
 import { FileName } from "./FileName";
@@ -28,7 +29,9 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
   const [peek, setPeek] = useState<Preview | null>(null);
   useLayoutEffect(() => {
     const list = gallery.current!;
-    const panel = list.closest("dialog")!;
+    const panel = list.closest("dialog");
+    const bounds = () => panel?.getBoundingClientRect() ??
+      { left: 0, top: 0, width: innerWidth, height: innerHeight };
     let stop: (() => void) | undefined;
     let keyboard: { tile: HTMLButtonElement; index: number } | null = null;
     const cancel = () => {
@@ -49,7 +52,7 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
       const timer = window.setTimeout(() => {
         suppress.current = true;
         if (e.pointerType === "mouse" && e.isTrusted) tile.setPointerCapture(e.pointerId);
-        const box = panel.getBoundingClientRect();
+        const box = bounds();
         const x = e.clientX - box.left;
         const y = e.clientY - box.top;
         setPeek({ start, index: start, x, y, width: box.width, height: box.height });
@@ -63,7 +66,18 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
         const index = Math.max(0, Math.min(images.length - 1, start + Math.round(dx / step)));
         setPeek(old => old && old.index !== index ? { ...old, index } : old);
       }, cancel, cancel);
-      stop = () => { window.clearTimeout(timer); detach(); };
+      // A pointer press doesn't always focus the tile (e.g. Safari).
+      const escape = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        cancel();
+      };
+      window.addEventListener("keydown", escape, true);
+      stop = () => {
+        window.clearTimeout(timer);
+        window.removeEventListener("keydown", escape, true);
+        detach();
+      };
     };
     // A touch can synthesize a click after release even when nothing
     // moved. The next press or a keyboard activation still opens normally.
@@ -79,7 +93,7 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
       if (!keyboard) return;
       const { tile, index } = keyboard;
       heldSpace.current = tile;
-      const { width, height } = panel.getBoundingClientRect();
+      const { width, height } = bounds();
       setPeek({ start: index, index, x: width / 2, y: height - 42, width, height, keyboard: true });
     };
     const key = (e: KeyboardEvent) => {
@@ -108,7 +122,13 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
       keyboard = { tile: e.target, index: Number(e.target.dataset.peek) };
       heldSpace.current = null;
       const timer = window.setTimeout(showKeyboard, holdMs);
-      stop = () => window.clearTimeout(timer);
+      // A thread can contain hundreds of grids. Only the one under the
+      // pointer or keyboard needs to listen outside its own element.
+      const active = new AbortController();
+      for (const name of ["blur", "resize", "pointerdown"]) {
+        window.addEventListener(name, cancel, { signal: active.signal });
+      }
+      stop = () => { window.clearTimeout(timer); active.abort(); };
     };
     // A short Space keeps the button's normal activation. A preview
     // consumes the release even if Escape already dismissed it.
@@ -123,12 +143,11 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
     list.addEventListener("pointerdown", press, { signal });
     list.addEventListener("click", click, { capture: true, signal });
     list.addEventListener("contextmenu", menu, { signal });
+    list.addEventListener("dragstart", e => { if (suppress.current) e.preventDefault(); }, { signal });
     list.addEventListener("scroll", cancel, { signal });
     list.addEventListener("focusout", () => { if (keyboard) cancel(); }, { signal });
-    window.addEventListener("blur", cancel, { signal });
-    window.addEventListener("resize", cancel, { signal });
-    window.addEventListener("keydown", key, { capture: true, signal });
-    window.addEventListener("keyup", release, { capture: true, signal });
+    list.addEventListener("keydown", key, { capture: true, signal });
+    list.addEventListener("keyup", release, { capture: true, signal });
     return () => { controller.abort(); cancel(); };
   }, [gallery, images]);
 
@@ -136,23 +155,26 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
   if (!peek || !file) return null;
   const { start, index, x, y, width, height } = peek;
   const first = Math.max(0, start - Math.ceil(x / step));
-  return (
+  const preview = (
     <div className="file-peek" aria-hidden={!peek.keyboard}>
       <div className="peek-frame" style={y > height / 2 ? { bottom: height - y + 42 } : { top: y + 42 }}>
         <PreviewImage key={file.id} file={file} />
         <div className="peek-caption" role="status">
           <FileName name={file.filename} compact match={null} />
-          <span>{index + 1} / {images.length}</span>
-          {peek.keyboard && <span className="peek-tip" aria-hidden>← → Browse · ↵ Open</span>}
+          {images.length > 1 && <span>{index + 1} / {images.length}</span>}
+          {peek.keyboard && <span className="peek-tip" aria-hidden>{images.length > 1 && "← → Browse · "}↵ Open</span>}
         </div>
       </div>
-      <div className="peek-strip" style={{ top: y, left: x + (first - start - .5) * step }}>
+      {images.length > 1 && <div className="peek-strip" style={{ top: y, left: x + (first - start - .5) * step }}>
         {images.slice(first, start + 1 + Math.ceil((width - x) / step)).map((item, i) =>
           <span key={item.id} className={i + first === index ? "selected" : ""} style={{ width: step }}>
             <img src={item.thumb_url ?? item.url} alt="" />
           </span>
         )}
-      </div>
+      </div>}
     </div>
   );
+  // Keep the overlay above the sticky header, outside any message with
+  // clipping or transforms. The files dialog already owns its top layer.
+  return gallery.current?.closest("dialog") ? preview : createPortal(preview, document.body);
 }
