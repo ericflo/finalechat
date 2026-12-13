@@ -94,7 +94,31 @@ export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChang
   );
 }
 
-export function CopyButton({ text, className = "copy", label = "Copy", showLabel = false, icon, confirmation }: { text: string; className?: string; label?: string; showLabel?: boolean; icon?: ReactNode; confirmation?: string }) {
+// Clear a previous check mark when a new copy starts, even when the new
+// write is blocked. Late clipboard permission results must not restore it.
+let copyAttempt = 0;
+async function copyForFeedback(text: string): Promise<boolean | null> {
+  const attempt = ++copyAttempt;
+  window.dispatchEvent(new Event("finalechat:copy-start"));
+  try {
+    await navigator.clipboard.writeText(text);
+    return attempt === copyAttempt ? true : null;
+  } catch {
+    return attempt === copyAttempt ? false : null;
+  }
+}
+
+type CopyButtonProps = {
+  text: string;
+  className?: string;
+  label?: string;
+  showLabel?: boolean;
+  icon?: ReactNode;
+  confirmation?: string;
+  onResult?: (copied: boolean) => void;
+};
+
+export function CopyButton({ text, className = "copy", label = "Copy", showLabel = false, icon, confirmation, onResult }: CopyButtonProps) {
   const [copiedAt, setCopiedAt] = useState<number | null>(null);
   const done = copiedAt !== null;
   useEffect(() => {
@@ -104,11 +128,11 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
     const reset = () => setCopiedAt(null);
     const timer = setTimeout(reset, 1600);
     window.addEventListener("copy", reset);
-    window.addEventListener("finalechat:copied", reset);
+    window.addEventListener("finalechat:copy-start", reset);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("copy", reset);
-      window.removeEventListener("finalechat:copied", reset);
+      window.removeEventListener("finalechat:copy-start", reset);
     };
   }, [copiedAt]);
   return (
@@ -118,12 +142,13 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
       aria-label={done ? "Copied" : label}
       title={done ? "Copied" : label}
       onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          window.dispatchEvent(new Event("finalechat:copied"));
+        const copied = await copyForFeedback(text);
+        if (copied === null) return;
+        onResult?.(copied);
+        if (copied) {
           setCopiedAt(Date.now());
           if (confirmation) toast(confirmation);
-        } catch {
+        } else if (!onResult) {
           toast("Could not copy. Select the text to copy it manually.", "error");
         }
       }}
@@ -139,22 +164,21 @@ export async function copyCode(e: React.MouseEvent) {
   const button = (e.target as Element).closest<HTMLButtonElement>(".code-copy");
   const pre = button?.closest(".code-block")?.querySelector("pre");
   if (!button || !pre) return;
-  try {
-    await navigator.clipboard.writeText(pre.textContent ?? "");
-    window.dispatchEvent(new Event("finalechat:copied"));
+  const copied = await copyForFeedback(pre.textContent ?? "");
+  if (copied) {
     const reset = () => {
       button.textContent = "Copy";
       button.setAttribute("aria-label", "Copy code");
-      window.removeEventListener("finalechat:copied", reset);
+      window.removeEventListener("finalechat:copy-start", reset);
       window.removeEventListener("copy", reset);
       window.clearTimeout(timer);
     };
     const timer = window.setTimeout(reset, 1600);
-    window.addEventListener("finalechat:copied", reset);
+    window.addEventListener("finalechat:copy-start", reset);
     window.addEventListener("copy", reset);
     button.textContent = "Copied";
     button.setAttribute("aria-label", "Copied");
-  } catch {
+  } else if (copied === false) {
     toast("Could not copy. Select the code to copy it manually.", "error");
   }
 }

@@ -1,13 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMarkdownActions } from "../components/MarkdownActions";
-import { StarAction, ThreadStar } from "../components/ThreadStar";
+import { ThreadOptions } from "../components/ThreadOptions";
+import { ThreadStar } from "../components/ThreadStar";
 import { BookmarkButton } from "../components/BookmarkButton";
 import { ReplyFailure } from "../components/ReplyFailure";
 import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib/reply";
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBookmark, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconQuestion, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconFolder, IconMaximize, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -16,7 +17,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { goBack, navigate } from "../lib/router";
-import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, saveReplyText, sendMessage, setCurrentThread, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
+import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -535,95 +536,17 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       )}
       {switching && <ThreadSwitcher current={id} onClose={() => setSwitching(false)} />}
       {menu && thread && (
-        <Sheet onClose={() => setMenu(false)} label="Thread options">
-          <button type="button" className="item" aria-label="Switch threads" aria-haspopup="dialog" onClick={() => { setMenu(false); setSwitching(true); }}>
-            <IconPanel aria-hidden />
-            <span className="item-text">Switch threads<small>Or hold the Back button</small></span>
-          </button>
-          <button type="button" className="item" onClick={() => {
-            setMenu(false);
-            navigate(`/saved?thread=${encodeURIComponent(id)}`);
-          }}>
-            <IconBookmark aria-hidden /> Saved messages
-          </button>
-          {!!questions?.length && (
-            <button type="button" className="item" aria-haspopup="dialog"
-              onClick={() => { setMenu(false); setHistoryOpen(true); }}>
-              <IconQuestion aria-hidden /> Questions and answers
-            </button>
-          )}
-          {hasFiles && (
-            <button type="button" className="item" onClick={() => { setMenu(false); setFilesOpen(true); }}>
-              <IconFolder /> Files and images
-            </button>
-          )}
-          {relay && (
-            <button type="button" className="item" onClick={() => { setMenu(false); setRelayMenu(true); }}>
-              <IconTerminal /> {relayAgent(relay)} controls
-            </button>
-          )}
-          <StarAction thread={thread} onClose={() => setMenu(false)} />
-          <button type="button" className="item" onClick={() => { setMenu(false); setRenaming(true); }}>
-            <IconEdit /> Rename
-          </button>
-          <button
-            type="button"
-            className="item"
-            onClick={() => {
-              setMenu(false);
-              updateThread(id, { muted: !thread.muted }).then(() => toast(thread.muted ? "Notifications on for this thread" : "Thread muted")).catch((e) => toast(e.message, "error"));
-            }}
-          >
-            {thread.muted ? <IconBell /> : <IconBellOff />} {thread.muted ? "Unmute" : "Mute notifications"}
-          </button>
-          <button
-            type="button"
-            className="item"
-            onClick={() => {
-              setMenu(false);
-              const wasArchived = !!thread.archived_at;
-              updateThread(id, { archived: !wasArchived })
-                .then(() => {
-                  if (wasArchived) toast("Thread restored");
-                  else {
-                    goBack("/");
-                    toast("Thread archived", "info", { label: "Undo", onClick: () => void updateThread(id, { archived: false }) });
-                  }
-                })
-                .catch((e) => toast(e.message, "error"));
-            }}
-          >
-            <IconArchive /> {thread.archived_at ? "Unarchive" : "Archive"}
-          </button>
-          <button
-            type="button"
-            className="item"
-            onClick={async () => {
-              setMenu(false);
-              try {
-                await navigator.clipboard.writeText(thread.id);
-                toast("Thread id copied");
-              } catch {
-                toast(thread.id);
-              }
-            }}
-          >
-            <IconCopy /> Copy thread id
-          </button>
-          {stoppable && (
-            <button type="button" className="item danger" onClick={() => { setMenu(false); setStopOpen("stop"); }}>
-              <IconStop /> {stoppable.stop?.label || "Stop session"}
-            </button>
-          )}
-          {stoppable && !thread.archived_at && (
-            <button type="button" className="item danger" onClick={() => { setMenu(false); setStopOpen("archive"); }}>
-              <IconArchive /> Stop and archive
-            </button>
-          )}
-          <button type="button" className="item danger" onClick={() => { setMenu(false); setConfirmDelete(true); }}>
-            <IconTrash /> Delete thread
-          </button>
-        </Sheet>
+        <ThreadOptions
+          thread={thread}
+          onClose={() => setMenu(false)}
+          onSwitch={() => setSwitching(true)}
+          onRename={() => setRenaming(true)}
+          onDelete={() => setConfirmDelete(true)}
+          onFiles={hasFiles ? () => setFilesOpen(true) : undefined}
+          onQuestions={questions?.length ? () => setHistoryOpen(true) : undefined}
+          relay={relay ? { label: relayAgent(relay), open: () => setRelayMenu(true) } : undefined}
+          stop={stoppable ? { label: stoppable.stop?.label || "Stop session", confirm: setStopOpen } : undefined}
+        />
       )}
       {confirmDelete && thread && (
         <ConfirmSheet

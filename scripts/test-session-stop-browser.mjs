@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Stopping a running session from its thread, in Chromium (phone and
-// desktop) against mocked APIs. The header says the session is active; the
+// Stopping a running session from its thread, on phones, tablets and desktop against mocked APIs. The header says the session is active; the
 // thread menu and the relay's controls offer the stop the agent publishes
 // (session.stop on its session resource); confirming shows the agent's own
 // description, queues exactly one session.stop command, and once the agent
@@ -19,7 +18,7 @@ import { createServer } from '../web/node_modules/vite/dist/node/index.js';
 import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { chromium } = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
 const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-session-stop';
 await mkdir(shots, { recursive: true });
 
@@ -43,7 +42,8 @@ const connector = { id: 'c1', name: 'eagent · Development', provider: 'eagent',
 const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
 await server.listen();
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');
-const browser = await chromium.launch({ headless: true });
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 const errors = [];
 const until = async (what, done) => {
   for (let i = 0; i < 100; i++) {
@@ -89,7 +89,11 @@ async function open(width, height) {
     }
     if (t) return json({ thread: s.threads[t[1]] });
     if (p.endsWith('/messages')) return json({ messages: [], has_more: false });
-    if (p.endsWith('/questions') || p.endsWith('/artifacts')) return json({ questions: [], artifacts: [] });
+    if (p.endsWith('/questions')) return json({ questions: p.includes('/run/') ? [{
+      id: 'q1', thread_id: 'run', prompt: 'Which screens?', options: [], allow_freeform: true,
+      status: 'answered', answer: { selected: [], text: 'All three' }, created_at: ago(5), meta: {},
+    }] : [] });
+    if (p.endsWith('/artifacts')) return json({ artifacts: [] });
     if (p.endsWith('/settings')) return json({ resources: [] });
     if (p === '/settings-resources/r-run') return json({ resource, connector, online: true, website: null });
     if (p === '/settings-resources/r-run/commands' && req.method() === 'POST') {
@@ -156,6 +160,41 @@ try {
       await page.getByRole('button', { name: 'Stop and archive' }).waitFor();
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${shots}/${name}-thread-menu.png` });
+      const options = page.getByRole('dialog', { name: 'Thread options' });
+      const action = name => options.getByRole('button', { name, exact: true });
+      if (name === 'phone') {
+        for (const [size, w, h] of [['narrow', 320, 600], ['landscape', 844, 390], ['tablet', 820, 1180]]) {
+          await page.emulateMedia({ colorScheme: size === 'tablet' ? 'dark' : 'light' });
+          await page.setViewportSize({ width: w, height: h });
+          await page.screenshot({ path: `${shots}/${size}-thread-menu.png`, animations: 'disabled' });
+          assert.ok(await options.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), size + ' menu fits');
+          assert.ok(await options.locator('button').evaluateAll(buttons => buttons.every(b => b.offsetHeight >= 40)));
+        }
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.setViewportSize({ width, height });
+      }
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async text => {
+          if (window.denyCopy) throw Error('Clipboard disabled');
+          window.copiedText = text;
+        },
+      } }));
+      await action('Copy thread link').click();
+      await action('Copied').waitFor();
+      assert.equal(await page.evaluate(() => window.copiedText), base + '/t/run');
+      await page.evaluate(() => { window.denyCopy = true; });
+      await action('Copy thread id').click();
+      await page.waitForFunction(() => document.querySelector('.thread-manual-copy input')?.selectionEnd === 3);
+      assert.equal(await options.getByRole('textbox').inputValue(), 'run');
+      assert.equal(await action('Copied').count(), 0, 'old copy confirmation must clear on a failed second attempt');
+      await page.screenshot({ path: `${shots}/${name}-manual-copy.png`, animations: 'disabled' });
+      await page.evaluate(() => { window.denyCopy = false; });
+      await action('Copy thread id').click();
+      await action('Copied').waitFor();
+      assert.equal(await options.getByRole('textbox').count(), 0);
+      assert.equal(await page.evaluate(() => window.copiedText), 'run');
+      assert.deepEqual(s.commands, []);
+      assert.deepEqual(s.patches, []);
       await page.getByRole('button', { name: 'Stop session' }).click();
       const sheet = page.locator('.confirm');
       await sheet.getByText('Stop session?').waitFor();
