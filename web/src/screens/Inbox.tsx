@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Avatar, ConfirmSheet, Link, Sheet } from "../components/Common";
+import { Avatar, ConfirmSheet, CopyButton, Link, Sheet } from "../components/Common";
 import {
   IconArchive,
   IconBell,
@@ -8,7 +8,10 @@ import {
   IconCheck,
   IconChevron,
   IconClose,
+  IconEdit,
   IconInbox,
+  IconLink,
+  IconMore,
   IconPlus,
   IconQuestion,
   IconSearch,
@@ -19,6 +22,7 @@ import {
 } from "../components/Icons";
 import { useSessionStarters } from "../components/NewSession";
 import { QuestionCard } from "../components/QuestionCard";
+import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
 import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
 import { navigate } from "../lib/router";
@@ -79,7 +83,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const { query, setQuery, searchInput, term, searching, searchDone, match, matches, status } = useInboxSearch(all, view);
   const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
   const [showAllPending, setShowAllPending] = useState(false);
-  const [rowMenu, setRowMenu] = useState<Thread | null>(null);
+  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
+  const rowMenu = rowMenuId ? threads[rowMenuId] : undefined;
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
@@ -88,7 +93,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   // something to start a session on.
   const starters = useSessionStarters().starters.filter((s) => s.online);
   const start = starters.length > 1 ? "/new" : starters[0] ? `/new/${starters[0].resource.id}` : undefined;
-  const lastIndex = useRef<number | null>(null);
+  const rangeAnchor = useRef<string | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
   const needsYou = filter === "needs-you";
 
@@ -104,54 +109,38 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   };
   useEffect(() => {
     setSelected(new Set());
-    lastIndex.current = null;
+    rangeAnchor.current = null;
   }, [query, view]);
-  const toggleSelect = useCallback((id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-    lastIndex.current = null;
-  }, []);
-  // Shift-click range select (desktop): extend from the last toggled row.
+  // Remember the thread, not its position. Updates can insert rows between
+  // clicks, and a deferred state updater must still see the original anchor.
   const toggleSelectRange = useCallback(
     (id: string, index: number, extend: boolean, ids: string[]) => {
-      if (
-        extend &&
-        lastIndex.current !== null &&
-        lastIndex.current !== index
-      ) {
-        const [from, to] =
-          lastIndex.current < index
-            ? [lastIndex.current, index]
-            : [index, lastIndex.current];
-        const range = ids.slice(from, to + 1);
-        setSelected((prev) => {
-          const next = new Set(prev);
-          // If the anchor row is selected, select the range; else deselect it.
-          const on = next.has(ids[lastIndex.current as number] as string);
-          for (const rid of range) {
-            if (on) next.add(rid);
-            else next.delete(rid);
+      const anchor = rangeAnchor.current;
+      const start = extend && anchor ? ids.indexOf(anchor) : -1;
+      rangeAnchor.current = id;
+      setSelected(prev => {
+        const next = new Set(prev);
+        if (anchor && start >= 0 && start !== index) {
+          const on = prev.has(anchor);
+          for (const key of ids.slice(Math.min(start, index), Math.max(start, index) + 1)) {
+            if (on) next.add(key);
+            else next.delete(key);
           }
-          return next;
-        });
-      } else {
-        toggleSelect(id);
-      }
-      lastIndex.current = index;
+        } else if (prev.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
     },
-    [toggleSelect],
+    [],
   );
   // Long-press / right-click enters select mode with the row pre-selected.
   const enterSelect = useCallback((id: string) => {
     setSelectMode(true);
     setSelected(new Set([id]));
-    lastIndex.current = null;
+    rangeAnchor.current = id;
   }, []);
   const toggleSelectMode = () => {
+    rangeAnchor.current = null;
     setSelectMode((v) => {
       if (v) setSelected(new Set());
       return !v;
@@ -596,7 +585,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       match={match}
                       showAgent={showAgent}
                       returned={returned === t.id}
-                      onMenu={() => setRowMenu(t)}
+                      onMenu={() => setRowMenuId(t.id)}
                       selectMode={selectMode}
                       selected={selected.has(t.id)}
                       onToggleSelect={(e) =>
@@ -739,8 +728,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
       )}
       {rowMenu && (
         <RowSheet
-          t={threads[rowMenu.id] ?? rowMenu}
-          onClose={() => setRowMenu(null)}
+          key={rowMenu.id} t={rowMenu}
+          onClose={() => setRowMenuId(open => open === rowMenu.id ? null : open)}
         />
       )}
     </div>
@@ -800,31 +789,45 @@ function ThreadRow({
   // listed under Needs you and sorted with the questions.
   const state = needs || blocked ? "needs-you" : activity ? "working" : unread ? "unread" : "";
 
-  // Long-press (or right-click) opens the row's actions. The click that the
-  // finger's lift produces is swallowed once; any later pointer resets that.
-  useEffect(() => {
-    const reset = () => {
+  // A long-press can also fire contextmenu and click. Only the first
+  // event should enter selection or toggle a row.
+  const endPress = () => window.clearTimeout(pressTimer.current);
+  useEffect(() => () => window.clearTimeout(pressTimer.current), []);
+  const selectRow = () => {
+    suppressClick.current = true;
+    if (selectMode) onToggleSelect?.();
+    else onEnterSelect?.();
+  };
+  const presses = {
+    onPointerDown: (e: React.PointerEvent) => {
       suppressClick.current = false;
-    };
-    window.addEventListener("pointerdown", reset, true);
-    return () => window.removeEventListener("pointerdown", reset, true);
-  }, []);
-  const startPress = useCallback(() => {
-    suppressClick.current = false;
-    window.clearTimeout(pressTimer.current);
-    pressTimer.current = window.setTimeout(() => {
-      suppressClick.current = true;
-      if (navigator.vibrate) navigator.vibrate(8);
-      // Selection owns long-press: enter select mode with this row, or
-      // toggle it when already selecting — never open the RowSheet here.
-      if (selectMode) onToggleSelect?.();
-      else onEnterSelect?.();
-    }, 480);
-  }, [selectMode, onToggleSelect, onEnterSelect]);
-  const endPress = useCallback(
-    () => window.clearTimeout(pressTimer.current),
-    [],
-  );
+      endPress();
+      if (!e.isPrimary || e.button !== 0) return;
+      pressTimer.current = window.setTimeout(() => {
+        navigator.vibrate?.(8);
+        selectRow();
+      }, 480);
+    },
+    onPointerUp: endPress,
+    onPointerLeave: endPress,
+    onPointerCancel: endPress,
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      endPress();
+      if (!suppressClick.current) selectRow();
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (suppressClick.current && e.detail > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+      } else if (selectMode && e.shiftKey && !(e.target instanceof HTMLInputElement)) {
+        // Firefox does not consistently forward Shift from a label to its input.
+        e.preventDefault();
+        onToggleSelect?.({ shiftKey: true });
+      }
+      suppressClick.current = false;
+    },
+  };
 
   const highlight = (text: string) => {
     const found = match?.exec(text);
@@ -867,129 +870,93 @@ function ThreadRow({
     foot = <span className="foot-text new">{preview}</span>;
   }
 
-  return (
-    <Link
-      href={`/t/${t.id}`}
-      data-scroll-anchor={`/t/${t.id}`}
-      className={`thread-row ${state} ${unread ? "unread" : ""} ${selectMode ? "selecting" : ""} ${selected ? "selected" : ""} ${returned ? "returned" : ""}`}
-      onPointerDown={startPress}
-      onPointerUp={endPress}
-      onPointerLeave={endPress}
-      onPointerCancel={endPress}
-      onContextMenu={(e: React.MouseEvent) => {
-        e.preventDefault();
-        // Right-click enters select mode with this row pre-selected;
-        // in select mode it toggles the row instead.
-        if (selectMode) onToggleSelect?.();
-        else onEnterSelect?.();
-      }}
-      onDoubleClick={(e: React.MouseEvent) => {
-        // Quick actions still live here: double-click opens the RowSheet
-        // when not selecting. Long-press / right-click belong to selection.
-        if (!selectMode) {
-          e.preventDefault();
-          onMenu();
-        }
-      }}
-      onClickCapture={(e: React.MouseEvent) => {
-        if (suppressClick.current) {
-          e.preventDefault();
-          e.stopPropagation();
-          suppressClick.current = false;
-          return;
-        }
-        // In select mode a tap toggles instead of navigating (shift=tap
-        // range on desktop). The checkbox handles its own events below.
-        if (selectMode) {
-          e.preventDefault();
-          e.stopPropagation();
-          onToggleSelect?.({ shiftKey: e.shiftKey });
-          return;
-        }
-        lastOpened = t.id;
-      }}
-    >
-      {selectMode && (
-        <span
-          className="select-hit"
-          onClick={(e: React.MouseEvent) => {
-            e.preventDefault();
-            e.stopPropagation();
-            // Clicks on the input itself are handled by the input below.
-            if ((e.target as HTMLElement).tagName === "INPUT") return;
-            onToggleSelect?.();
-          }}
-        >
-          <input
-            type="checkbox"
-            className="select-box"
-            aria-label="Select thread"
-            checked={!!selected}
-            onClick={(e: React.MouseEvent) => e.stopPropagation()}
-            onChange={() => onToggleSelect?.()}
-          />
-        </span>
-      )}
-      <div className="thread-main">
-        <div className="thread-head">
-          <span dir="auto" className="thread-title">{highlight(threadTitle(t))}</span>
-          {showAgent && t.title && t.agent && (
-            <span className="thread-agent">{highlight(t.agent)}</span>
-          )}
-          <span className="thread-side">
-            {session && <SessionMark relay={relayed} stopping={stopping} />}
-            {match && t.archived_at && (
-              <span className="pill muted">Archived</span>
-            )}
-            {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
-            {unread && (
-              <span
-                className="unread-count"
-                aria-label={`${t.unread_count} unread`}
-              >
-                {t.unread_count > 99 ? "99+" : t.unread_count}
-              </span>
-            )}
-            <span title={fullDateTime(t.last_activity_at)}>
-              {compactTime(t.last_activity_at, now)}
-            </span>
-          </span>
-        </div>
-        <div dir="auto" className={`thread-summary ${summary ? "" : "is-preview"}`}>
-          {summary ? (
-            highlight(summary)
-          ) : t.preview ? (
-            preview
-          ) : (
-            <em>No messages yet</em>
-          )}
-        </div>
-        {match && !match.test(threadTitle(t)) && !match.test(summary) && (
-          <div className="thread-match">
-            {summary && match.test(t.preview) && !unread && !needs ? preview :
-              !showAgent && match.test(t.agent) ? highlight(t.agent) :
-                t.external_id && match.test(t.external_id) ? highlight(t.external_id) : null}
-          </div>
+  const title = threadTitle(t);
+  const className = `thread-row ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
+  const content = (
+    <div className="thread-main">
+      <div className="thread-head">
+        <span dir="auto" className="thread-title">{highlight(threadTitle(t))}</span>
+        {showAgent && t.title && t.agent && (
+          <span className="thread-agent">{highlight(t.agent)}</span>
         )}
-        {(foot || draft) && (
-          <div className="thread-foot">
-            {draft && <span className="draft-tag">Draft</span>}
-            {foot ?? <span dir="auto" className="foot-text draft">{draft}</span>}
-          </div>
+        <span className="thread-side">
+          {session && <SessionMark relay={relayed} stopping={stopping} />}
+          {match && t.archived_at && (
+            <span className="pill muted">Archived</span>
+          )}
+          {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
+          {unread && (
+            <span
+              className="unread-count"
+              aria-label={`${t.unread_count} unread`}
+            >
+              {t.unread_count > 99 ? "99+" : t.unread_count}
+            </span>
+          )}
+          <span title={fullDateTime(t.last_activity_at)}>
+            {compactTime(t.last_activity_at, now)}
+          </span>
+        </span>
+      </div>
+      <div dir="auto" className={`thread-summary ${summary ? "" : "is-preview"}`}>
+        {summary ? (
+          highlight(summary)
+        ) : t.preview ? (
+          preview
+        ) : (
+          <em>No messages yet</em>
         )}
       </div>
-    </Link>
+      {match && !match.test(threadTitle(t)) && !match.test(summary) && (
+        <div className="thread-match">
+          {summary && match.test(t.preview) && !unread && !needs ? preview :
+            !showAgent && match.test(t.agent) ? highlight(t.agent) :
+              t.external_id && match.test(t.external_id) ? highlight(t.external_id) : null}
+        </div>
+      )}
+      {(foot || draft) && (
+        <div className="thread-foot">
+          {draft && <span className="draft-tag">Draft</span>}
+          {foot ?? <span dir="auto" className="foot-text draft">{draft}</span>}
+        </div>
+      )}
+    </div>
+  );
+  if (selectMode) {
+    return (
+      <label {...presses} className={`${className} selecting ${selected ? "selected" : ""}`}>
+        <span className="select-hit">
+          <input type="checkbox" className="select-box" aria-label={`Select ${title}`} checked={!!selected}
+            onChange={e => onToggleSelect?.({ shiftKey: (e.nativeEvent as MouseEvent).shiftKey })} />
+        </span>
+        {content}
+      </label>
+    );
+  }
+  return (
+    <div className="thread-entry">
+      <Link {...presses} href={`/t/${t.id}`} data-scroll-anchor={`/t/${t.id}`} className={className}
+        onClick={() => { lastOpened = t.id; }}>
+        {content}
+      </Link>
+      <button type="button" className="icon-btn thread-actions" aria-label={`Actions for ${title}`}
+        title="Thread actions" aria-haspopup="dialog" onClick={onMenu}><IconMore aria-hidden /></button>
+    </div>
   );
 }
 
 /** Actions for one thread without opening it. */
 function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  if (confirmDelete) {
+  const [panel, setPanel] = useState<"actions" | "edit" | "delete">("actions");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const title = threadTitle(t);
+  if (panel === "edit") return <RenameSheet thread={t} onClose={onClose} />;
+  if (panel === "delete") {
     return (
       <ConfirmSheet
         title="Delete this thread?"
-        body={`Everything in "${t.title || t.agent || "this thread"}" is removed for good. This cannot be undone.`}
+        body={<>Everything in “<bdi>{title}</bdi>” is removed for good. This cannot be undone.</>}
         confirmLabel="Delete thread"
         danger
         onClose={onClose}
@@ -1001,50 +968,56 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
       />
     );
   }
+
+  const run = async (action: () => Promise<unknown>, message: string, undo?: () => Promise<void>) => {
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      await action();
+      onClose();
+      toast(message, "success", undo ? {
+        label: "Undo",
+        onClick: () => void undo().catch(e => toast(e.message, "error")),
+      } : undefined);
+    } catch (e) {
+      setBusy(false);
+      setError(e instanceof Error ? e.message : "Couldn’t update this thread. Try again.");
+    }
+  };
+  const archived = !!t.archived_at;
   return (
-    <Sheet onClose={onClose} label="Thread actions">
+    <Sheet onClose={onClose} label="Thread actions" className="row-actions">
       <div className="sheet-title">
-        <Avatar name={t.agent || t.title || "?"} small />
-        <span>{t.title || t.agent || "Thread"}</span>
+        <Avatar name={t.agent || title} small />
+        <span dir="auto">{title}</span>
+        <button type="button" className="icon-btn" aria-label="Close thread actions" onClick={onClose}><IconClose /></button>
       </div>
-      <button
-        type="button"
-        className="item"
-        onClick={() => {
-          onClose();
-          updateThread(t.id, { muted: !t.muted })
-            .then(() => toast(t.muted ? "Notifications on" : "Thread muted"))
-            .catch((e) => toast(e.message, "error"));
-        }}
-      >
-        {t.muted ? <IconBell /> : <IconBellOff />}{" "}
-        {t.muted ? "Unmute" : "Mute notifications"}
+      {error && <p role="alert">{error}</p>}
+      {t.unread_count > 0 && (
+        <button type="button" className="item" disabled={busy}
+          onClick={() => void run(() => bulkUpdateThreads([t.id], { mark_read: true }), "Marked as read")}>
+          <IconCheck /> Mark as read
+        </button>
+      )}
+      <button type="button" className="item" disabled={busy} onClick={() => setPanel("edit")}>
+        <IconEdit /> Edit title and summary
       </button>
-      <button
-        type="button"
-        className="item"
-        onClick={() => {
-          onClose();
-          const wasArchived = !!t.archived_at;
-          updateThread(t.id, { archived: !wasArchived })
-            .then(() =>
-              wasArchived
-                ? toast("Thread restored")
-                : toast("Thread archived", "info", {
-                    label: "Undo",
-                    onClick: () => void updateThread(t.id, { archived: false }),
-                  }),
-            )
-            .catch((e) => toast(e.message, "error"));
-        }}
-      >
-        <IconArchive /> {t.archived_at ? "Unarchive" : "Archive"}
+      <CopyButton className="item" icon={<IconLink />} text={location.origin + "/t/" + encodeURIComponent(t.id)} label="Copy thread link" showLabel />
+      <button type="button" className="item" disabled={busy} onClick={() => void run(
+        () => updateThread(t.id, { muted: !t.muted }), t.muted ? "Notifications on" : "Thread muted",
+        () => updateThread(t.id, { muted: t.muted }),
+      )}>
+        {t.muted ? <IconBell /> : <IconBellOff />} {t.muted ? "Unmute" : "Mute notifications"}
       </button>
-      <button
-        type="button"
-        className="item danger"
-        onClick={() => setConfirmDelete(true)}
-      >
+      <button type="button" className="item" disabled={busy} onClick={() => void run(
+        () => updateThread(t.id, { archived: !archived }), archived ? "Thread restored" : "Thread archived",
+        () => updateThread(t.id, { archived }),
+      )}>
+        <IconArchive /> {archived ? "Unarchive" : "Archive"}
+      </button>
+      <hr />
+      <button type="button" className="item danger" disabled={busy} onClick={() => setPanel("delete")}>
         <IconTrash /> Delete thread
       </button>
     </Sheet>

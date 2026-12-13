@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+// Per-thread inbox actions, selection gestures and failure recovery against mocked APIs.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-inbox-actions';
+await mkdir(shots, { recursive: true });
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const thread = (id, title, over = {}) => ({
+  id, external_id: `demo:${id}`, title, agent: 'eagent', meta: {}, created_at: ago(600), updated_at: ago(1), last_activity_at: ago(1), last_read_at: ago(0),
+  archived_at: null, muted: false, preview: '', preview_sender: 'agent', unread_count: 0, pending_questions: 0, description: '', summary: '', title_pinned: false, description_pinned: false, activity: null, ...over,
+});
+const user = { id: 'u1', email: 'u@example.com', display_name: 'U', settings: { notify_all_messages: false, remote_mode: false }, created_at: ago(9000) };
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+const errors = [];
+try {
+  for (const [name, width, height] of [['narrow', 320, 640], ['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block', hasTouch: width < 960,
+      colorScheme: engine === 'webkit' ? 'dark' : 'light' });
+    page.setDefaultTimeout(6000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async s => { window.copied = s; } } });
+      window.EventSource = class extends EventTarget { close() {} };
+      localStorage.setItem('fc.setup.dismissed', '1');
+    });
+    const subject = thread('first', 'Release checklist', {
+      unread_count: 5, description: 'The tablet and phone checks are complete. Desktop testing is next.',
+      preview: 'All 71 tests passed.', last_activity_at: ago(3),
+    });
+    const threads = [subject,
+      thread('two', 'Design review', { preview: 'I moved the search field above the list.', last_activity_at: ago(10) }),
+      thread('three', 'Welcome page', { preview: 'How does it look on a phone?', preview_sender: 'user', last_activity_at: ago(15) }),
+      thread('four', 'Weekly report', { muted: true, preview: 'The report is ready to share.', last_activity_at: ago(90) }),
+    ];
+    let fail = false;
+    const writes = [];
+    await page.route('**/*', route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      assert.equal(url.origin, base);
+      if (!url.pathname.startsWith('/api/v1')) return route.continue();
+      const p = url.pathname.slice(7);
+      const json = (data, status = 200) => route.fulfill({ json: data, status });
+      const counts = { pending_questions: 0, unread_threads: subject.unread_count ? 1 : 0 };
+      if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
+      if (p === '/me') return json({ user, counts, features: [] });
+      if (p === '/counts') return json({ counts });
+      if (p === '/threads') return json({ threads });
+      if (p === '/threads/bulk') {
+        assert.deepEqual(req.postDataJSON(), { ids: ['first'], mark_read: true });
+        subject.unread_count = 0;
+        return json({ threads: [subject], deleted: [] });
+      }
+      if (p === '/threads/first' && req.method() === 'PATCH') {
+        if (fail) return json({ error: { code: 'busy', message: 'Try again in a moment.' } }, 503);
+        const patch = req.postDataJSON();
+        writes.push(patch);
+        if ('archived' in patch) subject.archived_at = patch.archived ? ago(0) : null;
+        Object.assign(subject, patch, { updated_at: ago(0) });
+        return json({ thread: subject });
+      }
+      assert.equal(req.method(), 'GET');
+      assert.ok(!p.startsWith('/threads/first'), 'inbox actions must not open the conversation');
+      return json({ questions: [], sessions: [], resources: [], connectors: [], subscriptions: [] });
+    });
+    await page.goto(base + '/');
+    const button = name => page.getByRole('button', { name, exact: true });
+    const menu = button('Actions for Release checklist');
+    const sheet = page.getByRole('dialog', { name: 'Thread actions' });
+    const action = name => sheet.getByRole('button', { name, exact: true });
+    await menu.waitFor();
+    const capture = async state => {
+      const file = path.join(shots, name + '-' + state + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    await capture('inbox');
+    if (width < 960) await menu.tap();
+    else await menu.press('Enter');
+    await action('Mark as read').waitFor();
+    assert.equal(subject.unread_count, 5);
+    assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await capture('actions');
+    await action('Copy thread link').click();
+    await action('Copied').waitFor();
+    assert.equal(await page.evaluate(() => window.copied), base + '/t/first');
+    await action('Mark as read').click();
+    await sheet.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.unread-count').count(), 0);
+    await menu.click();
+    fail = true;
+    await action('Mute notifications').click();
+    await sheet.getByRole('alert').waitFor();
+    assert.equal(subject.muted, false);
+    fail = false;
+    await action('Mute notifications').click();
+    await sheet.waitFor({ state: 'hidden' });
+    await page.locator('.toast').filter({ hasText: 'Thread muted' }).getByText('Undo').click();
+    await page.locator('.thread-row').filter({ hasText: 'Release checklist' }).locator('.muted-icon').waitFor({ state: 'hidden' });
+    await menu.click();
+    await action('Archive').click();
+    await menu.waitFor({ state: 'hidden' });
+    await page.locator('.toast').filter({ hasText: 'Thread archived' }).getByText('Undo').click();
+    await menu.click();
+    await action('Delete thread').click();
+    await button('Cancel').click();
+    await menu.click();
+    await action('Edit title and summary').click();
+    await page.locator('#rename').fill('Release checks');
+    await button('Save').click();
+    await button('Actions for Release checks').waitFor();
+    assert.deepEqual(writes, [{ muted: true }, { muted: false }, { archived: true }, { archived: false }, { title: 'Release checks' }]);
+
+    const row = page.locator('.thread-row').filter({ hasText: 'Design review' });
+    const box = await row.boundingBox();
+    await page.mouse.move(box.x + 40, box.y + 24);
+    await page.mouse.down();
+    await button('Done selecting').waitFor();
+    await row.dispatchEvent('contextmenu');
+    await page.mouse.up();
+    assert.equal(await row.getByRole('checkbox').isChecked(), true);
+    const first = page.locator('.thread-row').first();
+    await first.click();
+    await page.locator('.thread-row').last().click({ modifiers: ['Shift'] });
+    assert.equal(await page.locator('.thread-row.selected').count(), 4);
+    await first.getByRole('checkbox').click();
+    await page.locator('.thread-row').last().getByRole('checkbox').click({ modifiers: ['Shift'] });
+    assert.equal(await page.locator('.thread-row.selected').count(), 0);
+    await button('Done selecting').click();
+    assert.equal(new URL(page.url()).pathname, '/');
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS inbox actions, retry, undo, selection and editing');
+} finally {
+  await browser.close();
+  await server.close();
+}
