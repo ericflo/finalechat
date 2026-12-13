@@ -395,7 +395,11 @@ try {
     { ...question('q-nav', 32, 'answered'), prompt: 'Should the sidebar stay open when you switch threads?', answer: { selected: ['Yes'] } },
     { ...question('q-scope', 51, 'dismissed'), prompt: 'Should I update the public landing page too?' },
     { ...expired, prompt: 'Do you still need the earlier draft?' },
-    { ...question('q-sizes', 170, 'answered'), prompt: 'Which sizes should I test before shipping?', answer: { selected: ['Phone', 'Tablet', 'Desktop'] } },
+    { ...question('q-sizes', 170, 'answered'), prompt: 'Which sizes should I test before shipping?', multi_select: true,
+      options: [
+        { label: 'Phone' }, { label: 'Tablet', description: 'Check the split view in landscape.' }, { label: 'Desktop' },
+        { label: 'Small phone, 320px' }, { label: 'Ultrawide', description: 'Try two windows side by side.' },
+      ], answer: { selected: ['Phone', 'Tablet', 'Desktop', 'Small phone, 320px'] } },
     { ...question('q-inbox', 280, 'answered'), prompt: 'Would you like me to group the starred threads?', answer: { selected: ['Group them'], text: 'Keep the unread count visible.' } },
     review,
   ];
@@ -436,6 +440,9 @@ try {
   const choose = label => history.getByRole('button', { name: label, exact: true }).click();
   assert.equal(await results.count(), 7);
   assert.match(await results.first().innerText(), /new icons/);
+  assert.equal(await results.locator('.history-answer').first().textContent(), 'Keep the unread count visible.');
+  assert.deepEqual(await results.filter({ hasText: 'Which sizes' }).locator('.history-selected > span').allTextContents(),
+    ['Phone', 'Tablet', 'Desktop', '+1']);
   await capture('history');
   await choose('Closed');
   assert.equal(await results.count(), 2);
@@ -449,6 +456,22 @@ try {
   await field.press('Escape');
   assert.equal(await field.inputValue(), '');
   assert.equal(await results.count(), 4);
+  await field.fill('320px');
+  assert.equal(await results.count(), 1);
+  assert.equal(await results.locator('.history-selected mark').innerText(), '320px');
+  assert.equal(await results.locator('.history-selected bdi').last().innerText(), 'Small phone, 320px');
+  await field.fill('split view');
+  assert.equal(await results.count(), 1);
+  assert.match(await results.locator('.history-option').innerText(), /Selected choice/);
+  assert.equal(await results.locator('.history-option mark').innerText(), 'split view');
+  await capture('history-selected');
+  await field.fill('two windows');
+  assert.equal(await results.count(), 1);
+  assert.match(await results.locator('.history-option').innerText(), /Other choice/);
+  assert.equal(await results.locator('.history-option mark').innerText(), 'two windows');
+  assert.doesNotMatch(await results.locator('.history-selected').innerText(), /Ultrawide/);
+  assert.ok(await results.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await capture('history-alternative');
   await field.fill('touchscreens');
   if (name === 'phone') await page.setViewportSize({ width: 320, height: 380 });
   await history.getByText('1 question', { exact: true }).waitFor();
