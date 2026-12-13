@@ -174,6 +174,40 @@ try {
     assert.equal(await questions.getAttribute('aria-expanded'), 'false');
     await questions.click();
     assert.equal(await answer.inputValue(), 'Wait for the smoke tests');
+    const shortcut = page.getByRole('button', { name: 'Go to thread search' });
+    const done = page.getByRole('button', { name: 'Close thread search' });
+    const threadFilter = page.getByRole('searchbox', { name: 'Search threads' });
+    if (width < 960) {
+      await shortcut.click();
+      assert.ok(await threadFilter.evaluate(el => el === document.activeElement));
+      assert.equal(await questions.getAttribute('aria-expanded'), 'false');
+      await questions.getByText('Draft').waitFor();
+      await threadFilter.fill('search');
+      await page.getByText('2 matches · Includes archived').waitFor();
+      await page.setViewportSize({ width, height: 455 });
+      await page.screenshot({ path: `${shots}/${name}-quick-search.png` });
+      assert.ok((await rows.first().boundingBox()).y < 380, 'question covers results on a short screen');
+      await questions.click();
+      await answer.waitFor();
+      assert.equal(await threadFilter.inputValue(), 'search');
+      assert.equal(await answer.inputValue(), 'Wait for the smoke tests');
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await done.waitFor({ state: 'detached' });
+      await answer.focus();
+      await page.setViewportSize({ width, height });
+      await done.waitFor();
+      assert.ok(await answer.isVisible(), 'rotation hid an active answer');
+      await done.click();
+      assert.equal(await threadFilter.inputValue(), '');
+      assert.equal(await questions.getAttribute('aria-expanded'), 'true');
+      assert.equal(await answer.inputValue(), 'Wait for the smoke tests');
+    } else {
+      assert.equal(await shortcut.count(), 0);
+      await threadFilter.fill('search');
+      assert.ok(await answer.isVisible(), 'desktop search hid the question column');
+      await threadFilter.press('Escape');
+      await threadFilter.press('Escape');
+    }
     await answer.fill('');
 
     if (name === 'phone') {

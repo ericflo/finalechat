@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar, ConfirmSheet, CopyButton, Link, Sheet } from "../components/Common";
 import {
   IconArchive,
@@ -42,6 +42,7 @@ import {
 import { compactTime, fullDateTime, serverNow, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
 import { liveRelay, SessionMark } from "../components/Session";
+import { useWideLayout } from "../lib/useWideLayout";
 import { useInboxSearch } from "../lib/useInboxSearch";
 import { useLiveActivity } from "../lib/activity";
 import {
@@ -91,6 +92,13 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     }
     navigate("/search", { searchQuery: term });
   };
+  const wide = useWideLayout();
+  const [quickSearch, setQuickSearch] = useState(false);
+  const [revealQuestions, setRevealQuestions] = useState(false);
+  const hasAnswerDraft = useStore(s => s.pending.some(q => {
+    const draft = s.questionDrafts[q.id];
+    return draft && !draft.action && (draft.selected.length > 0 || !!draft.text.trim());
+  }));
   const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
   const [showAllPending, setShowAllPending] = useState(false);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
@@ -304,8 +312,23 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         toast(e instanceof Error ? e.message : "Could not update", "error"),
       );
 
-  // Keep drafts mounted while folded. A new question always opens the section.
-  const collapsedQuestions = pending.every((q) => collapsedIds.includes(q.id));
+  // Search temporarily folds the questions above the input. Leave both
+  // the answer forms and the ordinary disclosure preference intact.
+  const singleColumn = !wide && !needsYou && pending.length > 0;
+  const finding = singleColumn && (quickSearch || searching);
+  const collapsedQuestions = finding ? !revealQuestions : pending.every(q => collapsedIds.includes(q.id));
+  const finishSearch = () => {
+    setQuery("");
+    setQuickSearch(false);
+    setRevealQuestions(false);
+    searchInput.current?.blur();
+  };
+  useLayoutEffect(() => {
+    if (!finding || !collapsedQuestions || document.activeElement !== searchInput.current) return;
+    // If a tall card had already scrolled away, collapsing it can leave
+    // the field behind the sticky header on mobile browsers.
+    window.scrollTo(0, 0);
+  }, [finding, collapsedQuestions, searchInput]);
   const showThreads = !needsYou || list.length > 0;
   const visiblePending = showAllPending ? pending : pending.slice(0, 2);
 
@@ -368,20 +391,40 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         <div className="inbox-columns">
           {pending.length > 0 ? (
             <section className="inbox-questions" aria-label="Pending questions">
-              <h2>
-                <button
-                  type="button"
-                  className="questions-toggle"
-                  aria-expanded={!collapsedQuestions}
-                  aria-controls="inbox-questions"
-                  onClick={() => setCollapsedIds(collapsedQuestions ? [] : pending.map((q) => q.id))}
-                >
-                  <IconQuestion aria-hidden />
-                  Needs you <span className="count">{pending.length}</span>
-                  <IconChevron aria-hidden className="disclosure" />
-                </button>
-              </h2>
-              <div id="inbox-questions" className="thread-list cards" hidden={collapsedQuestions}>
+              <div className="questions-heading">
+                <h2>
+                  <button
+                    type="button"
+                    className="questions-toggle"
+                    aria-expanded={!collapsedQuestions}
+                    aria-controls="inbox-questions"
+                    onClick={() => {
+                      if (finding) setRevealQuestions(collapsedQuestions);
+                      else setCollapsedIds(collapsedQuestions ? [] : pending.map(q => q.id));
+                    }}
+                  >
+                    <IconQuestion aria-hidden />
+                    Needs you <span className="count" aria-live="polite">{pending.length}</span>
+                    {collapsedQuestions && hasAnswerDraft && <span className="answer-draft">Draft</span>}
+                    <IconChevron aria-hidden className="disclosure" />
+                  </button>
+                </h2>
+                {singleColumn && (finding || !collapsedQuestions) && (
+                  <button className="questions-search" type="button" disabled={bulkBusy}
+                    aria-label={finding ? "Close thread search" : "Go to thread search"}
+                    onClick={() => {
+                      if (finding) finishSearch();
+                      else searchInput.current?.focus({ preventScroll: true });
+                    }}>
+                    {finding ? "Done" : <><IconSearch aria-hidden />Search</>}
+                  </button>
+                )}
+              </div>
+              <div id="inbox-questions" className="thread-list cards" hidden={collapsedQuestions}
+                onFocusCapture={() => {
+                  // Keep an answer in focus if the tablet rotates mid-edit.
+                  if (searching || quickSearch) setRevealQuestions(true);
+                }}>
                 {visiblePending.map((q) => (
                   <QuestionCard key={q.id} q={q} showThread showAgent={showAgent} />
                 ))}
@@ -432,11 +475,17 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                         if (e.key === "Escape" && !e.nativeEvent.isComposing) {
                           e.preventDefault();
                           if (query) setQuery("");
-                          else e.currentTarget.blur();
+                          else finishSearch();
                         }
                       }}
                       aria-label="Search threads"
                       placeholder="Search threads"
+                      onFocus={() => {
+                        if (singleColumn) {
+                          setQuickSearch(true);
+                          setRevealQuestions(false);
+                        }
+                      }}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />

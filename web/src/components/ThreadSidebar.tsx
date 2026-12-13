@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useWideLayout } from "../lib/useWideLayout";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { useDraftPreview, useStore } from "../lib/store";
@@ -20,17 +21,10 @@ function readHidden() {
 /** A quick switcher for the threads already in memory. It stays mounted
  * across thread routes, so switching doesn't reset its filter or scroll. */
 export function ThreadSidebar({ current }: { current: string }) {
-  const [screen] = useState(() => window.matchMedia("(min-width: 960px)"));
-  const [wide, setWide] = useState(screen.matches);
+  const wide = useWideLayout();
   const [hidden, setHidden] = useState(readHidden);
   const [query, setQuery] = useState("");
   const toggle = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const resize = () => setWide(screen.matches);
-    screen.addEventListener("change", resize);
-    return () => screen.removeEventListener("change", resize);
-  }, [screen]);
-
   if (!wide) return null;
   const label = hidden ? "Show thread list" : "Hide thread list";
   const button = (
