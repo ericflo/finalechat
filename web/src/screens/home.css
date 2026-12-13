@@ -154,7 +154,45 @@
    load. The frame is dark in both themes, like the film. */
 .explainer-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 28px; margin-bottom: 18px; }
 .explainer-more { flex: none; font-size: 15px; font-weight: 600; }
-.video-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #0d0d12; border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
+.explainer-player { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: center; }
+.film-index { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.film-index h3 { display: none; }
+.film-toggle, .film-index h3 {
+  align-items: center; gap: 9px; width: 100%; padding: 0 14px;
+  min-height: 48px; font-size: 15px; font-weight: 650;
+}
+.film-toggle { display: flex; border-radius: var(--radius); }
+.film-index svg { width: 18px; height: 18px; color: var(--accent-strong); flex: none; }
+.film-toggle span {
+  color: var(--text-2); font-size: 13px; font-weight: 500; margin-left: auto;
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.film-toggle svg:last-child { transform: rotate(90deg); }
+.film-toggle[aria-expanded="true"] svg:last-child { transform: rotate(-90deg); }
+.film-chapters { display: grid; margin: 0; list-style: none; border-top: 1px solid var(--border); padding: 6px; }
+.film-chapters button {
+  display: flex; align-items: center; width: 100%; gap: 12px; min-height: 44px; padding: 4px 9px;
+  font-size: 14px; text-align: left; font-weight: 550; border-radius: 10px;
+}
+.film-chapters button span { font: 500 13px var(--mono); min-width: 5ch; text-align: right; color: var(--text-2); }
+.film-chapters button:hover { background: var(--surface-2); }
+.film-chapters button[aria-current] { color: var(--accent-strong); font-weight: 650; background: var(--accent-soft); }
+.film-chapters button[aria-current] span { color: inherit; }
+@media (max-width: 999px) {
+  .film-toggle[aria-expanded="false"] + .film-chapters { display: none; }
+}
+@media (min-width: 660px) and (max-width: 999px) {
+  .film-chapters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1000px) {
+  .explainer-player { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+  .film-index { align-self: stretch; display: flex; flex-direction: column; }
+  .film-chapters { flex: 1; }
+  .film-chapters button { height: 100%; }
+  .film-index h3 { display: flex; }
+  .film-toggle { display: none; }
+}
+.video-frame { position: relative; width: 100%; min-width: 0; aspect-ratio: 16 / 9; overflow: hidden; background: #0d0d12; border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
 .video-frame video { display: block; width: 100%; height: 100%; background: #000; object-fit: contain; }
 .video-facade { position: relative; display: block; width: 100%; height: 100%; color: #f2f2f5; cursor: pointer; }
 .video-facade:focus-visible { outline-offset: -3px; border-radius: var(--radius); }
@@ -164,6 +202,7 @@
 .video-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #f2f2f5; color: #14141a; box-shadow: 0 0 0 6px rgba(13, 13, 18, 0.44), 0 8px 24px rgba(0, 0, 0, 0.55); transition: background 0.18s var(--ease), color 0.18s var(--ease), transform 0.18s var(--ease), box-shadow 0.18s var(--ease); }
 .video-play svg { width: 22px; height: 22px; fill: currentColor; margin-left: 3px; }
 .video-meta { position: absolute; left: 6px; top: 5px; font-family: var(--mono); font-size: 10.5px; line-height: 1.4; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; color: #f2f2f5; background: rgba(13, 13, 18, 0.82); border: 1px solid rgba(242, 242, 245, 0.18); padding: 1px 6px; border-radius: 6px; }
+.video-frame:has(.video-err) { min-height: 176px; }
 .video-err { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; background: #0d0d12; }
 .video-err p { color: #c9c9d3; font-size: 15px; }
 .video-err-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
