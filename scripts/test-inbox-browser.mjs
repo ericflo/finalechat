@@ -359,6 +359,42 @@ try {
       assert.equal(await input.inputValue(), 'What happens if both requests succeed?');
       await shot('desktop-draft-dark');
     }
+    // A live relay, star, agent, mute, time, menu and unread count once
+    // squeezed the subject to a single letter on a small phone.
+    const subject = 'Shopping cart checkout and coupon updates';
+    threads = makeThreads().map(t => t.id === 'a' ? {
+      ...t, title: subject, starred: true, muted: true, unread_count: 109,
+      meta: { relay: { name: 'antigravity', agent: 'antigravity', label: 'Antigravity', state: 'working' } },
+    } : t.id === 'g' ? {
+      ...t, title: 'Search ranking and indexing for the developer documentation',
+      agent: 'Claude Code', starred: true, muted: true, unread_count: 18,
+    } : t.id === 'h' ? {
+      ...t, title: 'تحسين عرض الصور على شاشات الهواتف', agent: 'Codex',
+    } : t);
+    await page.setViewportSize({ width, height });
+    await page.goto(base + '/');
+    const busy = row(subject);
+    await busy.locator('.session-mark').waitFor();
+    await busy.scrollIntoViewIfNeeded();
+    const checkTitle = async min => {
+      const label = busy.locator('.thread-title');
+      assert.ok((await label.boundingBox()).width >= min, 'thread status crowded out the title');
+      assert.ok(await busy.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      assert.equal(await label.getAttribute('title'), subject);
+      assert.equal(await busy.locator('.unread-count').textContent(), '99+');
+      assert.equal(await busy.locator('.session-mark').textContent(), 'Antigravity');
+    };
+    await checkTitle(190);
+    await page.screenshot({ path: `${shots}/${name}-titles.png`, animations: 'disabled' });
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await checkTitle(135);
+      await page.getByRole('button', { name: 'Select threads' }).click();
+      await busy.locator('input[type="checkbox"]').waitFor();
+      await checkTitle(120);
+      await busy.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${shots}/small-select.png`, animations: 'disabled' });
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);

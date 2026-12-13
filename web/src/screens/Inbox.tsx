@@ -801,21 +801,27 @@ function ThreadRow({
   }
 
   const title = threadTitle(t);
+  const agent = showAgent && t.title && t.agent;
+  const archivedMatch = match && archived;
   const className = `thread-row ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
   const content = (
     <div className="thread-main">
       <div className="thread-head">
-        {t.starred && <ThreadStar />}
-        <span dir="auto" className="thread-title">{highlight(threadTitle(t))}</span>
-        {showAgent && t.title && t.agent && (
-          <span className="thread-agent">{highlight(t.agent)}</span>
-        )}
-        <span className="thread-side">
-          {session && <SessionMark relay={relayed} stopping={stopping} />}
-          {match && t.archived_at && (
-            <span className="pill muted">Archived</span>
+        <div className="thread-labels">
+          <div className="thread-name">
+            {t.starred && <ThreadStar />}
+            <span dir="auto" className="thread-title" title={title}>{highlight(title)}</span>
+          </div>
+          {(agent || session || archivedMatch || t.muted) && (
+            <span className="thread-context">
+              {agent && <bdi className="thread-agent" title={agent}>{highlight(agent)}</bdi>}
+              {session && <SessionMark relay={relayed} stopping={stopping} />}
+              {archivedMatch && <span className="pill muted">Archived</span>}
+              {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
+            </span>
           )}
-          {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
+        </div>
+        <span className="thread-side">
           {unread && (
             <span
               className="unread-count"

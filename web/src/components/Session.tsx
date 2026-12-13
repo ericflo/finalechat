@@ -34,7 +34,7 @@ export function SessionMark({ relay, stopping }: { relay: ThreadRelay | null; st
       {relay ? (
         <>
           <IconTerminal className="session-relay-icon" aria-hidden="true" />
-          {name}
+          <span className="session-agent">{name}</span>
         </>
       ) : (
         "Active"
