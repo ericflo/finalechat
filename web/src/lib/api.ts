@@ -89,7 +89,7 @@ export const api = {
     return request<{ threads: Thread[]; next_cursor?: string }>("GET", `${base}/threads${suffix}`, undefined, { signal });
   },
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
-  getMessage: (id: string) => request<{ message: Message }>("GET", `${base}/messages/${encodeURIComponent(id)}`),
+  getMessage: (id: string, signal?: AbortSignal) => request<{ message: Message }>("GET", `${base}/messages/${encodeURIComponent(id)}`, undefined, { signal }),
   updateThread: (id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; description?: string; summary?: string }) =>
     request<{ thread: Thread }>("PATCH", `${base}/threads/${id}`, patch),
   deleteThread: (id: string) => request<{ ok: true }>("DELETE", `${base}/threads/${id}`),
@@ -97,12 +97,12 @@ export const api = {
     request<{ threads: Thread[]; deleted: string[] }>("POST", `${base}/threads/bulk`, input),
   markRead: (id: string) => request<{ thread: Thread }>("POST", `${base}/threads/${id}/read`, {}),
 
-  listMessages: (threadId: string, params: { before?: string; after?: string; limit?: number } = {}) => {
+  listMessages: (threadId: string, params: { before?: string; after?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams();
     if (params.before) qs.set("before", params.before);
     if (params.after) qs.set("after", params.after);
     qs.set("limit", String(params.limit ?? 100));
-    return request<{ messages: Message[]; has_more: boolean }>("GET", `${base}/threads/${threadId}/messages?${qs}`);
+    return request<{ messages: Message[]; has_more: boolean; anchor_unknown?: boolean }>("GET", `${base}/threads/${threadId}/messages?${qs}`, undefined, { signal });
   },
   sharedAttachments: (threadId: string, params: { kind: "" | Attachment["kind"]; query: string; cursor?: string }, signal: AbortSignal) => {
     const qs = new URLSearchParams();

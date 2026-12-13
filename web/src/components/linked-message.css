@@ -1,0 +1,30 @@
+/* The selected message can be a regular bubble, a report, or a terminal snapshot. */
+.msg[id]:focus { outline: none; }
+.msg[id]:focus > :is(.bubble, .report-card, .screen-card, .relay-bubble),
+.linked-message > .msg > :is(.bubble, .report-card, .screen-card, .relay-bubble) {
+  outline: 2px solid var(--accent); outline-offset: -1px; box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.linked-message {
+  display: flex; flex-direction: column; gap: 8px;
+  --heading-gap: calc(var(--topbar-h, 56px) + 12px);
+}
+.linked-neighbor { display: contents; }
+.linked-message > .msg { scroll-margin-top: calc(var(--heading-gap) + 64px); }
+.linked-heading { display: flex; gap: 9px; align-items: center; color: var(--accent-strong); scroll-margin-top: var(--heading-gap); margin: 3px 0; }
+.linked-heading > svg { width: 20px; height: 20px; flex: none; }
+.linked-heading h2 { font-size: 14px; letter-spacing: -.01em; }
+.linked-heading time { font-size: 12px; color: var(--text-2); display: block; }
+.linked-heading .btn { margin-left: auto; color: var(--accent-strong); background: var(--accent-soft); border: 0; min-height: 38px; }
+.linked-heading .btn:hover { color: var(--accent-text); background: var(--accent); }
+.linked-heading .icon-btn { margin-right: -6px; }
+.linked-message > p { font-size: 13px; color: var(--text-2); }
+.linked-end { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: 12px; font-weight: 600; margin: 8px 0; }
+.linked-end::before, .linked-end::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+@media (max-width: 375px) {
+  .linked-heading { gap: 4px; }
+  .linked-heading > svg { display: none; }
+  .linked-heading .btn { padding: 5px 8px; font-size: 13px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .msg:not(:hover, :focus-within) .message-link { opacity: 0; }
+}

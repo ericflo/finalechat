@@ -10,7 +10,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { goBack, navigate } from "../lib/router";
-import { AlreadyPostedError, deleteThread, getState, loadOlderMessages, loadThread, markRead, onMessageRemoved, sendMessage, setCurrentThread, setDraft, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
+import { AlreadyPostedError, deleteThread, getState, loadOlderMessages, loadThread, markRead, sendMessage, setCurrentThread, setDraft, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -20,6 +20,7 @@ import { ThreadArtifacts } from "./Artifacts";
 import { InspectMessage } from "../components/InspectMessage";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { relayBlocked } from "../lib/inbox";
+import { LinkedMessage, locateMessage, MessageLink, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { ThreadFiles } from "../components/ThreadFiles";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
@@ -76,7 +77,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     return () => window.removeEventListener("keydown", shortcut);
   }, [id, finding]);
   const [hasArtifacts, setHasArtifacts] = useState(false);
-  const [focusedMessage, setFocusedMessage] = useState<Message | null>(null);
+  const focusedMessage = useLinkedMessage(id, highlightMessage);
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const dividerRef = useRef<HTMLDivElement>(null);
@@ -110,18 +111,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   // Reply inserts a quote without losing the current draft.
   const composer = useRef<ComposerHandle | null>(null);
 
-  useEffect(() => {
-    let alive = true; setFocusedMessage(null);
-    const unsubscribe = onMessageRemoved((thread, message) => { if (thread === id && message === highlightMessage) { alive = false; setFocusedMessage(null); } });
-    if (highlightMessage) void api.getMessage(highlightMessage).then(r => {
-      if (r.message.thread_id !== id) throw new Error("Message belongs to another thread.");
-      if (alive) setFocusedMessage(r.message);
-    }).catch(() => { if (alive) toast("This message is no longer available in this thread.", "error"); });
-    return () => { alive = false; unsubscribe(); };
-  }, [id, highlightMessage]);
   useLayoutEffect(() => {
     if (loaded && focusedMessage) {
-      document.getElementById(`message-${focusedMessage.id}`)?.scrollIntoView({ block: "center" });
+      const node = document.getElementById(`message-${focusedMessage.id}`);
+      if (!node) return;
+      locateMessage(node);
+      atBottomRef.current = false;
       setAtBottom(false);
     }
   }, [loaded, focusedMessage]);
@@ -322,14 +317,10 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     // the same standalone view as a deep link from a notification.
     const node = document.getElementById(`message-${message}`);
     if (!node) {
-      navigate(`/t/${id}?m=${encodeURIComponent(message)}`);
+      navigate(messagePath(id, message));
       return;
     }
-    requestAnimationFrame(() => {
-      node.tabIndex = -1;
-      node.focus({ preventScroll: true });
-      node.scrollIntoView({ block: "center" });
-    });
+    requestAnimationFrame(() => { if (node.isConnected) locateMessage(node); });
   };
 
   const loadOlder = async () => {
@@ -424,7 +415,21 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         ) : null}
       />
       <div ref={listRef} className="messages" onClick={copyCode}>
-        {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && <section aria-label="Selected archived message"><p>Selected message · {fullDateTime(focusedMessage.created_at)}</p><MessageBubble m={focusedMessage} grouped={false} showMeta={true} inspectThread={hasArtifacts ? thread : undefined} onOpen={(items, index) => setViewing({ items, index })} /><button className="btn small" onClick={() => navigate(`/t/${id}`)}>Return to recent conversation</button></section>}
+        {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
+            <LinkedMessage
+              key={focusedMessage.id}
+              selected={focusedMessage}
+              recent={messages ?? []}
+              onClose={() => {
+                navigate(`/t/${id}`, { replace: true, transition: false });
+                requestAnimationFrame(() => scrollToBottom());
+              }}
+              render={(m, selected) => (
+                <MessageBubble key={m.id} m={m} grouped={false} showMeta searchHit={selected}
+                  inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} onReply={quoteReply} />
+              )}
+            />
+          )}
         {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
         {hasOlder && (
           <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={loadOlder}>
@@ -470,7 +475,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
                   New
                 </div>
               )}
-              {it.kind === "message" ? <MessageBubble m={it.m} searchHit={finding && match === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
+              {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
             </div>
           );
         })}
@@ -898,6 +903,7 @@ function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: Bub
         )}
         <div className="message-actions">
           <CopyButton text={text} className="message-action" label="Copy message" />
+          <MessageLink message={m} />
           {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
         </div>
       </div>
@@ -1019,6 +1025,7 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searc
         <div className="message-actions">
           {onReply && line && <ReplyButton onReply={onReply} fallback={line} label={`Reply to ${who}'s report`} />}
           <CopyButton text={text} className="message-action" label={part ? `Copy part ${part.part} of ${part.parts}` : "Copy report"} />
+          <MessageLink message={m} />
           {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
         </div>
       </div>
@@ -1056,11 +1063,10 @@ function RelayScreenBubble({ m, grouped, showMeta, inspectThread }: BubbleProps)
             <span>{shortTime(m.created_at)}</span>
           </div>
         )}
-        {inspectThread && (
-          <div className="message-actions">
-            <InspectMessage message={m} thread={inspectThread} />
-          </div>
-        )}
+        <div className="message-actions">
+          <MessageLink message={m} />
+          {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
+        </div>
       </div>
     </div>
   );
@@ -1152,6 +1158,7 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
           <ReplyButton onReply={onReply} fallback={hasBody ? m.body : attachments.map((a) => a.filename).join(", ")} label="Reply to message" />
         )}
         {hasBody && <CopyButton text={m.body} className="message-action" label="Copy message" />}
+        <MessageLink message={m} />
         {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
       </div>
       </div>

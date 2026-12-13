@@ -374,6 +374,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   padding: 10px 14px; font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; box-shadow: var(--shadow); position: relative;
 }
 .msg.agent .bubble { border-bottom-left-radius: 8px; }
+.msg.agent .bubble:not(.has-media) { align-self: flex-start; max-width: 100%; }
 .msg.user .bubble { max-width: 100%; background: var(--bubble-user); color: var(--bubble-user-text); border-color: transparent; border-bottom-right-radius: 8px; }
 .msg.user .bubble a { color: inherit; text-decoration: underline; }
 /* Terminal input mirrored by an agent: the user's words, but not from the phone. */
@@ -678,6 +679,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .toast-host { position: fixed; left: 0; right: 0; bottom: calc(var(--composer-h, 0px) + 14px + var(--sab)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 100; pointer-events: none; padding: 0 16px; }
 /* Keep a failed send's Retry action clear of the recipient picker. */
 #root:has(.route-pop) .toast-host { z-index: 25; bottom: auto; top: calc(var(--sat) + var(--header-h) + 8px); }
+#root:has(.thread-page .jump-pill) .toast-host { bottom: calc(var(--composer-h, 60px) + 56px); }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: var(--elevated); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); border-radius: 14px; padding: 9px 8px 9px 16px; font-size: 14.5px; max-width: 480px; animation: toast-in 0.25s var(--ease); }
 .toast.error { border-color: color-mix(in srgb, var(--red) 50%, var(--border)); }
 .toast.success { border-color: color-mix(in srgb, var(--green) 50%, var(--border)); }
@@ -1105,7 +1107,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 /* Thread search keeps the conversation and composer available. */
 @media (max-width: 480px) {
   .thread-page .topbar-inner { gap: 2px; padding-inline: 6px; }
-  .thread-page .topbar-inner .icon-btn { width: 42px; height: 44px; }
+  .thread-page .topbar-inner .icon-btn { height: 44px; }
 }
 .topbar:has(.thread-find) { background: var(--bg); }
 .thread-find { padding: 0 12px 2px; }

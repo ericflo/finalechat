@@ -19,7 +19,7 @@ const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-thread-file
 const previews = process.env.FINALECHAT_GALLERY_FIXTURES;
 const now = new Date().toISOString();
 const yesterday = new Date(Date.now() - 86400000).toISOString();
-const thread = { id: 'thread', title: 'Design review', agent: 'Codex', meta: {}, unread_count: 0, pending_questions: 0, created_at: now, last_read_at: now };
+const thread = { id: 'thread', title: 'Design review', agent: 'Codex', meta: {}, unread_count: 0, pending_questions: 0, created_at: now, last_activity_at: now, last_read_at: now };
 const account = { id: 'demo', display_name: 'Sam', settings: { remote_mode: false, notify_all_messages: false } };
 const files = Array.from({ length: 23 }, (_, n) => {
   const isDoc = n === 2 || n === 7;
@@ -43,6 +43,7 @@ try {
     page.setDefaultTimeout(6000);
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
       window.EventSource = class extends EventTarget {
         constructor() { super(); window.stream = this; }
         close() {}
@@ -51,6 +52,7 @@ try {
     let fail = false;
     let delay = false;
     const reads = [];
+    let contextReads = 0;
     await page.route('**/*', async route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -67,7 +69,23 @@ try {
       if (p === '/me') return json({ user: account, counts: {}, attachments_enabled: true });
       if (p === '/threads') return json({ threads: [thread] });
       if (p === '/threads/thread') return json({ thread });
+      if (p === '/threads/thread/messages' && url.searchParams.get('limit') === '3') {
+        contextReads++;
+        if (fail) return json({ error: { message: 'Unavailable' } }, 503);
+        const neighbor = (id, sender, body) => ({ ...messages[3], id, sender, body, attachments: [] });
+        if (url.searchParams.get('before') === 'm3') return json({ messages: [
+          neighbor('earlier', 'agent', 'The setup tabs are ready for review.'),
+          neighbor('request', 'user', 'How does the new homepage look on a laptop?'),
+        ] });
+        assert.equal(url.searchParams.get('after'), 'm3');
+        return json({ messages: [
+          neighbor('reply', 'user', 'The live demo is easier to spot now.'),
+          { id: 'deleted', deleted: true },
+          messages[2],
+        ] });
+      }
       if (p === '/threads/thread/messages') return json({ messages: messages.slice(0, 3).reverse(), has_more: true });
+      if (p.startsWith('/messages/') && fail) return json({ error: { message: 'Unavailable' } }, 503);
       if (p.startsWith('/messages/')) return json({ message: messages.find(m => m.id === p.split('/').pop()) });
       if (p === '/threads/thread/attachments') {
         const q = url.searchParams.get('q') || '';
@@ -193,6 +211,60 @@ try {
     await open();
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
+    const selected = page.getByRole('region', { name: 'Selected archived message' });
+    const action = name => selected.getByRole('button', { name, exact: true });
+    assert.equal(contextReads, 0);
+    await page.locator('#message-m3').getByRole('button', { name: 'Copy message link' }).click();
+    assert.equal(await page.evaluate(() => window.copied), base + '/t/thread?m=m3');
+    fail = true;
+    await action('Show context').click();
+    await action('Retry').waitFor();
+    fail = false;
+    await action('Retry').click();
+    await action('Hide context').waitFor();
+    await selected.locator('#message-reply').waitFor();
+    assert.equal(await selected.locator('.msg').count(), 4);
+    assert.equal(await page.locator('#message-m2').count(), 1);
+    assert.equal(await page.locator('#message-deleted').count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.waitForTimeout(350);
+    const toast = page.locator('.toast');
+    if (await toast.isVisible()) {
+      const latest = page.locator('.jump-pill');
+      if (await latest.isVisible()) {
+        const a = await toast.boundingBox();
+        const b = await latest.boundingBox();
+        if (a && b) assert.ok(a.y + a.height <= b.y, 'confirmation hides Jump to latest');
+      }
+    }
+    await capture('context');
+    await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('message.deleted', {
+      data: JSON.stringify({ thread, message_id: 'reply' }),
+    })), thread);
+    await selected.locator('#message-reply').waitFor({ state: 'detached' });
+    await action('Hide context').click();
+    assert.equal(await selected.locator('.msg').count(), 1);
+    await action('Show context').click();
+    assert.equal(await selected.locator('.msg').count(), 3);
+    assert.equal(contextReads, 4);
+    await action('Return to recent conversation').click();
+    await selected.waitFor({ state: 'detached' });
+    assert.equal(new URL(page.url()).search, '');
+    await page.waitForFunction(() => document.documentElement.scrollHeight - innerHeight - scrollY < 2);
+    await page.goto(base + '/t/thread?m=m1');
+    await page.waitForFunction(() => document.activeElement?.id === 'message-m1');
+    assert.equal(await page.locator('#message-m1').count(), 1);
+    assert.equal(await selected.count(), 0);
+    fail = true;
+    await page.goto(base + '/t/thread?m=m3');
+    await page.getByText('Couldn’t load the linked message.').waitFor();
+    fail = false;
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await selected.waitFor();
+    await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('message.deleted', {
+      data: JSON.stringify({ thread, message_id: 'm3' }),
+    })), thread);
+    await selected.waitFor({ state: 'hidden' });
     await page.close();
   }
   assert.deepEqual(errors, []);

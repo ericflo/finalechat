@@ -74,7 +74,7 @@ export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChang
   );
 }
 
-export function CopyButton({ text, className = "copy", label = "Copy", showLabel = false }: { text: string; className?: string; label?: string; showLabel?: boolean }) {
+export function CopyButton({ text, className = "copy", label = "Copy", showLabel = false, icon, confirmation }: { text: string; className?: string; label?: string; showLabel?: boolean; icon?: ReactNode; confirmation?: string }) {
   const [copiedAt, setCopiedAt] = useState<number | null>(null);
   const done = copiedAt !== null;
   useEffect(() => {
@@ -102,12 +102,13 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
           await navigator.clipboard.writeText(text);
           window.dispatchEvent(new Event("finalechat:copied"));
           setCopiedAt(Date.now());
+          if (confirmation) toast(confirmation);
         } catch {
           toast("Could not copy. Select the text to copy it manually.", "error");
         }
       }}
     >
-      {done ? <IconCheck /> : <IconCopy />}
+      {done ? <IconCheck /> : icon ?? <IconCopy />}
       {showLabel && (done ? "Copied" : label)}
     </button>
   );

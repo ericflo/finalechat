@@ -125,7 +125,8 @@ try {
   let frame = page.frameLocator('iframe[title="Integration settings"]');
   await frame.locator("body").waitFor();
   let child = page.frames().find((f) => f.parentFrame());
-  await child.evaluate(() => window.ready);
+  // A fresh frame may still be about:blank, where awaiting window.ready resolves immediately.
+  await child.waitForFunction(() => window.finale?.connected === true);
   assert.equal(await child.evaluate(() => { try { return !!parent.document; } catch { return false; } }), false, "opaque frame accessed application DOM");
   assert.match(await child.evaluate(() => finale.settings.read().then(() => "allowed", (e) => e.message)), /permission/, "historical view received settings capability");
   assert.equal(await child.evaluate(() => finale.text("session.jsonl")), content);
@@ -136,7 +137,7 @@ try {
   await page.getByRole("button", { name: "Standard settings form", exact: true }).waitFor();
   await frame.locator("button").waitFor();
   child = page.frames().find((f) => f.parentFrame());
-  await child.evaluate(() => window.ready);
+  await child.waitForFunction(() => window.finale?.connected === true);
   assert.equal(await child.evaluate(() => finale.settings.read().then((value) => JSON.stringify(value).includes("surface-lease"))), false, "iframe received trusted host lease identifier");
   currentRevision = "revision-two";
   await page.clock.fastForward(16000);
@@ -167,7 +168,7 @@ try {
   const explorer = page.locator('iframe[title="Session explorer"]');
   await explorer.waitFor();
   child = page.frames().find(f => f.parentFrame());
-  await child.evaluate(() => window.ready);
+  await child.waitForFunction(() => window.finale?.connected === true);
   const inspection = { view: "events", search: "needle", scroll: 1500, page: 2, until: 37 };
   await child.evaluate(value => finale.viewState.write(value), inspection);
   assert.deepEqual(await child.evaluate(() => finale.viewState.read()), inspection);
@@ -186,13 +187,13 @@ try {
   await page.clock.fastForward(16000);
   await page.waitForFunction(() => document.querySelector('iframe[title="Session explorer"]')?.getAttribute("src").includes("revision-two/preview"));
   child = page.frames().find(f => f.parentFrame());
-  await child.evaluate(() => window.ready);
+  await child.waitForFunction(() => window.finale?.connected === true);
   assert.deepEqual(await child.evaluate(() => finale.viewState.read()), inspection, "following a new revision discarded inspection state");
   assert.equal(await follow.isChecked(), true);
   await page.getByLabel("Viewer for this dataset").selectOption("revision");
   await page.waitForFunction(() => document.querySelector('iframe[title="Session explorer"]')?.getAttribute("src").includes("revision-two/preview?viewer=revision"));
   child = page.frames().find(f => f.parentFrame());
-  await child.evaluate(() => window.ready);
+  await child.waitForFunction(() => window.finale?.connected === true);
   assert.deepEqual(await child.evaluate(() => finale.viewState.read()), inspection);
   assert.equal(await follow.isDisabled(), true);
   assert.deepEqual(await child.evaluate(() => finale.manifest().then(m => m.viewer)), { source_revision_id: "revision-two", renderer_revision_id: "revision" });
@@ -210,7 +211,7 @@ try {
   await unpinnedLoaded;
   await explorer.waitFor();
   child = page.frames().find(f => f.parentFrame());
-  await child.evaluate(() => window.ready);
+  await child.waitForFunction(() => window.finale?.connected === true);
   currentRevision = "revision-three";
   await page.clock.fastForward(16000);
   await page.getByText("The newer archive uses a different viewer or dataset. Open it explicitly to switch.", { exact: true }).waitFor();
