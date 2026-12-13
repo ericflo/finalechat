@@ -1009,3 +1009,23 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .running-age.exited { color: var(--red); }
 .running-more { display: block; margin: 8px auto 0; padding: 6px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--accent); }
 .running-more:hover { background: var(--accent-soft); }
+
+/* Thread search keeps the conversation and composer available. */
+@media (max-width: 480px) {
+  .thread-page .topbar-inner { gap: 2px; padding-inline: 6px; }
+  .thread-page .topbar-inner .icon-btn { width: 42px; height: 44px; }
+}
+.topbar:has(.thread-find) { background: var(--bg); }
+.thread-find { padding: 0 12px 2px; }
+.find-row, .find-info { display: flex; align-items: center; gap: 6px; }
+.find-row .icon-btn { height: 44px; width: 44px; background: var(--surface); border: 1px solid var(--border); }
+.find-row .icon-btn:enabled:hover { color: var(--accent); background: var(--accent-soft); }
+.find-row .search { margin-right: 2px; }
+.find-older { transform: rotate(180deg); }
+.find-info { min-height: 36px; font-size: 13px; color: var(--text-2); padding-inline: 2px; }
+.find-info [role=status] { font-variant-numeric: tabular-nums; font-weight: 600; flex: none; }
+.find-info button { flex: none; margin-left: auto; min-height: 36px; color: var(--accent-strong); font-weight: 600; }
+.find-excerpt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-excerpt mark { background: var(--amber-soft); color: var(--amber-text); }
+[data-find-match] > :is(.bubble, .report-card, .screen-card, .relay-bubble), .question[data-find-match] { outline: 2px solid var(--amber); outline-offset: -1px; box-shadow: 0 0 0 5px var(--amber-soft); }
+::highlight(thread-hit) { background: #ffdf83; color: #201a09; }

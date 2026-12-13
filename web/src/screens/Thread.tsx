@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Linkified, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBranch, IconChevron, IconClock, IconClose, IconCoins, IconCopy, IconCpu, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSend, IconServer, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBranch, IconChevron, IconClock, IconClose, IconCoins, IconCopy, IconCpu, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconServer, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { api } from "../lib/api";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -19,8 +19,7 @@ import { SessionMark, StopSessionSheet } from "../components/Session";
 import { ThreadArtifacts } from "./Artifacts";
 import { InspectMessage } from "../components/InspectMessage";
 import { relayBlocked } from "../lib/inbox";
-
-type Item = { kind: "message"; at: string; m: Message } | { kind: "question"; at: string; q: Question };
+import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
 const itemKey = (it: Item) => (it.kind === "message" ? it.m.id : it.q.id);
 
@@ -48,6 +47,30 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [searchThread, setSearchThread] = useState<string | null>(null);
+  const [match, setMatch] = useState<string | null>(null);
+  const finding = searchThread === id;
+  const findButton = useRef<HTMLButtonElement>(null);
+  const closeFind = () => {
+    setMatch(null);
+    setSearchThread(null);
+    findButton.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
+      if (sheetsOpen || document.querySelector('dialog[open], [role="dialog"]') || !findButton.current) return;
+      e.preventDefault();
+      if (!finding) setSearchThread(id);
+      else {
+        const input = document.querySelector<HTMLInputElement>(".thread-find input");
+        input?.focus();
+        input?.select();
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [id, finding]);
   const [hasArtifacts, setHasArtifacts] = useState(false);
   const [focusedMessage, setFocusedMessage] = useState<Message | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -363,15 +386,35 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         subtitle={subtitle}
         backTo="/"
         right={
-          <>{thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}<button type="button" className="icon-btn" aria-label="Settings" title="Thread settings" onClick={() => navigate(`/t/${id}?panel=settings`)}><IconSettings aria-hidden="true" /></button><button type="button" className="icon-btn" aria-label="Thread options" onClick={() => setMenu(true)}>
-            <IconMore />
-          </button></>
+          <>
+            {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
+            <button
+              ref={findButton}
+              type="button"
+              className="icon-btn"
+              aria-label={finding ? "Close search" : "Find in thread"}
+              aria-expanded={finding}
+              title={finding ? "Close search" : "Find in thread (Ctrl/⌘ K)"}
+              onClick={() => finding ? closeFind() : setSearchThread(id)}
+            >
+              {finding ? <IconClose /> : <IconSearch />}
+            </button>
+            <button type="button" className="icon-btn" aria-label="Settings" title="Thread settings" onClick={() => navigate(`/t/${id}?panel=settings`)}><IconSettings aria-hidden="true" /></button>
+            <button type="button" className="icon-btn" aria-label="Thread options" onClick={() => setMenu(true)}><IconMore /></button>
+          </>
         }
-        below={thread ? (<><ThreadDescription thread={thread} onRename={() => setRenaming(true)} /><MetaStrip thread={thread} lead={relay ? <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></> : null} /></>) : null}
+        below={finding ? (
+          <ThreadSearch items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
+        ) : thread ? (
+          <>
+            <ThreadDescription thread={thread} onRename={() => setRenaming(true)} />
+            <MetaStrip thread={thread} lead={relay ? <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></> : null} />
+          </>
+        ) : null}
       />
       <div ref={listRef} className="messages" onClick={onListClick}>
         {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && <section aria-label="Selected archived message"><p>Selected message · {fullDateTime(focusedMessage.created_at)}</p><MessageBubble m={focusedMessage} grouped={false} showMeta={true} inspectThread={hasArtifacts ? thread : undefined} onOpen={(items, index) => setViewing({ items, index })} /><button className="btn small" onClick={() => navigate(`/t/${id}`)}>Return to recent conversation</button></section>}
-        {held.map((q) => <QuestionCard key={q.id} q={q} highlight={highlightQuestion === q.id} />)}
+        {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
         {hasOlder && (
           <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={loadOlder}>
             {loadingOlder ? "Loading…" : "Load earlier messages"}
@@ -416,14 +459,14 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
                   New
                 </div>
               )}
-              {it.kind === "message" ? <MessageBubble m={it.m} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} highlight={highlightQuestion === it.q.id} />}
+              {it.kind === "message" ? <MessageBubble m={it.m} searchHit={finding && match === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
             </div>
           );
         })}
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
-      {!atBottom && loaded && items.length > 0 && (
+      {!finding && !atBottom && loaded && items.length > 0 && (
         <button
           type="button"
           className={`btn small jump-pill ${unseen > 0 ? "primary" : ""}`}
@@ -682,7 +725,7 @@ function ThreadDescription({ thread, onRename }: { thread: Thread; onRename: () 
           onClick={onRename}
           style={{ flex: 1, background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", fontSize: 13, color: "var(--text-3)", fontStyle: "italic" }}
         >
-          Add a summary… <IconEdit style={{ width: 12, height: 12, verticalAlign: -1 }} aria-hidden="true" />
+          Add a summary…
         </button>
       )}
       <button
@@ -770,6 +813,7 @@ type BubbleProps = {
   hostName?: string;
   onRetry?: (m: Message) => void;
   onReply?: (quote: string) => void;
+  searchHit?: boolean;
 };
 
 const MessageBubble = memo(function MessageBubble(props: BubbleProps) {
@@ -809,8 +853,9 @@ function relaySendParts(m: Message): { to: string; text: string } {
 
 /** A relay send folds to one line, since it repeats what the user asked for
  * in the agent's own terms; a tap shows exactly what was sent. */
-function RelaySendBubble({ m, grouped, showMeta, inspectThread }: BubbleProps) {
+function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: BubbleProps) {
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => { if (searchHit) setOpen(true); }, [searchHit]);
   const { to, text } = relaySendParts(m);
   const html = useMemo(() => (open ? renderText(text) : ""), [open, text]);
   const via = typeof m.meta.via === "string" ? m.meta.via : "";
@@ -911,8 +956,9 @@ function reportStats(meta: Record<string, unknown>): string {
 
 /** The relayed agent's own final message for one turn, verbatim: folded to
  * a line until tapped, and quotable into the composer with Reply. */
-function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply }: BubbleProps) {
+function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searchHit }: BubbleProps) {
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => { if (searchHit) setOpen(true); }, [searchHit]);
   const ref = useRef<HTMLDivElement>(null);
   // A report too long for one post comes as several; each card says which
   // part it is, so the body's own closing marker is not shown again.
@@ -1034,7 +1080,7 @@ function Receipt({ m, status, agent, host, onRetry }: { m: Message; status: Rela
   );
 }
 
-function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply }: BubbleProps) {
+function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply, searchHit }: BubbleProps) {
   const html = useMemo(() => (m.format === "markdown" ? renderMarkdown(m.body) : renderText(m.body)), [m.format, m.body]);
   const kind = typeof m.meta.kind === "string" ? m.meta.kind : "";
   const via = typeof m.meta.via === "string" ? m.meta.via : "";
@@ -1050,6 +1096,7 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
     if (!el) return;
     setTall(el.scrollHeight > collapseAt + 80);
   }, [html]);
+  useLayoutEffect(() => { if (searchHit && tall) setExpanded(true); }, [searchHit, tall]);
   const collapsed = tall && !expanded;
   const collapse = () => {
     setExpanded(false);

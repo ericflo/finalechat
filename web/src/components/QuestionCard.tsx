@@ -8,7 +8,7 @@ import { Link, Linkified } from "./Common";
 /** Options shown before an expander; a phone question is a 2-5 way choice. */
 const maxOptions = 5;
 
-export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgent, highlight }: { q: Question; showThread?: boolean; showAgent?: boolean; highlight?: boolean }) {
+export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgent, highlight, searchHit }: { q: Question; searchHit?: boolean; showThread?: boolean; showAgent?: boolean; highlight?: boolean }) {
   const thread = useStore((s) => s.threads[q.thread_id]);
   const draft = useStore((s) => s.questionDrafts[q.id]);
   const { selected = [], text = "", action } = draft ?? {};
@@ -86,6 +86,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
     edit({ selected: next });
   };
 
+  useLayoutEffect(() => { if (searchHit) setAllOptions(true); }, [searchHit]);
   const expanded = allOptions || q.options.length <= maxOptions;
   const pair = q.options.length === 2 && q.options.every((o) => !o.description && o.label.length <= 12);
   const short = q.options.every((o) => !o.description && o.label.length <= 28);

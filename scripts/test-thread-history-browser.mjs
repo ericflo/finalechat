@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createServer } from '../web/node_modules/vite/dist/node/index.js';
 import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const {chromium}=await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const playwright=await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
 const shots=process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-thread-history';
 await mkdir(shots,{recursive:true});
 
@@ -26,6 +26,22 @@ const messages=Array.from({length:total},(_,i)=>({id:mid(i),thread_id:'thread',s
 // A pasted log line wider than the viewport in a right-aligned user bubble.
 const logMessage = messages[total - 2];
 Object.assign(logMessage, { origin: 'session', format: 'markdown', body: ['```', 'log entry '.repeat(100), '```'].join('\n') });
+// Results in a folded report, an earlier page, a file and a long log.
+messages[352].body = 'I checked the mobile and tablet layouts in dark mode.';
+messages[351].body = 'What changed in the inbox?';
+Object.assign(messages[350], {
+  body: '## Inbox improvements\n\nThe search field stays visible. **Keyboard shortcuts** now work in the inbox and in conversations.\n\nAll 71 checks passed.',
+  format: 'markdown', meta: { kind: 'relay_report', agent: 'codex', tools: 4, duration_ms: 60000 },
+});
+messages[349].body = 'How did the accessibility checks go?';
+messages[348].body = 'I added focus rings to the new controls.';
+messages[347].body = 'How does it look with a keyboard?';
+messages[346].body = 'I checked navigation in Firefox and WebKit.';
+messages[306].body = 'Keyboard shortcuts work on the settings page.';
+messages[210].body = 'We should support a keyboard in the inbox.';
+messages[212].body = 'This sentence came from the earlier page.';
+messages[284].attachments = [{ kind: 'file', id: 'f', filename: 'report[1].txt', size: 50, url: '/example' }];
+messages[290].body = Array.from({ length: 160 }, (_, i) => i === 141 ? 'Unique line in log' : 'Line ' + i).join('\n');
 const question=(id,i,status)=>({id,thread_id:'thread',prompt:`Question ${id}`,options:[{id:'yes',label:'Yes'}],allow_freeform:false,multi_select:false,status,answer:status==='answered'?{selected:['yes']}:null,meta:{},created_at:at(i*30+10),answered_at:status==='answered'?at(i*30+20):null,expires_at:null});
 // Between messages 20 and 21, and 40 and 41: both older than every message
 // on the first three pages.
@@ -33,21 +49,23 @@ const questions=[question('q-answered',20,'answered'),question('q-pending',40,'p
 
 const server=await createServer({root:path.join(root,'web'),configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:false},logLevel:'warn'});
 await server.listen();const base=server.resolvedUrls.local[0].replace(/\/$/,'');
-const browser=await chromium.launch({headless:true});
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 const errors=[];
 // The conversation as rendered, top to bottom: questions, messages and the
 // button, by id.
 const layout=page=>page.$$eval('.messages [data-question-id], .messages [id^="message-"], .messages > button',els=>els.map(e=>e.dataset.questionId?`q:${e.dataset.questionId}`:e.id?e.id.slice(8):e.textContent.trim()==='Load earlier messages'||e.textContent.trim()==='Loading…'?'button':`other:${e.textContent.trim()}`));
 try {
- for(const [name,width,height] of [['phone',390,844],['desktop',1440,1000]]) {
+ for(const [name,width,height] of [['phone',390,844],['tablet',820,1180],['desktop',1440,1000]]) {
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  page.setDefaultTimeout(6500);
   page.on('pageerror',e=>errors.push(String(e)));
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());const p=url.pathname;
    if(url.origin!==base) throw Error('Unexpected outbound request '+url.origin);
    const json=v=>route.fulfill({json:v});
    if(!p.startsWith('/api/')) return route.continue();
-   if(p==='/api/v1/threads/thread') return json({thread:{id:'thread',external_id:'eagent:1',title:'Long thread',agent:'eagent',meta:{},unread_count:0,pending_questions:1,last_read_at:at(total*30),created_at:at(0)}});
+   if(p==='/api/v1/threads/thread') return json({thread:{id:'thread',external_id:'eagent:1',title:'Inbox redesign',agent:'eagent',meta:{},unread_count:0,pending_questions:1,last_read_at:at(total*30),created_at:at(0)}});
    if(p==='/api/v1/threads/thread/messages') {
     const limit=Number(url.searchParams.get('limit')||100);const before=url.searchParams.get('before');
     assert.equal(url.searchParams.get('after'),null);
@@ -106,6 +124,64 @@ try {
   assert.equal(order.filter(k=>k==='q:q-pending').length,1,`${name}: pending question shown twice`);
   await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:path.join(shots,`thread-history-${name}.png`)});
+  await page.reload();
+  await page.locator('#message-m0356').waitFor();
+  if (name === 'tablet') await page.emulateMedia({ colorScheme: 'dark' });
+  if (name === 'desktop') await page.keyboard.press('Control+k');
+  else await page.getByRole('button', { name: 'Find in thread' }).click();
+  const search = page.getByRole('searchbox', { name: 'Find in thread' });
+  const current = page.locator('[data-find-match]');
+  const expectHit = async id => {
+    await page.locator('#message-' + id + '[data-find-match]').waitFor();
+    assert.equal(await current.count(), 1);
+  };
+  await search.waitFor();
+  assert.ok(await search.evaluate(el => document.activeElement === el));
+  await search.fill('keyboard');
+  await expectHit('m0350');
+  assert.equal(await page.locator('.find-info [role=status]').innerText(), '1 of 3');
+  await current.locator('.report-body').waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-find-match]').getBoundingClientRect().top > document.querySelector('.topbar').getBoundingClientRect().bottom);
+  const shot = path.join(shots, `${name}-find.png`);
+  await page.screenshot({ path: shot });
+  console.log(shot);
+  await search.press('Enter');
+  await expectHit('m0347');
+  await search.press('Shift+Enter');
+  await expectHit('m0350');
+  await page.getByRole('button', { name: 'Older match' }).click();
+  await expectHit('m0347');
+  await page.getByRole('button', { name: 'Newer match' }).click();
+  await expectHit('m0350');
+  await search.fill('report[1].txt');
+  await expectHit('m0284');
+  await search.fill('q-pending');
+  await page.locator('[data-question-id=q-pending][data-find-match]').waitFor();
+  await search.fill('unique line in log');
+  await expectHit('m0290');
+  await page.waitForFunction(() => {
+    const range = window.CSS.highlights?.get('thread-hit')?.values().next().value;
+    if (!range) return !window.CSS.highlights;
+    const r = range.getBoundingClientRect();
+    return r.top > document.querySelector('.topbar').getBoundingClientRect().bottom && r.bottom < document.querySelector('.composer-wrap').getBoundingClientRect().top;
+  });
+  await search.fill('earlier page');
+  await page.getByText('No matches loaded').waitFor();
+  await page.getByRole('button', { name: 'Search earlier' }).click();
+  await expectHit('m0212');
+  assert.equal(await page.locator('#message-m0157').count(), 1);
+  assert.equal(await page.locator('#message-m0156').count(), 0, 'one page per request');
+  assert.ok(!page.url().includes('earlier'));
+  await search.fill('keyboard');
+  await expectHit('m0350');
+  assert.equal(await page.locator('.find-info [role=status]').innerText(), '1 of 4');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  assert.equal(await current.count(), 0);
+  assert.equal(await search.inputValue(), '');
+  await search.press('Escape');
+  await search.waitFor({ state: 'detached' });
+  assert.ok(await page.getByRole('button', { name: 'Find in thread' }).evaluate(el => el === document.activeElement));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
   await page.close();
  }
  assert.deepEqual(errors,[]);
