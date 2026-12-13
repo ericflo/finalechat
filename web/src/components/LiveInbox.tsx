@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { sessionProject } from "../lib/inbox";
+import type { Thread } from "../lib/types";
 import { refreshLive, useStore } from "../lib/store";
 import { fullDateTime, sameDay, shortTime } from "../lib/time";
-import { IconAlert, IconRefresh } from "./Icons";
+import { IconAlert, IconBranch, IconFolder, IconRefresh, IconServer } from "./Icons";
 import "./live-inbox.css";
 
 // The active session list and the older thread lookups can fail separately.
@@ -53,6 +55,27 @@ export function LiveProblem({ partial, hasRows }: { partial: boolean; hasRows: b
         }}>
         <IconRefresh aria-hidden />{retrying ? "Checking…" : "Try again"}
       </button>
+    </div>
+  );
+}
+
+export function SessionLocation({ thread }: { thread: Thread }) {
+  const project = sessionProject(thread);
+  const host = thread.meta?.host ?? thread.meta?.hostname;
+  const branch = thread.meta?.branch;
+  const fields = [
+    { label: "Project", Icon: IconFolder, value: project?.name, title: project?.path },
+    { label: "Branch", Icon: IconBranch, value: branch },
+    { label: "Host", Icon: IconServer, value: host },
+  ].filter(field => typeof field.value === "string" && field.value.trim());
+  if (!fields.length) return null;
+  return (
+    <div className="session-location">
+      {fields.map(({ label, Icon, value, title }) => (
+        <span key={label} title={`${label} · ${title || value}`}>
+          <Icon role="img" aria-label={label} /><bdi>{String(value)}</bdi>
+        </span>
+      ))}
     </div>
   );
 }

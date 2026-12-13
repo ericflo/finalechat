@@ -10,3 +10,27 @@
   .live-problem > svg { display: none; }
   .live-problem .btn.small { padding-inline: 10px; }
 }
+
+/* In Active, the tab already tells us the session is connected. */
+.thread-context .session-mark[data-status="Needs you"] { background: var(--amber-soft); color: var(--amber-text); }
+.session-mark[data-status="Needs you"] .session-dot { background: var(--amber); }
+.thread-context .session-mark:is([data-status="Waiting"], [data-status="Starting"]) {
+  background: var(--accent-soft); color: var(--accent-strong);
+}
+.session-mark:is([data-status="Waiting"], [data-status="Starting"]) .session-dot { background: currentColor; }
+.thread-context .session-mark:is([data-status="Connected"], [data-status="Idle"]) {
+  background: var(--surface-2); color: var(--text-2);
+}
+.session-mark:is([data-status="Connected"], [data-status="Idle"]) .session-dot {
+  background: transparent; border: 1.5px solid var(--green); width: 8px; height: 8px;
+}
+.session-location { display: flex; align-items: center; margin-top: 6px; gap: 14px; color: var(--text-2); }
+.session-location span {
+  display: inline-flex; gap: 5px; align-items: center; min-width: 0; font-size: 12px; line-height: 1.5;
+}
+.session-location svg { width: 14px; height: 14px; flex: none; color: var(--text-3); }
+.session-location bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-location span:first-child { font-weight: 600; }
+.session-location span:first-child svg { color: var(--accent-strong); }
+.foot-text.live.waiting:not(.blocked) { color: var(--accent-strong); font-weight: 500; }
+.foot-text.live.waiting svg { width: 14px; height: 14px; flex: none; }

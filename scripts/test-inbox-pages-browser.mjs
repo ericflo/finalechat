@@ -134,6 +134,8 @@ try {
     assert.deepEqual(lookups, []);
     // Two running sessions are past the first page. One more is archived.
     await page.evaluate(() => localStorage.clear());
+    entries[2].meta = { branch: 'release/1.2', host: 'studio', project: '/work/atlas', cwd: '/work/atlas/scripts' };
+    entries[3].meta = { branch: 'feature/desktop-controls', hostname: 'laptop', cwd: '/work/console', relay: { name: 'claude', state: 'idle' } };
     live = ['2', '3', '4'];
     failLookup = true;
     delay = false;
@@ -168,6 +170,11 @@ try {
     await page.getByText('Settings review').waitFor();
     assert.deepEqual(await titles(), ['Verify launch checklist', 'Settings review']);
     assert.equal(await button('Load older threads').count(), 0);
+    const marks = page.locator('.session-mark');
+    const locations = page.locator('.session-location');
+    assert.deepEqual(await marks.allTextContents(), ['Connected', 'Claude · Idle']);
+    assert.deepEqual(await locations.first().locator('bdi').allTextContents(), ['atlas', 'release/1.2', 'studio']);
+    assert.deepEqual(await locations.last().locator('bdi').allTextContents(), ['console', 'feature/desktop-controls', 'laptop']);
     await capture('active');
     failSessions = true;
     await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
@@ -184,10 +191,34 @@ try {
     assert.equal(lookups.length, 2, 'known sessions were requested again');
     // The background lookup neither advances nor consumes page two.
     await page.getByRole('button', { name: /^All/ }).click();
+    assert.equal(await locations.count(), 0);
     await button('Load older threads').click();
     await button('Load older threads').waitFor({ state: 'detached' });
     assert.deepEqual(requests.at(-1), { archived: false, q: '', offset: 2 });
     assert.deepEqual(await titles(), entries.slice(0, 4).map(t => t.title));
+    await page.getByRole('button', { name: /^Active/ }).click();
+    // New activity changes the badge in place. Opening the inbox again
+    // after a pending question should prioritize it.
+    const post = async thread => page.evaluate(thread => window.stream.dispatchEvent(
+      new MessageEvent('thread.updated', { data: JSON.stringify({ thread }) })), thread);
+    const activity = { kind: 'working', at: ago(0), since: ago(5), expires_at: ago(-1), text: 'Checking release files' };
+    await post({ ...entries[2], activity });
+    await post({ ...entries[3], activity: { ...activity, kind: 'waiting', text: 'Waiting for the test machine' } });
+    await page.locator('[data-status="Waiting"]').waitFor();
+    assert.deepEqual(await marks.allTextContents(), ['Working', 'Claude · Waiting']);
+    await page.getByText('Waiting for the test machine').waitFor();
+    assert.equal(await page.locator('.live-dot').count(), 1);
+    await capture('activity');
+    await post({ ...entries[3], pending_questions: 1, meta: { host: 'studio-'.repeat(18), project: '/work/' + '製品'.repeat(64), branch: 'release/'.repeat(35) } });
+    await page.locator('[data-status="Needs you"]').waitFor();
+    const widths = name === 'phone' ? [320, width] : [width];
+    for (const w of widths) {
+      await page.setViewportSize({ width: w, height });
+      assert.ok(await locations.evaluateAll(rows => rows.every(el => el.scrollWidth <= el.clientWidth + 1)));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.getByRole('button', { name: /^All/ }).click();
+    assert.equal((await titles())[0], 'Settings review');
     live = [];
     await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
     await page.getByRole('button', { name: /^Active/ }).click();

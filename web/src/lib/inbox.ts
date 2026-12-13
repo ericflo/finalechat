@@ -2,7 +2,7 @@
 // the thread objects the API returns, so the rules can be tested without a
 // browser (web/tests/inbox.mjs).
 
-import type { Thread } from "./types";
+import type { Activity, Thread, ThreadRelay } from "./types";
 
 /** The one thing a row's marker says: amber, green, accent, or nothing. */
 export type RowState = "needs-you" | "working" | "unread" | "idle";
@@ -77,6 +77,24 @@ export function matchesThread(t: Thread, pattern: RegExp) {
     !!sessionMatch(t, pattern);
 }
 
+// A connected session can be waiting for an external job or for a reply.
+// Only a pending question or a fresh blocked status needs the reader.
+export function sessionStatus(needsYou: boolean, activity: Activity | null, relay: ThreadRelay | null) {
+  if (needsYou) return "Needs you";
+  if (activity) return activity.kind === "waiting" ? "Waiting" : "Working";
+  if (relay?.state === "idle") return "Idle";
+  if (relay?.state === "starting") return "Starting";
+  return "Connected";
+}
+
+export function sessionProject(t: Thread) {
+  for (const path of [t.meta?.project, t.meta?.cwd]) {
+    if (typeof path !== "string") continue;
+    const name = path.trim().split(/[\\/]+/).filter(Boolean).at(-1);
+    if (name && !/^(?:[a-z]:|~|\.{1,2})$/i.test(name) && !/[\r\n]/.test(name)) return { name, path };
+  }
+}
+
 /** Suggestions are editable search terms, never paths sent automatically.
  * A session's starting folder is more stable than its current subfolder. */
 export function recentProjectNames(threads: Thread[]) {
@@ -84,14 +102,10 @@ export function recentProjectNames(threads: Thread[]) {
   const recent = threads.filter(t => !t.archived_at && (t.meta?.project || t.meta?.cwd));
   recent.sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at));
   for (const t of recent) {
-    for (const path of [t.meta?.project, t.meta?.cwd]) {
-      if (typeof path !== "string") continue;
-      const name = path.trim().split(/[\\/]+/).filter(Boolean).at(-1);
-      if (!name || /^(?:[a-z]:|~|\.{1,2})$/i.test(name) || /[\r\n]/.test(name) || name.length > 200) continue;
-      const key = name.toLowerCase();
-      if (!names.has(key)) names.set(key, name);
-      break;
-    }
+    const name = sessionProject(t)?.name;
+    if (!name || name.length > 200) continue;
+    const key = name.toLowerCase();
+    if (!names.has(key)) names.set(key, name);
     if (names.size === 6) break;
   }
   return Array.from(names.values());

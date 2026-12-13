@@ -1,3 +1,4 @@
+import type { sessionStatus } from "../lib/inbox";
 import { api, APIError } from "../lib/api";
 import { controlAPI, type SettingsCommand } from "../lib/artifacts";
 import { forgetLive, refreshLive, setStopping, toast, updateThread, useStore } from "../lib/store";
@@ -18,7 +19,7 @@ export function liveRelay(t: Thread): ThreadRelay | null {
 /** Beside a row's time while its agent session is running: "Active", or
  * the agent it relays to ("Claude") when a relay is running in it. While a
  * stop asked for here is on its way to the agent, "Stopping…". */
-export function SessionMark({ relay, stopping }: { relay: ThreadRelay | null; stopping?: boolean }) {
+export function SessionMark({ relay, stopping, status }: { relay: ThreadRelay | null; stopping?: boolean; status?: ReturnType<typeof sessionStatus> }) {
   const lastSeen = useStore(s => s.liveProblem ? s.liveCheckedAt : null);
   if (stopping) {
     return (
@@ -41,6 +42,15 @@ export function SessionMark({ relay, stopping }: { relay: ThreadRelay | null; st
     );
   }
   const label = relay ? `Active session, relaying to ${relay.label || name} (${relayStatus(relay)})` : "Active session";
+  if (status) {
+    const detail = name ? `${name} · ${status}` : status;
+    return (
+      <span className="session-mark" data-status={status} role="img" aria-label={detail} title={relay ? label : detail}>
+        <span className="session-dot" aria-hidden />
+        <span className="session-agent">{detail}</span>
+      </span>
+    );
+  }
   return (
     <span className={`session-mark${relay ? ` relayed ${relay.state}` : ""}`} title={label} aria-label={label} role="img">
       <span className="session-dot" aria-hidden="true" />

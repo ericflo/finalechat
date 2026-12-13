@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, needsUser, orderHoldMs, parseInboxView, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -26,6 +26,21 @@ const thread = (over = {}) => ({
   ...over,
 });
 const busy = (kind = "working", expiresIn = 60000) => ({ text: "Running tests", kind, at: iso(now - 5000), since: iso(now - 12 * 60000), expires_at: iso(now + expiresIn) });
+
+describe("the Active tab", () => {
+  it("requires current activity to say a session is working", () => {
+    assert.equal(sessionStatus(false, null, { state: "working" }), "Connected");
+    assert.equal(sessionStatus(false, null, { state: "blocked" }), "Connected");
+    assert.equal(sessionStatus(false, null, { state: "idle" }), "Idle");
+    assert.equal(sessionStatus(false, null, { state: "starting" }), "Starting");
+    assert.equal(sessionStatus(false, busy("tool"), null), "Working");
+  });
+  it("distinguishes a wait from a request for attention", () => {
+    assert.equal(sessionStatus(false, busy("waiting"), null), "Waiting");
+    assert.equal(sessionStatus(true, busy("waiting"), { state: "blocked" }), "Needs you");
+    assert.equal(sessionStatus(true, busy("tool"), null), "Needs you");
+  });
+});
 
 describe("recent project suggestions", () => {
   it("orders folder names by activity, preferring the original project, with case-insensitive deduplication", () => {

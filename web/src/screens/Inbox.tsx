@@ -32,7 +32,7 @@ import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
 import { InboxDrafts } from "../components/InboxDrafts";
-import { LiveProblem, useLiveStatus } from "../components/LiveInbox";
+import { LiveProblem, SessionLocation, useLiveStatus } from "../components/LiveInbox";
 import { InboxLoading, InboxRecovery } from "../components/InboxLoading";
 import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
 import { navigate } from "../lib/router";
@@ -66,6 +66,7 @@ import {
   relayBlocked,
   replySource,
   sessionMatch,
+  sessionStatus,
   threadSummary,
   threadTitle,
   type InboxView,
@@ -355,7 +356,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
 
   const offset = folded ? 0 : stars.length;
   const renderRow = (t: Thread, index: number) => (
-    <ThreadRow key={t.id} t={t} match={match} showAgent={showAgent} returned={returned === t.id}
+    <ThreadRow key={t.id} t={t} activeView={view === "live"} match={match} showAgent={showAgent} returned={returned === t.id}
       onMenu={() => setRowMenuId(t.id)} selectMode={selectMode} disabled={bulkBusy} selected={selected.has(t.id)}
       onToggleSelect={event => toggleSelectRange(t.id, index, !!event?.shiftKey, list.map(x => x.id))}
       onEnterSelect={() => enterSelect(t.id)}
@@ -810,6 +811,7 @@ function InboxSummary({ questions, unread, working, onReturn }: {
  */
 function ThreadRow({
   t,
+  activeView,
   match,
   showAgent,
   returned,
@@ -821,6 +823,7 @@ function ThreadRow({
   onEnterSelect,
 }: {
   t: Thread;
+  activeView: boolean;
   match: RegExp | null;
   showAgent: boolean;
   returned: boolean;
@@ -909,6 +912,9 @@ function ThreadRow({
   // A summary can keep saying "waiting" after the user has replied.
   // Keep the reply visible until the next update takes its place.
   const previewFoot = !!(summary && t.preview && !needs && !activity && (unread || reply));
+  // In Active show the reason for a wait when this line is free.
+  // A normal wait is quiet and never gets a working indicator.
+  const status = activity ?? (activeView && !previewFoot && liveActivity?.text !== summary && liveActivity?.text !== t.preview ? liveActivity : null);
   let foot: React.ReactNode = null;
   if (needs && summary) {
     foot = (
@@ -920,15 +926,15 @@ function ThreadRow({
         {t.preview_sender === "question" ? highlight(t.preview) : ""}
       </span>
     );
-  } else if (activity && !needs) {
+  } else if (status && !needs) {
     foot = (
       <>
-        <span className={`foot-text live ${activity.kind}${blocked ? " blocked" : ""}`}>
-          <span className="live-dot" aria-hidden />
-          <span className="live-text">{activity.text}</span>
+        <span className={`foot-text live ${status.kind}${blocked ? " blocked" : ""}`}>
+          {status.kind === "waiting" && !blocked ? <IconClock aria-hidden /> : <span className="live-dot" aria-hidden />}
+          <span className="live-text">{status.text}</span>
         </span>
-        <span className="foot-time" title={blocked ? "How long it has been waiting" : "How long the agent has been busy"}>
-          {busyFor(activity.since, now)}
+        <span className="foot-time" title={status.kind === "waiting" ? "How long it has been waiting" : "How long the agent has been busy"}>
+          {busyFor(status.since, now)}
         </span>
       </>
     );
@@ -965,7 +971,8 @@ function ThreadRow({
           {(agent || session || archivedMatch || t.muted) && (
             <span className="thread-context">
               {agent && <bdi className="thread-agent" title={agent}>{highlightMatch(agent, match, { before: 7 })}</bdi>}
-              {session && <SessionMark relay={relayed} stopping={stopping} />}
+              {session && <SessionMark relay={relayed} stopping={stopping}
+                status={activeView ? sessionStatus(needs || blocked, liveActivity, relayed) : undefined} />}
               {archivedMatch && <span className="pill muted">Archived</span>}
               {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
             </span>
@@ -994,6 +1001,7 @@ function ThreadRow({
           <em>No messages yet</em>
         )}
       </div>
+      {activeView && !match && <SessionLocation thread={t} />}
       {extra && <div className="thread-match" dir="auto">{extra}</div>}
       {foot && <div className="thread-foot">{foot}</div>}
       {draft && (
