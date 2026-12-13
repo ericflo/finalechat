@@ -35,8 +35,7 @@
   grid-column: 2; width: 100%; min-width: 0; align-self: center; border-radius: 0;
   border: 0; background: transparent; box-shadow: none; padding: 5px 8px 5px 0; line-height: 1.4; color: var(--text);
 }
-.transcript .transcript-line.important .message-actions { grid-row: 1 / span 2; }
-.transcript .transcript-line .important-chip { grid-column: 2; justify-self: start; margin: 4px 0 0; }
+.transcript .message-more svg.important-mark { color: var(--amber-text); fill: currentColor; stroke-width: 1px; transform: none; }
 .transcript .transcript-line .message-footer :is(.receipt, .msg-meta:not(:empty)) {
   grid-column: 2; margin: 0 0 4px; justify-content: start; white-space: normal; overflow-wrap: anywhere;
 }
@@ -79,7 +78,7 @@
     flex-direction: row-reverse; min-height: 32px; height: 32px; gap: 9px; align-items: center;
   }
   .transcript .message-more time { flex: 0 0 49px; text-align: right; }
-  .transcript .message-more:not(:hover, :focus-visible) svg:not(.saved-mark, .delivery-check) { visibility: hidden; }
+  .transcript .message-more:not(:hover, :focus-visible) svg:not(.saved-mark, .delivery-check, .important-mark) { visibility: hidden; }
   .transcript .report-card .report-toggle { min-height: 32px; }
 }
 

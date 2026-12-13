@@ -71,6 +71,8 @@ try {
       messages[i].meta = { kind:'relay_report', agent:'Codex' };
     }
     messages[239].body = 'Ready for the final review.';
+    // Ordinary messages and compact reports share the Important index.
+    for (const i of [74, 78, 80]) messages[i].importance = 'important';
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       assert.equal(url.origin, base);
@@ -310,6 +312,15 @@ try {
     assert.doesNotMatch(await index.innerText(), /Try short queries/);
     assert.equal(await index.locator('[aria-label=Terminal]').count(), 1);
     await capture('outline');
+    await button('Important 3').click();
+    assert.equal(await index.locator('button').count(), 3);
+    assert.equal(await index.locator('button[aria-current] span').innerText(), messages[74].body);
+    assert.match(await index.locator('button').first().innerText(), /Two-letter searches take 30 ms/);
+    assert.ok(await page.locator('.index-sections').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await capture('important');
+    await index.locator('button[aria-current]').click();
+    await page.locator('#message-m74:focus').waitFor();
+    await outline();
     const chosen = index.getByText('What happens with short queries?', {exact:true});
     await chosen.click();
     const target = page.locator('#message-m79:focus');

@@ -7,7 +7,7 @@ import { markUnread, onMessageRemoved, toast } from "../lib/store";
 import { fullDateTime, shortTime } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
 import { CopyButton, ManualCopy, Sheet } from "./Common";
-import { IconBookmark, IconCheck, IconClose, IconLink, IconMore, IconRepeat, IconReply, IconUnread } from "./Icons";
+import { IconBolt, IconBookmark, IconCheck, IconClose, IconLink, IconMore, IconRepeat, IconReply, IconUnread } from "./Icons";
 import { InspectMessage } from "./InspectMessage";
 import { messagePath } from "./LinkedMessage";
 import "./message-actions.css";
@@ -51,11 +51,11 @@ function Copies({ message, copy, onResult }: Tools & { onResult?: (fallback: str
   );
 }
 
-function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; reply?: Reply; author?: string }) {
+function MenuButton({ open, reply, author, flag, ...tools }: Tools & { open: Open; reply?: Reply; author?: string; flag?: boolean }) {
   const { message, delivery } = tools;
   const saved = useBookmark(message.id, message.saved);
   const time = fullDateTime(message.created_at);
-  const description = [author, time, delivery].filter(Boolean).join(" · ");
+  const description = [author, message.importance === "important" && "Important", time, delivery].filter(Boolean).join(" · ");
   return (
     <button type="button" className="message-action message-more" aria-label="More message actions"
       aria-description={saved ? "Saved · " + description : description}
@@ -69,9 +69,10 @@ function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; rep
       }}>
       <span>
         {author && <bdi>{author}</bdi>}
+        {flag && <IconBolt className="important-mark" aria-hidden />}
         {delivery && <IconCheck className="delivery-check" aria-hidden />}
         {saved && <IconBookmark className="saved-mark" aria-hidden fill="currentColor" />}
-        {(!author || !saved) && <IconMore aria-hidden />}
+        {(!author || (!saved && !flag)) && <IconMore aria-hidden />}
       </span>
       <time dateTime={message.created_at}>{shortTime(message.created_at)}</time>
     </button>
@@ -91,7 +92,10 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
   const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
   const reuse = outgoing && copy ? actions?.reuse : undefined;
   const tools = { message: m, copy, inspectThread, delivery, reuse };
-  const menuButton = menu && <MenuButton {...tools} author={author || (terminal ? "Terminal" : undefined)} open={actions.open} reply={reply} />;
+  const menuButton = menu && (
+    <MenuButton {...tools} author={author || (terminal ? "Terminal" : undefined)}
+      flag={!!author && quickActions && m.importance === "important"} open={actions.open} reply={reply} />
+  );
   const replyButton = reply && (
     <button type="button" className="message-action labeled" data-reply aria-label={reply.label}
       title="Reply to the message or selected text" onMouseDown={e => e.preventDefault()}
@@ -226,6 +230,7 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
             <div>
               <h2>{selection ? "Selected text" : label}</h2>
               <time dateTime={message.created_at}>{fullDateTime(message.created_at)}</time>
+              {message.importance === "important" && <span className="important-chip">Important</span>}
               {menu.delivery && <span className="delivery-detail"><IconCheck aria-hidden />{menu.delivery}</span>}
             </div>
             <button type="button" className="icon-btn" aria-label="Cancel" disabled={busy} onClick={onClose}>

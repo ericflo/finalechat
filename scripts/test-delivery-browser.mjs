@@ -51,6 +51,7 @@ try {
       id, body, sender, origin: sender === 'agent' || id === 'terminal' ? 'token' : 'session',
       saved: id === 'done', thread_id: work.id, format: 'text', meta: {}, attachments: [], created_at: ago(40 - i * 4),
     }));
+    messages.find(m => m.id === 'mobile').importance = 'important';
     const missed = messages.find(m => m.id === 'missed');
     const file = { id: 'file', kind: 'file', message_id: 'missed', thread_id: 'work', size: 985,
       filename: 'filters.txt', content_type: 'text/plain', url: '/api/v1/attachments/file' };
@@ -120,6 +121,13 @@ try {
       assert.ok((await done.boundingBox()).height <= 46, 'a saved message still fits one line');
       assert.ok((await latest.boundingBox()).height <= 46, 'a delivered reply still fits one line');
       assert.equal(await check.evaluate(el => getComputedStyle(el).visibility), 'visible');
+      const important = page.locator('#message-mobile');
+      if (mode === 'Bubbles') await important.getByRole('img', { name: 'Important' }).waitFor();
+      else {
+        assert.match(await important.locator('.message-more').getAttribute('aria-description'), /Important/);
+        await important.locator('.important-mark').waitFor();
+      }
+      if (width >= 390) assert.ok((await important.boundingBox()).height <= 46, 'a short alert fits a single line');
       await capture(mode.toLowerCase());
       const more = done.locator('.message-more');
       if (await more.count()) {

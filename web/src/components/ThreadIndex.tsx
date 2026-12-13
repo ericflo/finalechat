@@ -5,7 +5,7 @@ import { messageExcerpt } from "../lib/messageExcerpt";
 import type { Message } from "../lib/types";
 import { dayLabel, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import { Sheet } from "./Common";
-import { IconChevron, IconClose, IconTerminal } from "./Icons";
+import { IconBolt, IconChevron, IconClose, IconTerminal } from "./Icons";
 import { moveInSection, ThreadSections, useSectionScroll } from "./ThreadSections";
 import type { ThreadItem } from "./ThreadSearch";
 import "./thread-index.css";
@@ -57,35 +57,40 @@ export function readingDay(list: HTMLElement | null) {
   return markers[Math.max(0, lo - 1)]?.dataset.threadDay;
 }
 
-type Section = "you" | "reports" | "days";
+type Source = "you" | "reports" | "important";
+type Section = Source | "days";
 
 function indexMessages(items: ThreadItem[], anchor?: string) {
   const you: Message[] = [];
   const reports: Message[] = [];
-  let current: { you?: string; reports?: string } = {};
+  const important: Message[] = [];
+  let current: Partial<Record<Source, string>> = {};
   for (const item of items) {
     if (item.kind === "message") {
+      if (item.m.importance === "important") important.push(item.m);
       if (item.m.sender === "user") you.push(item.m);
       else if (item.m.sender === "agent" && item.m.meta.kind === "relay_report") reports.push(item.m);
     }
     if (anchor === (item.kind === "message" ? "message-" + item.m.id : "question-" + item.q.id)) {
-      current = { you: you.at(-1)?.id, reports: reports.at(-1)?.id };
+      current = { you: you.at(-1)?.id, reports: reports.at(-1)?.id, important: important.at(-1)?.id };
     }
   }
-  return { you: you.reverse(), reports: reports.reverse(), current };
+  return { groups: { you: you.reverse(), reports: reports.reverse(), important: important.reverse() }, current };
 }
 
 export function ThreadIndex({ list, items, reading, loading, earlier, onClose }: Props) {
   const days = useMemo(() => groupDays(items), [items]);
-  const { you, reports, current } = useMemo(() => indexMessages(items, reading.row), [items, reading.row]);
+  const { groups, current } = useMemo(() => indexMessages(items, reading.row), [items, reading.row]);
   const sections: [Section, string, number][] = [
-    ["you", "Your messages", you.length], ["reports", "Reports", reports.length], ["days", "Days", days.length],
+    ["you", "Your messages", groups.you.length], ["reports", "Reports", groups.reports.length],
+    ["important", "Important", groups.important.length], ["days", "Days", days.length],
   ];
-  const [chosen, setChosen] = useState<Section>(reading.days ? "days" : you.length ? "you" : reports.length ? "reports" : "days");
+  const first = sections.find(([, , count]) => count > 0)?.[0] ?? "days";
+  const [chosen, setChosen] = useState<Section>(reading.days ? "days" : first);
   const section = sections.some(([key, , n]) => key === chosen && n) ? chosen : "days";
-  const rows = section === "you" ? you : reports;
-  const activeId = section === "you" ? current.you : current.reports;
-  const excerpts = useMemo(() => section === "days" ? [] : rows.map(messageExcerpt), [section, rows]);
+  const rows = section === "days" ? undefined : groups[section];
+  const activeId = section === "days" ? undefined : current[section];
+  const excerpts = useMemo(() => rows?.map(messageExcerpt) ?? [], [rows]);
   const entries = useRef<HTMLDivElement>(null);
   const position = useRef<ReturnType<typeof capturePlace>>(null);
   const now = new Date(useNow(60000));
@@ -119,10 +124,10 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
         Jump to
         <button type="button" className="icon-btn" aria-label="Close index" onClick={() => close()}><IconClose /></button>
       </div>
-      {(you.length > 0 || reports.length > 0) && (
+      {first !== "days" && (
         <ThreadSections label="Jump by" current={section} choices={sections} onChange={setChosen} list={entries} />
       )}
-      {section !== "days" ? (
+      {rows ? (
         <div ref={entries} className="index-messages" key={section} onKeyDown={e => moveInSection(entries.current, e)}>
           {rows.map((m, i) => {
             const active = m.id === activeId;
@@ -134,7 +139,11 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
                 <button type="button" aria-current={active || undefined}
                   onClick={() => close(m)}>
                   <time dateTime={m.created_at} title={fullDateTime(m.created_at)}>{shortTime(m.created_at)}</time>
-                  <span dir="auto">{m.origin === "token" && m.sender === "user" && <IconTerminal aria-label="Terminal" />}{excerpts[i]}</span>
+                  <span dir="auto">
+                    {m.importance === "important" && <IconBolt className="important-mark" aria-label="Important" />}
+                    {m.origin === "token" && m.sender === "user" && <IconTerminal aria-label="Terminal" />}
+                    {excerpts[i]}
+                  </span>
                   <IconChevron aria-hidden />
                 </button>
               </Fragment>

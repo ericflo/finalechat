@@ -105,3 +105,16 @@
   width: 13px; height: 13px; flex: none;
 }
 .message-options .delivery-detail { font-size: 12px; font-weight: 550; overflow-wrap: anywhere; }
+
+/* A short alert should still fit on one line. The flag travels
+   with the message during a swipe and stays out of its copied text. */
+.messages .msg.agent .bubble:has(> .important-flag) { padding-left: 29px; }
+.important-flag {
+  position: absolute; top: 7px; left: 5px; display: grid; place-items: center;
+  height: 1.43em; width: 20px; color: var(--amber-text);
+}
+.important-flag svg { width: 16px; height: 16px; fill: currentColor; stroke-width: 1px; }
+.message-options .important-chip { margin: 0; align-self: center; }
+@media (min-width: 700px) {
+  .msg.important.inline-tools { flex-wrap: nowrap; }
+}

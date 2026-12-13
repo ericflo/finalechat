@@ -426,7 +426,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   }, [items, loaded, id, boundary]);
 
   const canJump = loaded && !!items.length && (hasOlder || !sameDay(items[0]!.at, items[items.length - 1]!.at) ||
-    items.some(it => it.kind === "message" && (it.m.sender === "user" || it.m.meta.kind === "relay_report")));
+    items.some(it => it.kind === "message" && (it.m.sender === "user" || it.m.meta.kind === "relay_report" || it.m.importance === "important")));
   const jumpToPrompt = useCallback((messageId: string) => {
     const list = listRef.current;
     if (!list || !document.getElementById("message-" + messageId)) return;
@@ -1011,12 +1011,14 @@ function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread
   // A confirmed delivery fits beside the time. Keep all other states,
   // including the Retry action, on a full-width line.
   const delivery = m.sender === "user" && receipt === "delivered" ? `${relayName || "The agent"} has it` : undefined;
-  const inline = !author && m.sender !== "system" && (!receipt || delivery) && (!via || mirrored) && !attachments.length &&
-    kind !== "notification" && m.importance !== "important" && m.body.length <= 240;
+  const important = m.importance === "important";
+  const inline = !author && m.sender !== "system" && (!important || m.sender === "agent") &&
+    (!receipt || delivery) && (!via || mirrored) && !attachments.length && kind !== "notification" && m.body.length <= 240;
   return (
-    <div id={`message-${m.id}`} className={`msg ${m.sender} ${author ? "transcript-line" : inline ? "inline-tools" : ""} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
-      {m.importance === "important" && <span className="important-chip">Important</span>}
+    <div id={`message-${m.id}`} className={`msg ${m.sender} ${author ? "transcript-line" : inline ? "inline-tools" : ""} ${important ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
+      {important && !author && !inline && <span className="important-chip">Important</span>}
       <div className={`bubble ${m.sender === "system" ? "" : "md"} ${hasMedia ? "has-media" : ""}`}>
+        {important && inline && <span className="important-flag" role="img" aria-label="Important" title="Important"><IconBolt aria-hidden /></span>}
         {hasBody && <MessageBody message={m} searchHit={searchHit} />}
         {attachments.length > 0 && <AttachmentList items={attachments} onOpen={onOpen} />}
       </div>

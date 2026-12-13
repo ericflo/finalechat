@@ -55,3 +55,10 @@ button.day-divider:hover { color: var(--accent-strong); border-color: var(--acce
 }
 .index-messages svg { width: 14px; height: 14px; color: var(--text-3); }
 .index-messages span svg { color: var(--accent-strong); margin-inline-end: 4px; vertical-align: -2px; }
+
+.index-messages svg.important-mark { color: var(--amber-text); fill: currentColor; stroke-width: 1px; }
+@media (max-width: 490px) {
+  .thread-index .index-sections:has(> button:nth-child(4)) button {
+    display: flex; flex-direction: column; gap: 2px; justify-content: center; align-items: center;
+  }
+}
