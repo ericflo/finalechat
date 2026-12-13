@@ -38,7 +38,8 @@
   font-size: 13px; font-weight: 550; background: var(--accent-soft); color: var(--accent-strong);
   padding: 5px 9px; border-radius: 9px;
 }
-.saved-files span { flex: none; padding-left: 5px; border-left: 1px solid var(--border-strong); }
+.saved-files > span { flex: none; padding-left: 5px; border-left: 1px solid var(--border-strong); }
+.saved-files.full bdi { white-space: normal; overflow-wrap: anywhere; }
 .saved-files svg { width: 15px; height: 15px; flex: none; }
 .saved-list .bookmark { width: 44px; height: 44px; margin: 6px 6px 0 0; flex: none; border-radius: 12px; }
 .saved-list .bookmark svg { width: 20px; height: 20px; }

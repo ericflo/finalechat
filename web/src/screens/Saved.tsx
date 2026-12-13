@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
-import { MessageResults } from "../components/MessageResults";
+import { MessageFilterBar, MessageResults } from "../components/MessageResults";
 import { Link } from "../components/Common";
 import { IconBookmark, IconClose, IconSearch } from "../components/Icons";
 import { TopBar } from "../components/TopBar";
@@ -8,9 +8,9 @@ import { api } from "../lib/api";
 import { historyEntryKey } from "../lib/router";
 import { rememberSearch, searchPosition } from "../lib/searchMemory";
 import { onBookmarkChange, onMessageRemoved, onThreadRemoved, useStore } from "../lib/store";
-import type { SavedMessage } from "../lib/types";
+import type { MessageFilters, SavedMessage } from "../lib/types";
 
-type Results = { term: string; thread: string | null; messages: SavedMessage[]; next_cursor?: string };
+type Results = { term: string; filters?: MessageFilters; thread: string | null; messages: SavedMessage[]; next_cursor?: string };
 const empty: Results = { term: "", thread: null, messages: [] };
 
 export function SavedScreen({ thread }: { thread: string | null }) {
@@ -18,10 +18,12 @@ export function SavedScreen({ thread }: { thread: string | null }) {
   const title = useStore(s => thread ? s.threads[thread]?.title : "");
   const [key] = useState(historyEntryKey);
   const [query, setQuery] = useState(() => searchPosition(key).query);
+  const [filters, setFilters] = useState(() => searchPosition(key).filters);
+  const filtered = filters.from || filters.with_files;
   const search = useRef<HTMLInputElement>(null);
   const term = query.trim();
   const [page, setPage] = useState<Results>(empty);
-  const result = page.term === term && page.thread === thread ? page : empty;
+  const result = page.term === term && page.thread === thread && page.filters === filters ? page : empty;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -29,10 +31,11 @@ export function SavedScreen({ thread }: { thread: string | null }) {
 
   useLayoutEffect(() => {
     const previous = searchPosition(key);
-    if (previous.query !== query) {
-      rememberSearch(key, query, previous.query.trim() === term ? previous.count : 0);
+    if (previous.query !== query || previous.filters !== filters) {
+      const same = previous.query.trim() === term && previous.filters === filters;
+      rememberSearch(key, query, same ? previous.count : 0, filters);
     }
-  }, [key, query, term]);
+  }, [key, query, term, filters]);
   useSearchShortcut(search);
 
   useLayoutEffect(() => {
@@ -52,13 +55,13 @@ export function SavedScreen({ thread }: { thread: string | null }) {
         // Include the new save without pushing the last visible row off
         // the end of a multi-page list. Debounce a burst of changes.
         const previous = searchPosition(key);
-        rememberSearch(key, previous.query, previous.count + 1);
+        rememberSearch(key, previous.query, previous.count + 1, filters);
         setRevision(value => value + 1);
       }
     });
 
     // A live refresh leaves existing rows in place until it succeeds.
-    setPage(old => old.term === term && old.thread === thread ? old : empty);
+    setPage(old => old.term === term && old.thread === thread && old.filters === filters ? old : empty);
     setError(false);
     setLoading(true);
     const read = async (cursor?: string) => {
@@ -72,7 +75,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
           // Refill to the old depth on Back, in larger batches when possible.
           // Always read fresh data, including after edits in a different tab.
           const limit = Math.min(100, Math.max(40, target - messages.length));
-          const response = await api.savedMessages(thread, term, next, signal, limit);
+          const response = await api.savedMessages(thread, term, filters, next, signal, limit);
           if (signal.aborted) return;
           messages.push(...response.messages);
           if (next && next === response.next_cursor) throw new Error("Repeated saved messages cursor");
@@ -83,7 +86,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
           const previous = cursor ? old.messages : [];
           const seen = new Set(previous.map(m => m.id));
           return {
-            term, thread,
+            term, thread, filters,
             messages: [...previous, ...messages.filter(m => visible(m) && !seen.has(m.id))],
             next_cursor: next,
           };
@@ -104,11 +107,11 @@ export function SavedScreen({ thread }: { thread: string | null }) {
       offThread();
       offMessage();
     };
-  }, [key, term, thread, user, revision]);
+  }, [key, term, thread, user, revision, filters]);
 
   useLayoutEffect(() => {
-    if (!loading && !error && result !== empty) rememberSearch(key, query, result.messages.length);
-  }, [key, query, result, loading, error]);
+    if (!loading && !error && result !== empty) rememberSearch(key, query, result.messages.length, filters);
+  }, [key, query, result, loading, error, filters]);
 
   const clear = () => {
     setQuery("");
@@ -130,12 +133,16 @@ export function SavedScreen({ thread }: { thread: string | null }) {
                 onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) query ? clear() : e.currentTarget.blur(); }} />
               {query && <button type="button" aria-label="Clear search" onClick={clear}><IconClose aria-hidden /></button>}
             </div>
+            <MessageFilterBar filters={filters} onChange={next => {
+              setFilters(next);
+              window.scrollTo(0, 0);
+            }} />
           </div>
         } />
       <main className="page-body" aria-label="Saved messages" aria-busy={loading}
         data-scroll-pending={loading && !result.messages.length ? "" : undefined}>
         {result.messages.length > 0 && (
-          <MessageResults messages={result.messages} term={term} />
+          <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} />
         )}
         {loading && <div className="saved-status" role="status">Loading saved messages…</div>}
         {error && <p role="alert" className="saved-status">Couldn’t load saved messages.</p>}
@@ -144,8 +151,9 @@ export function SavedScreen({ thread }: { thread: string | null }) {
         {!loading && !error && !result.messages.length && !result.next_cursor && (
           <div className="empty" role="status">
             <div className="glyph"><IconBookmark aria-hidden /></div>
-            <h2>{term ? "No matching messages" : thread ? "Nothing saved in this thread" : "Keep a message handy"}</h2>
-            {term ? <button type="button" className="btn" onClick={clear}>Clear search</button> :
+            <h2>{term || filtered ? "No matching messages" : thread ? "Nothing saved in this thread" : "Keep a message handy"}</h2>
+            {filtered ? <button type="button" className="btn" onClick={() => setFilters({})}>Clear filters</button> :
+              term ? <button type="button" className="btn" onClick={clear}>Clear search</button> :
               <p>Tap the bookmark below a message to find it here later, even if you archive the thread.</p>}
           </div>
         )}

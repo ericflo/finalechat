@@ -68,7 +68,10 @@ try {
         const cursor = url.searchParams.get('cursor');
         const threadId = url.searchParams.get('thread_id');
         const q = (url.searchParams.get('q') || '').toLowerCase();
+        const from = url.searchParams.get('from');
         const rows = savedRows().filter(m => (!threadId || threadId === m.thread_id) &&
+          (!from || (from === 'agent' ? m.sender === 'agent' : m.origin === (from === 'me' ? 'session' : 'token'))) &&
+          (!url.searchParams.has('with_files') || (url.searchParams.get('with_files') === '1' && m.filenames.length > 0)) &&
           [m.title, m.agent, m.preview, ...m.filenames].join(' ').toLowerCase().includes(q));
         if (cursor && failPage) return json({ error: { message: 'Offline.' } }, 503);
         if (cursor && slowPage) await new Promise(resolve => setTimeout(resolve, 1200));
@@ -148,6 +151,23 @@ try {
     assert.match(await rows.filter({ hasText: 'Welcome page' }).locator('.saved-from').textContent(), /^You/);
     await rows.nth(4).waitFor();
     await capture('saved');
+    const files = button('With files');
+    const selectSender = label => page.locator('.message-senders label').getByText(label, { exact: true }).click();
+    const suffix = rows.filter({ hasText: 'Billing dashboard' }).locator('.saved-files bdi > span').last();
+    assert.ok(await suffix.evaluate(el => el.textContent.endsWith('.csv') && el.clientWidth >= el.scrollWidth));
+    await files.click();
+    await rows.locator('.saved-files.full').nth(2).waitFor();
+    assert.equal(await rows.count(), 2);
+    assert.ok(await rows.locator('.saved-files.full bdi').evaluateAll(tags => tags.every(el => el.scrollWidth <= el.clientWidth + 1)));
+    await capture('files');
+    await selectSender('You');
+    await page.getByText('No matching messages').waitFor();
+    await files.click();
+    await rows.filter({ hasText: 'Welcome page' }).waitFor();
+    assert.equal(await rows.count(), 1);
+    await selectSender('Terminal');
+    await button('Clear filters').click();
+    await rows.nth(4).waitFor();
     failPage = true;
     await button('Load more').click();
     await button('Retry').click();
@@ -196,13 +216,21 @@ try {
     await rows.locator('mark').waitFor();
     assert.equal(await rows.count(), 1);
     assert.equal(await rows.locator('.saved-files bdi').textContent(), 'tablet.png');
+    await files.click();
+    await rows.locator('.saved-files.full').nth(1).waitFor();
+    await selectSender('Agents');
+    await rows.locator('.saved-files.full').nth(1).waitFor();
     await capture('filtered');
     await rows.first().click();
     await page.locator('#message-m2').waitFor();
     await button('Back').click();
     await rows.locator('mark').waitFor();
     assert.equal(await field.inputValue(), 'tablet.png');
+    assert.ok(await page.getByRole('radio', { name: 'Agents' }).isChecked());
+    assert.equal(await files.getAttribute('aria-pressed'), 'true');
     assert.ok(!page.url().includes('tablet.png'));
+    await selectSender('All');
+    await files.click();
     await field.fill('.csv');
     await rows.locator('mark').filter({ hasText: '.csv' }).waitFor();
     const marked = rows.locator('.saved-files mark');

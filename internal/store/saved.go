@@ -45,6 +45,7 @@ type SavedMessage struct {
 }
 
 type SavedFilter struct {
+	MessageSearchFilter
 	Cursor   *Cursor
 	ThreadID *uuid.UUID
 	Query    string
@@ -59,6 +60,12 @@ func (s *Store) SavedMessages(ctx context.Context, userID uuid.UUID, f SavedFilt
 	}
 	args := []any{userID, f.Limit + 1}
 	where := "m.user_id=$1 AND m.saved_at IS NOT NULL AND m.deleted_at IS NULL"
+	if f.From != "" {
+		where += " AND (" + f.senderPredicate() + ")"
+	}
+	if f.WithFiles {
+		where += " AND EXISTS (SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.user_id=m.user_id)"
+	}
 	if f.Cursor != nil {
 		args = append(args, f.Cursor.At, f.Cursor.ID)
 		where += " AND (m.saved_at, m.id) < ($3, $4)"

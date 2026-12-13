@@ -53,6 +53,9 @@ func TestSavedMessages(t *testing.T) {
 	b.must(422, "PUT", path+first+"/saved", map[string]any{})
 	b.must(422, "GET", list+"?cursor=bad", nil)
 	b.must(422, "GET", list+"?limit=0", nil)
+	b.must(422, "GET", list+"?q=bad%00text", nil)
+	b.must(422, "GET", list+"?from=unknown", nil)
+	b.must(422, "GET", list+"?with_files=unknown", nil)
 	save(first, true)
 	save(second, true)
 	save(first, true)
@@ -76,12 +79,18 @@ func TestSavedMessages(t *testing.T) {
 	b.must(200, "PATCH", base, map[string]any{"archived": true})
 	check("q=FIELD+notes", second, first)
 	check("thread_id="+thread+"&q=Garden", second)
+	check("thread_id="+thread+"&from=agent&with_files=1&q=Garden", second)
+	check("from=me&with_files=true")
+	check("with_files=true", second)
+	check("from=agent&with_files=false", second, first)
 	check("q=%25_", first)
 	check("thread_id=" + uuid.NewString())
 	cursor := check("limit=1", second)
 	if cursor == "" {
 		t.Fatal("missing saved page cursor")
 	}
+	check("cursor="+url.QueryEscape(cursor)+"&from=agent", first)
+	check("cursor=" + url.QueryEscape(cursor) + "&with_files=1")
 	save(second, false)
 	check("cursor="+url.QueryEscape(cursor), first)
 	a.must(200, "DELETE", path+first, nil)
@@ -131,6 +140,12 @@ func TestReplyAttribution(t *testing.T) {
 	}
 	for id := range ids {
 		b.must(200, "PUT", "/api/v1/messages/"+id+"/saved", map[string]any{"saved": true})
+	}
+	for from, origin := range map[string]string{"me": "session", "terminal": "token"} {
+		page := b.must(200, "GET", "/api/v1/saved-messages?thread_id="+thread+"&from="+from, nil)
+		if rows := page["messages"].([]any); len(rows) != 1 || str(rows[0].(map[string]any), "origin") != origin {
+			t.Fatalf("incorrect saved messages from %s: %v", from, rows)
+		}
 	}
 	for _, page := range []map[string]any{
 		b.must(200, "GET", "/api/v1/saved-messages?thread_id="+thread, nil),

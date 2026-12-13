@@ -168,13 +168,14 @@ try {
     await rows.nth(1).waitFor();
     assert.equal(await rows.count(), 2);
     await files.click();
-    await rows.locator('.saved-files').waitFor();
+    await rows.locator('.saved-files').nth(1).waitFor();
+    assert.deepEqual(await rows.locator('.saved-files bdi').allTextContents(), ['icon.svg', 'mobile-installation steps.png']);
     assert.equal(await rows.count(), 1);
     await capture('agent-files');
     await rows.first().click();
     await page.locator('#message-m2').waitFor();
     await button('Back').click();
-    await rows.locator('.saved-files').waitFor();
+    await rows.locator('.saved-files').nth(1).waitFor();
     assert.ok(await sender('Agents').isChecked());
     assert.equal(await files.getAttribute('aria-pressed'), 'true');
     assert.equal(await rows.count(), 1);

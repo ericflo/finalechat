@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { useSearchPattern } from "../lib/useSearchPattern";
-import { highlightMatch } from "./highlightMatch";
+import { FileName } from "./FileName";
 import { api, APIError } from "../lib/api";
 import { getState, onMessageRemoved, useStore } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, serverNow, shortTime } from "../lib/time";
@@ -113,16 +113,6 @@ export function ThreadFiles({ thread, title, onClose, onMessage }: Props) {
 type Search = Pick<Props, "thread" | "onMessage"> & {
   kind: Kind; term: string; layout: Layout; pair: Pair | null; pick: (file: Attachment) => void;
 };
-
-// Keep the final word and extension visible in narrow grid tiles. In
-// list view the entire filename can wrap, including long unbroken names.
-function fileName(name: string, layout: Layout, match: RegExp | null) {
-  if (layout === "list" || match) return highlightMatch(name, match, layout === "list" ? undefined : { before: 4 });
-  const suffix = /(?:^|[ ._-])([^ ._-]{1,8}\.[^ ._-]{1,5})$/u.exec(name)?.[1]
-    ?? /[^ ._-]{1,6}\.[^ ._-]{1,5}$/u.exec(name)?.[0];
-  if (!suffix || suffix === name) return name;
-  return <><span>{name.slice(0, -suffix.length)}</span><span>{suffix}</span></>;
-}
 
 // A draft can be uploaded well before it is sent. When it becomes
 // visible, keep upload order and deduplicate it against future pages.
@@ -273,7 +263,7 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
                         : recent?.has(file.id) && <span className="file-new">New</span>}
                     </span>
                     <span className="file-details">
-                      <bdi className="file-name">{fileName(file.filename, layout, match)}</bdi>
+                      <FileName className="file-name" name={file.filename} compact={layout === "grid"} match={match} />
                       {facts && <span id={facts} className="file-facts">
                         <time dateTime={file.created_at} title={fullDateTime(file.created_at)}>{shortTime(file.created_at)}</time>
                         <span>{humanSize(file.size)}</span>

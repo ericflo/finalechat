@@ -140,7 +140,7 @@ export function MessageSearchScreen() {
             <p className="message-count" role="status">
               {count} {count === 1 ? "match" : "matches"} for <bdi>“{term}”</bdi>
             </p>
-            <MessageResults messages={result.messages} term={term} />
+            <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} />
           </>}
           {busy && <p className="saved-status" role="status">Searching messages…</p>}
           {error && <p className="saved-status" role="alert">Couldn’t search messages. Try again.</p>}

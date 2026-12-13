@@ -71,9 +71,6 @@ html:has(.thread-files[open]) { overflow: hidden; }
 .files-layout button[aria-pressed=true] { color: var(--accent-strong); background: var(--surface); box-shadow: 0 1px 4px #0002; }
 .files-layout svg { width: 19px; height: 19px; }
 .file-details { display: block; min-width: 0; }
-.file-name:has(> span) { display: flex; }
-.file-name > span { white-space: pre; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.file-name > span + span { flex-shrink: 0; max-width: 72%; }
 .file-name mark { color: inherit; background: var(--amber-soft); box-shadow: inset 0 -2px var(--amber); }
 .files-scroll[data-layout=list] .files-grid {
   display: flex; flex-direction: column; gap: 0; background: var(--surface);

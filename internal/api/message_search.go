@@ -25,9 +25,7 @@ func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errValidation("q must contain 1 to 200 characters."))
 		return
 	}
-	switch req.From {
-	case "", "me", "terminal", "agent":
-	default:
+	if !req.Valid() {
 		writeError(w, errValidation("from must be me, terminal or agent."))
 		return
 	}

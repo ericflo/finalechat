@@ -102,10 +102,12 @@ export const api = {
     request<{ message_id: string; thread_id: string; saved: boolean }>("PUT", `${base}/messages/${encodeURIComponent(id)}/saved`, { saved }),
   searchMessages: (q: string, filters: MessageFilters, cursor: string | undefined, signal: AbortSignal) =>
     request<{ messages: MessageHit[]; next_cursor?: string; searched_through?: string }>("POST", `${base}/messages/search`, { q, ...filters, cursor }, { signal }),
-  savedMessages: (thread: string | null, query: string, cursor: string | undefined, signal: AbortSignal, limit = 40) => {
+  savedMessages: (thread: string | null, query: string, filters: MessageFilters, cursor: string | undefined, signal: AbortSignal, limit = 40) => {
     const params = new URLSearchParams({ limit: String(limit) });
     if (thread) params.set("thread_id", thread);
     if (query) params.set("q", query);
+    if (filters.from) params.set("from", filters.from);
+    if (filters.with_files) params.set("with_files", "1");
     if (cursor) params.set("cursor", cursor);
     return request<{ messages: SavedMessage[]; next_cursor?: string }>("GET", `${base}/saved-messages?${params}`, undefined, { signal });
   },

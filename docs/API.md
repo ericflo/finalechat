@@ -904,6 +904,9 @@ including messages in archived threads. Each entry has the message `id`,
 most, `filenames`, `created_at` and `saved_at`. Use `thread_id` to restrict
 the list to one conversation. The optional `q` searches the entire body,
 filenames, thread title and agent for literal text, up to 200 characters.
+Use `from=me`, `from=terminal` or `from=agent` as in message search.
+Set `with_files=1` to list only messages with attachments. You can combine
+these filters with or without a search term.
 Pass `next_cursor` back as `cursor` for the next page. The default `limit`
 is 40 and the maximum is 100.
 

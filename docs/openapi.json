@@ -2802,6 +2802,24 @@
         "description": "Newest saves first, including archived threads. Search matches message text, filenames, thread title or agent.",
         "parameters": [
           {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["me", "terminal", "agent"]
+            },
+            "description": "Replies from the app, prompts mirrored by a token, or agent messages. Omit for all senders."
+          },
+          {
+            "name": "with_files",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Only return messages with attachments."
+          },
+          {
             "name": "thread_id",
             "schema": {
               "type": "string",

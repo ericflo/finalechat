@@ -1,0 +1,3 @@
+bdi.file-split { display: flex; min-width: 0; }
+.file-split > span { white-space: pre; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-split > span + span { flex-shrink: 0; max-width: 72%; }

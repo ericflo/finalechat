@@ -16,6 +16,27 @@ type MessageSearchFilter struct {
 	WithFiles bool   `json:"with_files"`
 }
 
+// Both search queries alias the message row as m. Only these fixed
+// predicates are inserted into SQL, never the supplied filter value.
+var messageSenders = map[string]string{
+	"":         "TRUE",
+	"agent":    "m.sender = 'agent'",
+	"me":       "m.sender = 'user' AND m.origin = 'session'",
+	"terminal": "m.sender = 'user' AND m.origin = 'token'",
+}
+
+func (f MessageSearchFilter) Valid() bool {
+	_, ok := messageSenders[f.From]
+	return ok
+}
+
+func (f MessageSearchFilter) senderPredicate() string {
+	if !f.Valid() {
+		return "FALSE"
+	}
+	return messageSenders[f.From]
+}
+
 // SearchMessages scans at most one batch per request, newest first. Use the
 // existing account/time index before inspecting text or filenames. Even a
 // query with no matches can return a cursor to continue into older history.
@@ -24,10 +45,10 @@ func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query stri
 	if limit < 1 || limit > 100 {
 		limit = 40
 	}
-	args := []any{userID, query, batch, limit + 1, filter.From, filter.WithFiles}
+	args := []any{userID, query, batch, limit + 1, filter.WithFiles}
 	before := ""
 	if cursor != nil {
-		before = " AND (created_at, id) < ($7, $8)"
+		before = " AND (created_at, id) < ($6, $7)"
 		args = append(args, cursor.At, cursor.ID)
 	}
 	// Apply sender and file filters inside the batch so even an excluded
@@ -44,16 +65,10 @@ func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query stri
 				count(*) OVER () > $3 AS has_more
 			FROM recent
 		), candidates AS (
-			SELECT r.*, CASE $5::text
-				WHEN '' THEN true
-				WHEN 'agent' THEN sender = 'agent'
-				WHEN 'me' THEN sender = 'user' AND origin = 'session'
-				WHEN 'terminal' THEN sender = 'user' AND origin = 'token'
-				ELSE false
-			END AS sender_match
-			FROM numbered r WHERE r.n <= $3
+			SELECT m.*, (`+filter.senderPredicate()+`) AS sender_match
+			FROM numbered m WHERE m.n <= $3
 		), examined AS MATERIALIZED (
-			SELECT r.*, CASE WHEN sender_match AND (NOT $6::boolean OR EXISTS (
+			SELECT r.*, CASE WHEN sender_match AND (NOT $5::boolean OR EXISTS (
 					SELECT 1 FROM attachments a WHERE a.user_id=$1 AND a.message_id=r.id
 				)) THEN strpos(lower(r.body), lower($2)) ELSE 0 END AS hit,
 				sender_match AND EXISTS (SELECT 1 FROM attachments a WHERE a.user_id=$1 AND a.message_id=r.id

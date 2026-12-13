@@ -49,8 +49,21 @@ func (s *Server) handleSavedMessages(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	q := r.URL.Query()
 	f := store.SavedFilter{Query: strings.TrimSpace(q.Get("q"))}
-	if utf8.RuneCountInString(f.Query) > 200 {
-		writeError(w, errValidation("q is limited to 200 characters."))
+	if utf8.RuneCountInString(f.Query) > 200 || strings.ContainsRune(f.Query, 0) {
+		writeError(w, errValidation("q must contain at most 200 characters of text."))
+		return
+	}
+	f.From = q.Get("from")
+	if !f.Valid() {
+		writeError(w, errValidation("from must be me, terminal or agent."))
+		return
+	}
+	switch q.Get("with_files") {
+	case "1", "true":
+		f.WithFiles = true
+	case "", "0", "false":
+	default:
+		writeError(w, errValidation("with_files must be true or false."))
 		return
 	}
 	if v := q.Get("thread_id"); v != "" {

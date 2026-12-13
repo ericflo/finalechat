@@ -4,6 +4,7 @@ import { fullDateTime, relativeTime, useNow } from "../lib/time";
 import type { MessageFilters, MessageHit, SavedMessage } from "../lib/types";
 import { BookmarkButton } from "./BookmarkButton";
 import { Avatar, Link } from "./Common";
+import { FileName } from "./FileName";
 import { IconAttach } from "./Icons";
 import { highlightMatch } from "./highlightMatch";
 import { messagePath } from "./LinkedMessage";
@@ -36,7 +37,9 @@ export function MessageFilterBar({ filters, onChange }: { filters: MessageFilter
   );
 }
 
-export function MessageResults({ messages, term }: { messages: SavedMessage[] | MessageHit[]; term: string }) {
+export function MessageResults({ messages, term, showFiles = false }: {
+  messages: SavedMessage[] | MessageHit[]; term: string; showFiles?: boolean;
+}) {
   const now = useNow(60000);
   const match = useSearchPattern(term);
   const highlight = (text: string, compact = false) => highlightMatch(text, match, compact ? { before: 10 } : undefined);
@@ -65,10 +68,13 @@ export function MessageResults({ messages, term }: { messages: SavedMessage[] | 
                   {" · "}<time dateTime={date} title={fullDateTime(date)}>{savedList && "Saved "}{relativeTime(date, now)}</time>
                 </span>
                 {m.preview && <span className="saved-preview" dir="auto">{highlight(m.preview)}</span>}
-                {file && <span className="saved-files" title={m.filenames.join(", ")}>
-                  <IconAttach aria-hidden /><bdi>{highlight(file, true)}</bdi>
-                  {m.filenames.length > 1 && <span>+{m.filenames.length - 1}</span>}
-                </span>}
+                {file && (showFiles ? m.filenames : [file]).map((name, index) => (
+                  <span key={index} className={showFiles ? "saved-files full" : "saved-files"}
+                    title={showFiles ? name : m.filenames.join(", ")}>
+                    <IconAttach aria-hidden /><FileName name={name} match={match} compact={!showFiles} />
+                    {!showFiles && m.filenames.length > 1 && <span>+{m.filenames.length - 1}</span>}
+                  </span>
+                ))}
               </span>
             </Link>
             <BookmarkButton id={m.id} saved={savedList || m.saved} />
