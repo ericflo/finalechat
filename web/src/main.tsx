@@ -131,32 +131,20 @@ function registerServiceWorker() {
         // Service worker is an enhancement; the app works without it.
       });
   });
-  // A rolling deploy can serve a fresh index with assets the old replica no
-  // longer has; one reload picks the matching pair up.
-  window.addEventListener(
-    "error",
-    (ev) => {
-      const target = ev.target as HTMLElement | null;
-      if (!target || !(target instanceof HTMLScriptElement || target instanceof HTMLLinkElement)) return;
-      try {
-        if (sessionStorage.getItem("fc.reloaded") === "1") return;
-        sessionStorage.setItem("fc.reloaded", "1");
-      } catch {
-        return;
-      }
-      window.location.reload();
-    },
-    true,
-  );
 }
 
-registerServiceWorker();
-
-createRoot(document.getElementById("root") as HTMLElement).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-    <ToastHost />
-  </StrictMode>,
-);
+// Module scripts run after blocking stylesheets settle. If a deployment
+// served mismatched files, leave the standalone recovery panel in place
+// instead of mounting an unstyled app or accepting input just before retry.
+if (getComputedStyle(document.documentElement).getPropertyValue("--bg")) {
+  registerServiceWorker();
+  document.getElementById("startup")?.remove();
+  createRoot(document.getElementById("root") as HTMLElement).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+      <ToastHost />
+    </StrictMode>,
+  );
+}

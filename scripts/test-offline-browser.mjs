@@ -52,6 +52,60 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = 'http://127.0.0.1:' + server.address().port;
 const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 try {
+  // On the first visit no worker is present to retry a stale replica's
+  // 404. The shell must recover even if main itself never executes.
+  for (const [name, width, height] of [['desktop', 1280, 900], ['phone', 390, 844]]) {
+    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block', colorScheme: name === 'phone' ? 'dark' : 'light' });
+    page.setDefaultTimeout(6000);
+    const url = base + '/?filter=all#unread';
+    const initial = name === 'desktop' ? 'main' : 'style';
+    let failure = initial;
+    let documents = 0;
+    await page.route('**/*', route => {
+      const request = route.request();
+      if (request.isNavigationRequest()) documents++;
+      const path = new URL(request.url()).pathname;
+      const style = path.endsWith('.css');
+      const entry = path.startsWith('/assets/main-') && path.endsWith('.js');
+      if (failure && (failure === 'style' ? style : entry)) {
+        if (failure !== 'persistent') failure = '';
+        return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Missing asset' });
+      }
+      return route.continue();
+    });
+    await page.goto(url);
+    const item = page.locator('.inbox').getByText(thread.title, { exact: true }).first();
+    await item.waitFor();
+    assert.equal(page.url(), url);
+    assert.equal(documents, 2, initial + ' should recover with one reload');
+    assert.equal(await page.locator('.inbox').evaluate(el => getComputedStyle(el).display), 'flex');
+    failure = 'persistent';
+    await page.reload();
+    const retry = page.getByRole('link', { name: 'Try again' });
+    await page.getByText('Finalechat couldn’t load.').waitFor();
+    assert.equal(documents, 4, 'one more retry allowed after a successful boot');
+    const file = path.join(shots, name + '-recovery.png');
+    await page.screenshot({ path: file, animations: 'disabled' });
+    console.log(file);
+    failure = '';
+    await retry.click();
+    await item.waitFor();
+    assert.equal(page.url(), url);
+    assert.equal(documents, 5);
+    // Never loop if the browser denies the reload guard.
+    await page.addInitScript(() => Object.defineProperty(window, 'sessionStorage', {
+      get() { throw new DOMException('Storage disabled', 'SecurityError'); },
+    }));
+    failure = 'persistent';
+    await page.reload();
+    await page.getByText('Finalechat couldn’t load.').waitFor();
+    assert.equal(documents, 6);
+    failure = '';
+    await retry.click();
+    await item.waitFor();
+    assert.equal(documents, 7);
+    await page.close();
+  }
   for (const [name, width, height] of [['phone',390,844], ['tablet',820,1180], ['desktop',1280,900]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop' });
     page.setDefaultTimeout(7000);
