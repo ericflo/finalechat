@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
-import { Avatar, ConfirmSheet, CopyButton, copyCode, Linkified, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBranch, IconChevron, IconClock, IconClose, IconCoins, IconCopy, IconCpu, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconServer, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { api } from "../lib/api";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -21,6 +21,7 @@ import { InspectMessage } from "../components/InspectMessage";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { relayBlocked } from "../lib/inbox";
 import { LinkedMessage, locateMessage, MessageLink, messagePath, useLinkedMessage } from "../components/LinkedMessage";
+import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
@@ -48,6 +49,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const hasFiles = useStore(s => s.attachmentsEnabled) || messages?.some(m => m.attachments?.length);
   const [relayMenu, setRelayMenu] = useState(false);
   const [stopOpen, setStopOpen] = useState<false | "stop" | "archive">(false);
+  const [details, setDetails] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
@@ -375,10 +377,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       {settingsOpen && <ThreadSettingsPanel thread={id} onClose={() => navigate(`/t/${id}`)} />}
       <TopBar
         title={
-          <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, maxWidth: "100%" }}>
-            <span style={{ minWidth: 0, flex: "0 1 auto", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</span>
-            {thread?.muted && <IconBellOff style={{ width: 14, height: 14, color: "var(--text-3)", flex: "none" }} />}
-          </span>
+          thread ? (
+            <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
+              <span>{title}</span>
+              {thread.muted && <IconBellOff aria-label="Muted" />}
+              <IconChevron aria-hidden />
+            </button>
+          ) : title
         }
         subtitle={subtitle}
         backTo="/"
@@ -408,10 +413,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         below={finding ? (
           <ThreadSearch items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
         ) : thread ? (
-          <>
-            <ThreadDescription thread={thread} onRename={() => setRenaming(true)} />
-            <MetaStrip thread={thread} lead={relay ? <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></> : null} />
-          </>
+          <ThreadOverview thread={thread} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
+            lead={relay ? <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></> : null} />
         ) : null}
       />
       <div ref={listRef} className="messages" onClick={copyCode}>
@@ -602,17 +605,10 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           }}
         />
       )}
-      {renaming && thread && (
-        <RenameSheet
-          thread={thread}
-          onClose={() => setRenaming(false)}
-          onSave={(patch) => {
-            setRenaming(false);
-            if (Object.keys(patch).length === 0) return;
-            updateThread(id, patch).catch((e) => toast(e.message, "error"));
-          }}
-        />
+      {details && thread && (
+        <ThreadDetails thread={thread} onClose={() => setDetails(false)} onRename={() => { setDetails(false); setRenaming(true); }} />
       )}
+      {renaming && thread && <RenameSheet key={`rename-${id}`} thread={thread} onClose={() => setRenaming(false)} />}
     </div>
   );
 }
@@ -634,189 +630,6 @@ function sessionEnded(messages: Message[] | undefined, questions: Question[] | u
     return true;
   }
   return !!t && t.preview_sender === "system" && /session (ended|finished|stopped|was interrupted)|finished this session/i.test(t.preview);
-}
-
-// Reserved meta keys agents may set; rendered as compact chips under the title.
-const metaChips: { key: string; alt?: string; icon: (p: React.SVGProps<SVGSVGElement>) => React.ReactElement; format?: (v: unknown) => string }[] = [
-  { key: "host", alt: "hostname", icon: IconServer },
-  { key: "cwd", icon: IconFolder, format: (v) => String(v).replace(/^\/(?:home|Users)\/[^/]+/, "~") },
-  { key: "branch", icon: IconBranch },
-  { key: "model", icon: IconCpu, format: (v) => String(v).split("/").pop() ?? String(v) },
-  { key: "cost_usd", icon: IconCoins, format: (v) => (typeof v === "number" ? (v >= 1 ? `$${v.toFixed(2)}` : v > 0 ? `$${v.toFixed(3)}` : "$0") : String(v)) },
-  { key: "tokens", icon: IconCpu, format: (v) => (typeof v === "number" ? `${v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1000 ? (v / 1000).toFixed(0) + "k" : v} tok` : String(v)) },
-];
-
-/** The reserved meta chips, after `lead` (the relay badge) when there is one. */
-function MetaStrip({ thread, lead }: { thread: Thread; lead?: React.ReactNode }) {
-  const chips = metaChips
-    .flatMap((c) => {
-      const raw = thread.meta[c.key] ?? (c.alt ? thread.meta[c.alt] : undefined);
-      if (raw === undefined || raw === null || raw === "") return [];
-      const text = c.format ? c.format(raw) : String(raw);
-      let hint = `${c.key}: ${raw}`;
-      // The folder chip is where the agent works now; when that has moved
-      // away from the project it was started in, the hover text says so.
-      const project = thread.meta.project;
-      if (c.key === "cwd" && typeof project === "string" && project !== "" && project !== raw) hint += ` · project: ${project}`;
-      return [{ key: c.key, icon: c.icon, text, hint }];
-    });
-  if (chips.length === 0 && !lead) return null;
-  return (
-    <div className="meta-strip">
-      {lead}
-      {chips.map((c) => {
-        const Icon = c.icon;
-        return (
-          <span key={c.key} className="meta-chip" title={c.hint}>
-            <Icon /> {c.text}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** The thread's summary (`description`, falling back to its `summary` alias). */
-function threadDescription(t: Thread): string {
-  return (t.description || t.summary || "").trim();
-}
-
-/** The thread summary shown under the header: a single line by default with
- * a more/less toggle when it runs longer. Editing lives in the rename sheet
- * behind the one pencil; empty threads show an "Add a summary…" shortcut. */
-function ThreadDescription({ thread, onRename }: { thread: Thread; onRename: () => void }) {
-  const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-  const textRef = useRef<HTMLSpanElement>(null);
-  const desc = threadDescription(thread);
-  useEffect(() => {
-    setExpanded(false);
-  }, [thread.id]);
-  useEffect(() => {
-    if (!desc) return;
-    if (expanded) {
-      setOverflowing(true);
-      return;
-    }
-    const measure = () => {
-      const el = textRef.current;
-      setOverflowing(!!el && el.scrollWidth > el.clientWidth + 1);
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [desc, expanded, thread.id]);
-  const toggle = () => {
-    if (overflowing) setExpanded((e) => !e);
-  };
-  return (
-    <div style={{ padding: "0 12px 8px", maxWidth: 760, margin: "0 auto", display: "flex", alignItems: "center", flexWrap: "nowrap", gap: 4, minWidth: 0 }}>
-      {desc ? (
-        // Not a button: the summary can carry links, and a link cannot sit
-        // inside one. A tap anywhere but a link still toggles; "more/less"
-        // is the control for keyboards and screen readers.
-        <div
-          onClick={toggle}
-          title={overflowing ? (expanded ? "Show less" : "Show more") : undefined}
-          style={{ flex: 1, minWidth: 0, overflow: "hidden", textAlign: "left", cursor: overflowing ? "pointer" : "default", fontSize: 13, lineHeight: 1.4, color: "var(--text-2)", display: "flex", alignItems: expanded ? "flex-start" : "center", flexWrap: "nowrap", gap: 6 }}
-        >
-          <span
-            ref={textRef}
-            style={expanded ? { flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" } : { flex: 1, minWidth: 0, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-          >
-            <Linkified text={desc} />
-          </span>
-          {overflowing && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggle();
-              }}
-              aria-label={expanded ? "Collapse thread summary" : "Expand thread summary"}
-              aria-expanded={expanded}
-              style={{ flex: "none", color: "var(--text-3)", whiteSpace: "nowrap", lineHeight: 1.4 }}
-            >
-              {expanded ? "less " : "more "}
-              <IconDown style={{ width: 12, height: 12, verticalAlign: -1, transform: expanded ? "rotate(180deg)" : undefined }} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onRename}
-          style={{ flex: 1, background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", fontSize: 13, color: "var(--text-3)", fontStyle: "italic" }}
-        >
-          Add a summary…
-        </button>
-      )}
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Rename thread"
-        title="Rename thread"
-        onClick={onRename}
-        style={{ flex: "none", alignSelf: "center", width: 28, height: 28, borderRadius: 8 }}
-      >
-        <IconEdit aria-hidden="true" style={{ width: 14, height: 14 }} />
-      </button>
-    </div>
-  );
-}
-
-/** Title and summary. Agents keep both current as the work moves; anything
- * the user writes here is theirs and stays (the server pins it) until they
- * clear the field. Only a field the user changed is sent, so saving a new
- * title does not also freeze the summary. */
-function RenameSheet({ thread, onClose, onSave }: { thread: Thread; onClose: () => void; onSave: (patch: { title?: string; description?: string }) => void }) {
-  const initialTitle = thread.title;
-  const initialDescription = thread.description || thread.summary || "";
-  const [title, setTitle] = useState(initialTitle);
-  const [description, setDescription] = useState(initialDescription);
-  const titleMine = title.trim() !== initialTitle.trim() ? title.trim() !== "" : !!thread.title_pinned;
-  const descriptionMine = description.trim() !== initialDescription.trim() ? description.trim() !== "" : !!thread.description_pinned;
-  const note = (mine: boolean, what: string) => (mine ? `Yours: the agent leaves this ${what} alone. Clear it to hand it back.` : `The agent keeps this ${what} current. Write your own and it stays.`);
-  return (
-    <Sheet onClose={onClose} label="Rename thread">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const patch: { title?: string; description?: string } = {};
-          if (title.trim() !== initialTitle.trim()) patch.title = title.trim();
-          if (description.trim() !== initialDescription.trim()) patch.description = description.trim();
-          onSave(patch);
-        }}
-        style={{ padding: "4px 6px" }}
-      >
-        <div className="field">
-          <label htmlFor="rename">Thread title</label>
-          <input id="rename" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} />
-          <div className="help">{note(titleMine, "title")}</div>
-        </div>
-        <div className="field">
-          <label htmlFor="rename-desc">Summary</label>
-          <textarea
-            id="rename-desc"
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            maxLength={2000}
-            placeholder="What is this thread about?"
-          />
-          <div className="help">{note(descriptionMine, "summary")}</div>
-        </div>
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn primary">
-            Save
-          </button>
-        </div>
-      </form>
-    </Sheet>
-  );
 }
 
 /** Bodies taller than this collapse behind "Show all" so one log dump does not bury the thread. */
