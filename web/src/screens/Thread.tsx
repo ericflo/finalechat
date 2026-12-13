@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MessageBody } from "../components/MessageBody";
+import { ChooseUnread, MarkUnreadButton, MarkUnreadSheet } from "../components/MarkUnread";
 import { useMarkdownActions } from "../components/MarkdownActions";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
@@ -77,6 +78,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [unreadError, setUnreadError] = useState(false);
+  const [unreadFrom, setUnreadFrom] = useState<Message | null>(null);
+  const closeUnread = useCallback(() => setUnreadFrom(null), []);
   const [searchThread, setSearchThread] = useState<string | null>(null);
   const [match, setMatch] = useState<string | null>(null);
   const finding = searchThread === id;
@@ -180,12 +183,14 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
   // Mark as read when viewing and new agent messages arrive while visible.
   useEffect(() => {
-    if (!thread || !loaded || !boundary) return;
+    // The unread write can echo over the live stream before Back leaves
+    // the thread. Don't acknowledge those messages again while choosing.
+    if (!thread || !loaded || !boundary || unreadFrom) return;
     // During a Back transition the old screen can remain mounted after
     // the browser has already switched to the inbox.
     if (matchPath("/t/:id", location.pathname)?.id !== id) return;
     if (thread.unread_count > 0 && document.visibilityState === "visible") void markRead(id);
-  }, [id, thread, loaded, boundary]);
+  }, [id, thread, loaded, boundary, unreadFrom]);
 
   // Questions that belong to history not loaded yet but stay in view
   // (pending, or opened from elsewhere), so answering one does not make it
@@ -531,7 +536,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       <div ref={listRef} className="messages" onClick={markdown.onClick}
         data-reading-thread={loaded && !atBottom && !finding && !highlightMessage && !highlightQuestion ? id : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
-        {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
+        <ChooseUnread.Provider value={setUnreadFrom}>
+          {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
             <LinkedMessage
               key={focusedMessage.id}
               selected={focusedMessage}
@@ -546,52 +552,54 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
               )}
             />
           )}
-        {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
-        {hasOlder && !moreUnread && (
-          <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={() => void loadOlder()}>
-            {loadingOlder ? "Loading…" : "Load earlier messages"}
-          </button>
-        )}
-        {!loaded && (load === "error" && error
-          ? <ThreadRecovery error={error} retry={retry} />
-          : <ThreadLoading />)}
-        {loaded && items.length === 0 && (
-          <div className="empty">
-            <h2>Nothing here yet</h2>
-            <p>Messages from the agent will appear here, and you can reply below.</p>
-          </div>
-        )}
-        {items.map((it, i) => {
-          const prev = items[i - 1];
-          const next = items[i + 1];
-          const showDay = !prev || !sameDay(prev.at, it.at);
-          const grouped = !showDay && i !== newIndex && groupedWith(prev, it);
-          const showMeta = i + 1 === newIndex || !groupedWith(it, next);
-          return (
-            <div key={itemKey(it)} style={{ display: "contents" }}>
-              {showDay && <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>}
-              {i === newIndex && boundary && (
-                <div ref={dividerRef} tabIndex={-1} className="unread-start">
-                  <div className="new-divider">
-                    {moreUnread && `Latest ${boundary.count - earlierUnread} of `}
-                    {boundary.count} new {boundary.count === 1 ? "message" : "messages"}
-                  </div>
-                  {moreUnread && unreadError && <p role="status">Could not load older messages</p>}
-                  {moreUnread && (
-                    <button type="button" aria-disabled={loadingOlder} onClick={() => void loadOlder(true)}>
-                      <IconDown aria-hidden />{loadingOlder ? "Loading…" : "Show earlier updates"}
-                    </button>
-                  )}
-                </div>
-              )}
-              {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
+          {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
+          {hasOlder && !moreUnread && (
+            <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={() => void loadOlder()}>
+              {loadingOlder ? "Loading…" : "Load earlier messages"}
+            </button>
+          )}
+          {!loaded && (load === "error" && error
+            ? <ThreadRecovery error={error} retry={retry} />
+            : <ThreadLoading />)}
+          {loaded && items.length === 0 && (
+            <div className="empty">
+              <h2>Nothing here yet</h2>
+              <p>Messages from the agent will appear here, and you can reply below.</p>
             </div>
-          );
-        })}
+          )}
+          {items.map((it, i) => {
+            const prev = items[i - 1];
+            const next = items[i + 1];
+            const showDay = !prev || !sameDay(prev.at, it.at);
+            const grouped = !showDay && i !== newIndex && groupedWith(prev, it);
+            const showMeta = i + 1 === newIndex || !groupedWith(it, next);
+            return (
+              <div key={itemKey(it)} style={{ display: "contents" }}>
+                {showDay && <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>}
+                {i === newIndex && boundary && (
+                  <div ref={dividerRef} tabIndex={-1} className="unread-start">
+                    <div className="new-divider">
+                      {moreUnread && `Latest ${boundary.count - earlierUnread} of `}
+                      {boundary.count} new {boundary.count === 1 ? "message" : "messages"}
+                    </div>
+                    {moreUnread && unreadError && <p role="status">Could not load older messages</p>}
+                    {moreUnread && (
+                      <button type="button" aria-disabled={loadingOlder} onClick={() => void loadOlder(true)}>
+                        <IconDown aria-hidden />{loadingOlder ? "Loading…" : "Show earlier updates"}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
+              </div>
+            );
+          })}
+        </ChooseUnread.Provider>
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
       <SwipeReply key={`swipe-${id}`} list={listRef} />
+      {unreadFrom && <MarkUnreadSheet message={unreadFrom} backTo={backTo} onClose={closeUnread} />}
       {!finding && loaded && items.length > 0 && (
         <ThreadJump list={listRef} atBottom={atBottom} arrivals={arrivals} onCatchUp={() => setUnseen(null)} onLatest={scrollToBottom}>
           <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined} loading={loadingOlder} />
@@ -721,6 +729,7 @@ function MessageFooter({ m, showMeta, inspectThread, children, detail, receipt }
         {!outgoing && bookmark}
         {children}
         <MessageLink message={m} />
+        {!outgoing && <MarkUnreadButton message={m} />}
         {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
         {outgoing && bookmark}
       </div>

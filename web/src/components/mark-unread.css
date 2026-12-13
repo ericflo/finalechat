@@ -1,0 +1,8 @@
+.unread-excerpt {
+  margin: 14px 0; padding: 10px 13px; border-left: 3px solid var(--accent);
+  background: var(--accent-soft); border-radius: 3px 12px 12px 3px; font-size: 15px;
+}
+.unread-excerpt time { display: block; color: var(--accent-strong); font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.unread-excerpt div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.unread-confirm [role="alert"] { color: var(--red-text); }
+.unread-confirm .btn.primary { flex: 1.4; }

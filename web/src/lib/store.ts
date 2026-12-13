@@ -824,6 +824,20 @@ export async function loadOlderMessages(id: string, limit = 100): Promise<number
   return res.messages.length;
 }
 
+// The opening receipt can still be on the wire when the reader chooses
+// an earlier message. Send that explicit change after all prior receipts.
+const pendingReads = new Map<Promise<unknown>, string>();
+
+function applyReadReceipt(thread: Thread, source: RestSource, before: Thread | undefined) {
+  const current = state.threads[thread.id];
+  // A live event with this same server marker already reflects the write.
+  // It can include additional messages or a newer preview. A deleted
+  // thread should also stay gone when the response finally arrives.
+  if (current && (current === before || current.last_read_at !== thread.last_read_at)) {
+    upsertThreads([thread], source);
+  }
+}
+
 export async function markRead(id: string): Promise<void> {
   const t = state.threads[id];
   if (!t || t.unread_count === 0) return;
@@ -831,9 +845,12 @@ export async function markRead(id: string): Promise<void> {
   set((s) => ({ threads: { ...s.threads, [id]: { ...t, unread_count: 0, last_read_at: new Date(serverNow()).toISOString() } } }));
   try {
     const source = rest();
-    const res = await api.markRead(id);
+    const before = state.threads[id];
+    const request = api.markRead(id);
+    pendingReads.set(request, id);
+    const res = await request.finally(() => pendingReads.delete(request));
     if (source.session !== session) return;
-    upsertThreads([res.thread], source);
+    applyReadReceipt(res.thread, source, before);
     const counts = await api.counts();
     if (source.session === session) applyCounts(counts.counts);
   } catch {
@@ -842,10 +859,15 @@ export async function markRead(id: string): Promise<void> {
 }
 
 export async function markUnread(id: string, message?: string): Promise<void> {
+  const started = session;
+  const reads = [...pendingReads].filter(([, thread]) => thread === id);
+  if (reads.length) await Promise.allSettled(reads.map(([request]) => request));
+  if (started !== session) return;
   const source = rest();
+  const before = state.threads[id];
   const res = await api.markUnread(id, message);
   if (source.session !== session) return;
-  upsertThreads([res.thread], source);
+  applyReadReceipt(res.thread, source, before);
   void refreshCounts(source);
 }
 
