@@ -496,6 +496,31 @@ try {
     await back.click();
     await rows.first().waitFor();
     assert.equal(await drafts.count(), 0);
+    // Hits near the end of a clamped title, summary or preview should
+    // remain visible, even when a live status takes the usual preview slot.
+    threads = makeThreads();
+    Object.assign(threads[0], { preview: 'We verified the fix on staging before trying it on the production cluster.', unread_count: 1 });
+    Object.assign(threads[1], { preview: 'Are we ready to sign off on the build in staging?', ...describe('Promoting the new release. The last checks are complete.') });
+    Object.assign(threads[2], { preview: 'The beta docs now use updated screenshots of search and a link to the staging guide.' });
+    Object.assign(threads[3], { title: 'Generate billing exports and reconcile weekly payment summaries for the trial accounts on staging', ...describe('First test export looks good.') });
+    Object.assign(threads[4], describe('Testing how variations of the same query perform across multiple teams. The latest check ran twice against anonymized production data using our new ranking algorithm and the results now match staging.'));
+    Object.assign(threads[5], { external_id: 'work:01a07a60-6dab-780a-bf4d-20ef15c0d7d7:01a07a60-6dab-780a-bf4d-20ef15c0d7d7:staging:04' });
+    await page.goto(base + '/');
+    await search.fill('staging');
+    await page.getByText('6 matches · Includes archived').waitFor();
+    await row('Checkout race fix').locator('.live-text').waitFor();
+    for (const w of name === 'phone' ? [320, width] : [width]) {
+      await page.setViewportSize({ width: w, height });
+      const visible = await rows.evaluateAll(els => els.map(el => {
+        const mark = el.querySelector('mark');
+        if (!mark) return 'missing';
+        const box = mark.closest('.thread-title,.thread-match,.thread-summary,.foot-text,.thread-agent').getBoundingClientRect();
+        const rect = mark.getBoundingClientRect();
+        return rect.bottom <= box.bottom + 2 && rect.left >= box.left - 1 && rect.right <= box.right + 1 ? mark.textContent : 'clipped';
+      }));
+      assert.deepEqual(visible, Array(6).fill('staging'), 'visible matches at ' + w);
+      await page.screenshot({path: path.join(shots, w + '-matches.png'), fullPage: true, animations: 'disabled'});
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);

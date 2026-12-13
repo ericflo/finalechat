@@ -4,20 +4,14 @@ import type { MessageHit, SavedMessage } from "../lib/types";
 import { BookmarkButton } from "./BookmarkButton";
 import { Avatar, Link } from "./Common";
 import { IconAttach } from "./Icons";
+import { highlightMatch } from "./highlightMatch";
 import { messagePath } from "./LinkedMessage";
 import "./message-results.css";
 
 export function MessageResults({ messages, term }: { messages: SavedMessage[] | MessageHit[]; term: string }) {
   const now = useNow(60000);
   const match = useMemo(() => term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : null, [term]);
-  const highlight = (text: string, compact = false) => {
-    const hit = match?.exec(text);
-    if (!hit) return text;
-    const before = text.slice(0, hit.index);
-    // Keep a late match visible even in a narrow title or a long filename.
-    const prefix = compact && before.length > 12 ? "…" + Array.from(before).slice(-10).join("") : before;
-    return <>{prefix}<mark>{hit[0]}</mark>{text.slice(hit.index + hit[0].length)}</>;
-  };
+  const highlight = (text: string, compact = false) => highlightMatch(text, match, compact ? { before: 10 } : undefined);
 
   return (
     <ul className="saved-list">

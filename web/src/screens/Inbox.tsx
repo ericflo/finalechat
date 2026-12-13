@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar, ConfirmSheet, CopyButton, Link, Sheet } from "../components/Common";
+import { highlightMatch } from "../components/highlightMatch";
 import {
   IconAlert,
   IconArchive,
@@ -815,11 +816,7 @@ function ThreadRow({
     },
   };
 
-  const highlight = (text: string) => {
-    const found = match?.exec(text);
-    if (!found) return text;
-    return <>{text.slice(0, found.index)}<mark>{found[0]}</mark>{text.slice(found.index + found[0].length)}</>;
-  };
+  const highlight = (text: string) => highlightMatch(text, match, { before: 46, wide: 104 });
   const preview = (
     <>
       {t.preview_sender === "user" && <span dir="ltr" className="who">You: </span>}
@@ -837,7 +834,7 @@ function ThreadRow({
           {t.pending_questions > 1 ? `${t.pending_questions} questions` : "Asked"}
           {t.preview_sender === "question" && t.preview ? ": " : ""}
         </span>
-        {t.preview_sender === "question" ? t.preview : ""}
+        {t.preview_sender === "question" ? highlight(t.preview) : ""}
       </span>
     );
   } else if (activity && !needs) {
@@ -857,8 +854,19 @@ function ThreadRow({
   }
 
   const title = threadTitle(t);
-  const agent = showAgent && t.title && t.agent;
+  const agent = (showAgent || match?.test(t.agent)) && t.title && t.agent;
   const archivedMatch = match && archived;
+  // Live status or a pending question can occupy the line that would
+  // otherwise explain the hit. Show that excerpt once, alongside the status.
+  const showsPreview = !summary || (needs ? t.preview_sender === "question" : unread && !activity);
+  let extra: React.ReactNode = null;
+  if (match && !match.test(title) && !match.test(summary) && !match.test(t.agent)) {
+    if (match.test(t.preview)) {
+      if (!showsPreview) extra = preview;
+    } else if (t.external_id && match.test(t.external_id)) {
+      extra = <><span className="match-label">ID</span> <bdi>{highlightMatch(t.external_id, match, { before: 12 })}</bdi></>;
+    }
+  }
   const className = `thread-row ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
   const content = (
     <div className="thread-main">
@@ -866,11 +874,11 @@ function ThreadRow({
         <div className="thread-labels">
           <div className="thread-name">
             {t.starred && <ThreadStar />}
-            <span dir="auto" className="thread-title" title={title}>{highlight(title)}</span>
+            <span dir="auto" className="thread-title" title={title}>{highlightMatch(title, match, { before: 16, wide: 94, keepStart: 20 })}</span>
           </div>
           {(agent || session || archivedMatch || t.muted) && (
             <span className="thread-context">
-              {agent && <bdi className="thread-agent" title={agent}>{highlight(agent)}</bdi>}
+              {agent && <bdi className="thread-agent" title={agent}>{highlightMatch(agent, match, { before: 7 })}</bdi>}
               {session && <SessionMark relay={relayed} stopping={stopping} />}
               {archivedMatch && <span className="pill muted">Archived</span>}
               {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
@@ -900,13 +908,7 @@ function ThreadRow({
           <em>No messages yet</em>
         )}
       </div>
-      {match && !match.test(threadTitle(t)) && !match.test(summary) && (
-        <div className="thread-match">
-          {summary && match.test(t.preview) && !unread && !needs ? preview :
-            !showAgent && match.test(t.agent) ? highlight(t.agent) :
-              t.external_id && match.test(t.external_id) ? highlight(t.external_id) : null}
-        </div>
-      )}
+      {extra && <div className="thread-match" dir="auto">{extra}</div>}
       {foot && <div className="thread-foot">{foot}</div>}
       {draft && (
         <div className="thread-draft" data-kind={draft.kind}>
