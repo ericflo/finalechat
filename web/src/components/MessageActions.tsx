@@ -1,17 +1,21 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { messageQuote } from "../lib/messageQuote";
+import { BookmarkButton, useBookmark } from "./BookmarkButton";
 import { goBack, historyEntryKey } from "../lib/router";
 import { markUnread, onMessageRemoved, toast } from "../lib/store";
-import { fullDateTime } from "../lib/time";
+import { fullDateTime, shortTime } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
 import { CopyButton, ManualCopy, Sheet } from "./Common";
-import { IconLink, IconMore, IconUnread } from "./Icons";
+import { IconBookmark, IconLink, IconMore, IconReply, IconUnread } from "./Icons";
 import { InspectMessage } from "./InspectMessage";
 import { messagePath } from "./LinkedMessage";
 import "./message-actions.css";
 
-export type MessageCopy = { text: string; label: string };
+type Reply = { onReply: (quote: string) => void; label: string; fallback: string };
+type MessageCopy = { text: string; label: string };
 type Tools = { message: Message; copy?: MessageCopy; inspectThread?: Thread };
-export type MessageMenu = Tools & { mode: "more" | "unread" };
+export type MessageMenu = Tools & { mode: "more" | "unread"; reply?: { label: string; run: () => void } };
 type Open = (menu: MessageMenu) => void;
 const Actions = createContext<{ direct: boolean; open: Open } | null>(null);
 
@@ -46,28 +50,74 @@ function Copies({ message, copy, onResult }: Tools & { onResult?: (fallback: str
   );
 }
 
-export function MessageTools(props: Tools) {
-  const actions = useContext(Actions);
-  const { message, inspectThread } = props;
-  if (actions && !actions.direct) {
-    return (
-      <button className="message-action message-more" type="button" aria-label="More message actions"
-        aria-haspopup="dialog" onClick={() => actions.open({ ...props, mode: "more" })}>
-        <IconMore aria-hidden />
-      </button>
-    );
-  }
+function TouchActions({ open, reply, ...tools }: Tools & { open: Open; reply?: Reply }) {
+  const { message } = tools;
+  const saved = useBookmark(message.id, message.saved);
+  const time = fullDateTime(message.created_at);
   return (
-    <>
-      <Copies {...props} />
-      {actions && message.sender !== "user" && (
-        <button className="message-action mark-unread" type="button" title="Mark unread from here"
-          aria-label="Mark unread from here" aria-haspopup="dialog" onClick={() => actions.open({ ...props, mode: "unread" })}>
-          <IconUnread aria-hidden />
-        </button>
-      )}
-      {inspectThread && <InspectMessage message={message} thread={inspectThread} />}
-    </>
+    <button type="button" className="message-action message-more" aria-label="More message actions"
+      aria-description={saved ? "Saved · " + time : time} title={time} aria-haspopup="dialog"
+      data-reply={reply ? "" : undefined} onMouseDown={e => e.preventDefault()} onClick={e => {
+        // Opening a modal moves focus. Capture any selected passage first.
+        const quote = reply && messageQuote(e.currentTarget, reply.fallback);
+        open({ ...tools, mode: "more", message: { ...message, saved },
+          reply: reply && quote ? { label: reply.label, run: () => reply.onReply(quote) } : undefined });
+      }}>
+      <span>{saved && <IconBookmark className="saved-mark" aria-hidden fill="currentColor" />}<IconMore aria-hidden /></span>
+      <time dateTime={message.created_at}>{shortTime(message.created_at)}</time>
+    </button>
+  );
+}
+
+export function MessageFooter({ m, showMeta, inspectThread, copy, reply, detail, receipt }: {
+  m: Message; showMeta: boolean; inspectThread?: Thread; copy?: MessageCopy;
+  reply?: Reply; detail?: ReactNode; receipt?: ReactNode;
+}) {
+  const actions = useContext(Actions);
+  const touch = actions && !actions.direct;
+  const outgoing = m.sender === "user";
+  const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
+  const tools = { message: m, copy, inspectThread };
+  const meta = (
+    <div className={`msg-meta${showMeta ? "" : " intermediate"}`} title={fullDateTime(m.created_at)}>
+      {showMeta && detail}
+      {!touch && <time dateTime={m.created_at}>{shortTime(m.created_at)}</time>}
+    </div>
+  );
+  return (
+    <div className="message-footer">
+      {receipt}
+      {!outgoing && meta}
+      <div role="group" aria-label="Message actions" className="message-actions">
+        {touch ? <TouchActions {...tools} open={actions.open} reply={reply} /> : (
+          <>
+            {!outgoing && bookmark}
+            {reply && (
+              <button type="button" className="message-action labeled" data-reply aria-label={reply.label}
+                title="Reply to the message or selected text" onMouseDown={e => e.preventDefault()}
+                onClick={e => {
+                  const quote = messageQuote(e.currentTarget, reply.fallback);
+                  if (!quote) return;
+                  window.getSelection()?.removeAllRanges();
+                  reply.onReply(quote);
+                }}>
+                <IconReply aria-hidden /> Reply
+              </button>
+            )}
+            <Copies {...tools} />
+            {actions && !outgoing && (
+              <button className="message-action mark-unread" type="button" title="Mark unread from here"
+                aria-label="Mark unread from here" aria-haspopup="dialog" onClick={() => actions.open({ ...tools, mode: "unread" })}>
+                <IconUnread aria-hidden />
+              </button>
+            )}
+            {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
+            {outgoing && bookmark}
+          </>
+        )}
+      </div>
+      {outgoing && meta}
+    </div>
   );
 }
 
@@ -130,6 +180,16 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
         ) : more ? (
           <>
             <fieldset ref={tools} disabled={busy}>
+              {menu.reply && (
+                <button type="button" className="item" aria-label={menu.reply.label} onClick={() => {
+                  // Restore document scroll before focusing the composer,
+                  // while still in this tap so the phone keyboard can open.
+                  flushSync(onClose);
+                  window.getSelection()?.removeAllRanges();
+                  menu.reply?.run();
+                }}><IconReply aria-hidden /> Reply</button>
+              )}
+              <BookmarkButton id={message.id} saved={message.saved} onChoose={onClose} />
               <Copies {...menu} onResult={text => {
                 if (!present.current || tools.current?.disabled) return;
                 if (text === null) onClose();

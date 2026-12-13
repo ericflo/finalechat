@@ -6,7 +6,36 @@
 .message-action-preview div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .message-options [role="alert"] { color: var(--red-text); }
 .message-options .btn.primary { flex: 1.4; }
-.message-more svg { transform: rotate(90deg); }
+/* A single touch target carries the time, bookmark state and menu.
+   Rich content and delivery receipts keep a full-width line. */
+.message-footer .msg-meta:empty { display: none; }
+.message-footer .message-more {
+  width: auto; min-width: 52px; min-height: 44px; gap: 5px; padding-inline: 4px;
+  font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-2);
+}
+.message-more > span { display: inline-flex; gap: 3px; align-items: center; }
+.message-more time { white-space: nowrap; }
+.message-more .saved-mark { color: var(--accent-strong); width: 14px; height: 14px; }
+.message-more svg:last-child { transform: rotate(90deg); }
+
+/* Short exchanges share a line with their controls. On desktop the
+   toolbar wraps as a unit if it runs out of room. On touch the text
+   can wrap to leave room for the smaller time button. */
+.msg.inline-tools:not(:has(.code-block, .table-block)) {
+  flex-direction: row; align-items: center; max-width: 100%; gap: 0 5px;
+}
+.msg.inline-tools.user:not(:has(.code-block, .table-block)) { flex-direction: row-reverse; }
+.msg.inline-tools.agent .bubble:not(.has-media) { align-self: center; }
+.msg.inline-tools .bubble {
+  min-width: 0; padding: 6px 10px; border-radius: 14px; box-shadow: none; line-height: 1.43;
+}
+.msg.inline-tools .message-footer { flex: none; gap: 0; margin: 0; max-width: 100%; }
+.msg.inline-tools .message-more { flex-direction: column; gap: 1px; }
+.msg.inline-tools .msg-meta { margin-inline: 6px; }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .msg.inline-tools { flex-wrap: wrap; }
+  .msg.inline-tools .message-action.labeled { width: 34px; font-size: 0; gap: 0; }
+}
 .message-options fieldset { padding: 0; border: 0; margin: 0 -8px 12px; min-width: 0; }
 .message-options .item { gap: 14px; min-height: 50px; border-radius: 0; }
 .message-options .item svg { flex: none; color: var(--accent-strong); }

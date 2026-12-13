@@ -38,6 +38,18 @@ try {
       format: 'markdown', body: 'Build ' + (i + 312) + ' passed.', created_at: ago(48 - i), meta: {}, attachments: [],
     }));
     [
+      'The updated search is on staging.',
+      'How many results do I get on a small phone?',
+      'Seven full rows on a 390px phone. It used to fit three.',
+      'What if a reply is waiting?',
+      'You can answer without leaving the list.',
+      'Nice. Try it on a tablet too.',
+      'I tested both orientations with the keyboard up.',
+      'Any problems?',
+      'One. Rotation moved a draft offscreen.',
+      'Did it keep the text?',
+      'Yes, and the caret stayed where I left it.',
+      'Let’s ship that.',
       'Title matches now come first. The most recent conversation breaks a tie.',
       'How does that work on a phone?',
       'You can still see the project name when the title wraps.',
@@ -46,7 +58,8 @@ try {
       'What about keyboard navigation?',
       'Arrow keys move through the results, and Enter opens a conversation.',
       'Can we test it with dark mode?',
-    ].forEach((body, i) => { messages[38 + i].body = body; });
+    ].forEach((body, i) => { messages[26 + i].body = body; });
+    messages.at(-5).saved = true;
     const original = {
       id: 'original', thread_id: 'a', prompt: 'Which result should appear first?',
       options: [{ label: 'Exact title', description: 'Prefer a match in the conversation title.' }, { label: 'Newest' }],
@@ -119,6 +132,22 @@ try {
     mode = 'ok';
     await button('Try again').click();
     await page.locator('#message-m45').waitFor();
+    if (name === 'phone') await page.setViewportSize({ width: 390, height: 844 });
+    await page.mouse.move(0, 0);
+    const fit = await page.evaluate(async () => {
+      window.scrollTo(0, document.body.scrollHeight);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const top = document.querySelector('.topbar').getBoundingClientRect().bottom;
+      const bottom = document.querySelector('.composer').getBoundingClientRect().top;
+      const rows = [...document.querySelectorAll('.msg')];
+      return rows.filter(row => {
+        const rect = row.getBoundingClientRect();
+        return rect.top >= top && rect.bottom <= bottom;
+      }).length;
+    });
+    await capture('conversation');
+    assert.ok(fit >= ({ phone: 11, tablet: 18, desktop: 14 })[name], name + ' fits only ' + fit + ' messages');
+    if (name === 'phone') await page.setViewportSize({ width, height });
     const draft = page.locator('.composer textarea');
     await draft.fill('Keep the keyboard shortcuts.');
     await button('Back').click();

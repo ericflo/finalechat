@@ -515,7 +515,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 
 /* Thread view ------------------------------------------------------------- */
 .thread-page { display: flex; flex-direction: column; flex: 1; }
-.messages { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 8px; }
+.messages { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; }
 .day-divider { align-self: center; font-size: 12px; font-weight: 600; color: var(--text-3); background: var(--surface-2); border: 1px solid var(--border); padding: 3px 10px; border-radius: 999px; margin: 14px 0 6px; }
 .unread-start { margin: 10px 0 4px; text-align: center; border-radius: 6px; }
 .unread-start button {
@@ -579,7 +579,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   .msg:is(:hover, :focus-within) .message-actions { background: var(--surface); box-shadow: 0 0 0 1px var(--border), var(--shadow); }
 }
 .archive-choices { display: grid; gap: 8px; padding: 16px; }
-.msg.grouped { margin-top: -3px; }
+.msg.grouped { margin-top: -1px; }
 .msg.grouped .bubble { border-top-left-radius: 8px; }
 .msg.user.grouped .bubble { border-top-left-radius: var(--radius-lg); border-top-right-radius: 8px; }
 

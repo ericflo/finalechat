@@ -3,9 +3,8 @@ import { navigate } from "../lib/router";
 import { onBookmarkChange, saveMessage, toast } from "../lib/store";
 import { IconBookmark } from "./Icons";
 
-export function BookmarkButton({ id, saved = false }: { id: string; saved?: boolean }) {
+export function useBookmark(id: string, saved = false) {
   const [active, setActive] = useState(saved);
-  const [busy, setBusy] = useState(false);
   useEffect(() => setActive(saved), [id, saved]);
   // The surrounding rows of a private message link may not be in the
   // thread store. Reflect saves from other tabs in those rows as well.
@@ -13,6 +12,12 @@ export function BookmarkButton({ id, saved = false }: { id: string; saved?: bool
     if (change.id === id) setActive(change.saved);
   }), [id]);
 
+  return active;
+}
+
+export function BookmarkButton({ id, saved, onChoose }: { id: string; saved?: boolean; onChoose?: () => void }) {
+  const active = useBookmark(id, saved);
+  const [busy, setBusy] = useState(false);
   const change = async (next: boolean) => {
     setBusy(true);
     try {
@@ -29,9 +34,10 @@ export function BookmarkButton({ id, saved = false }: { id: string; saved?: bool
   };
   const label = active ? "Remove from saved messages" : "Save message";
   return (
-    <button type="button" className="message-action bookmark" aria-pressed={active} aria-label={label}
-      title={label} aria-busy={busy} disabled={busy} onClick={() => void change(!active)}>
+    <button type="button" className={onChoose ? "item" : "message-action bookmark"} aria-pressed={active} aria-label={label}
+      title={label} aria-busy={busy} disabled={busy} onClick={() => { onChoose?.(); void change(!active); }}>
       <IconBookmark aria-hidden fill={active ? "currentColor" : "none"} />
+      {onChoose && label}
     </button>
   );
 }

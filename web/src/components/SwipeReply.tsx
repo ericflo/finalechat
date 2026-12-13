@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { messageQuote } from "../lib/messageQuote";
 import { IconReply } from "./Icons";
 import "./swipe-reply.css";
 
@@ -6,7 +7,7 @@ const threshold = 64;
 
 /** One gesture handler for the whole transcript, including older pages.
  * Let the browser own scroll, text selection, pinch and edge navigation. */
-export function SwipeReply({ list }: { list: RefObject<HTMLDivElement | null> }) {
+export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement | null>; onReply?: (quote: string) => void }) {
   const cue = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const root = list.current;
@@ -70,8 +71,12 @@ export function SwipeReply({ list }: { list: RefObject<HTMLDivElement | null> })
         const dx = event.clientX - down.clientX;
         if (dragging && dx >= threshold && Math.abs(event.clientY - down.clientY) < dx &&
             root.contains(reply) && !window.getSelection()?.toString()) {
-          // Keep the button's quote extraction and synchronous keyboard focus.
-          reply.click();
+          // A swipe bypasses the menu. The practice area has a direct
+          // reply button and manages its own sample quote.
+          if (onReply) {
+            const quote = messageQuote(reply, "");
+            if (quote) onReply(quote);
+          } else reply.click();
         }
       };
       window.addEventListener("pointermove", move, options);
@@ -86,7 +91,7 @@ export function SwipeReply({ list }: { list: RefObject<HTMLDivElement | null> })
       cancel?.();
       root.removeEventListener("pointerdown", start);
     };
-  }, [list]);
+  }, [list, onReply]);
 
   return <span className="swipe-reply" ref={cue} aria-hidden><IconReply /></span>;
 }

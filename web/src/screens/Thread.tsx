@@ -1,18 +1,17 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MessageBody } from "../components/MessageBody";
-import { MessageActionProvider, MessageActionSheet, MessageTools, type MessageMenu, type MessageCopy } from "../components/MessageActions";
+import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
-import { BookmarkButton } from "../components/BookmarkButton";
 import { useReplyKeys } from "../lib/replyKeys";
 import { ReplyFailure } from "../components/ReplyFailure";
 import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib/reply";
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -24,7 +23,7 @@ import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
 import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
-import { compareTimestamps, dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
+import { compareTimestamps, dayLabel, sameDay } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
 import { ThreadSettingsPanel } from "../components/ThreadSettings";
@@ -624,7 +623,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
-      <SwipeReply key={`swipe-${id}`} list={listRef} />
+      <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}
       {!finding && loaded && items.length > 0 && (
         <ThreadJump list={listRef} atBottom={atBottom} arrivals={arrivals} onCatchUp={() => setUnseen(null)} onLatest={scrollToBottom}>
@@ -732,37 +731,6 @@ type BubbleProps = {
   searchHit?: boolean;
 };
 
-// Keep the bookmark next to the time on both sides of the conversation.
-// The control stays in place when pressed, including in keyboard tab order.
-function MessageFooter({ m, showMeta, inspectThread, copy, children, detail, receipt }: Pick<BubbleProps, "m" | "showMeta" | "inspectThread"> & {
-  children?: React.ReactNode;
-  copy?: MessageCopy;
-  detail?: React.ReactNode;
-  receipt?: React.ReactNode;
-}) {
-  const outgoing = m.sender === "user";
-  const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
-  const meta = (
-    <div className={`msg-meta${showMeta ? "" : " intermediate"}`} title={fullDateTime(m.created_at)}>
-      {showMeta && detail}
-      <time dateTime={m.created_at}>{shortTime(m.created_at)}</time>
-    </div>
-  );
-  return (
-    <div className="message-footer">
-      {receipt}
-      {!outgoing && meta}
-      <div role="group" aria-label="Message actions" className="message-actions">
-        {!outgoing && bookmark}
-        {children}
-        <MessageTools message={m} copy={copy} inspectThread={inspectThread} />
-        {outgoing && bookmark}
-      </div>
-      {outgoing && meta}
-    </div>
-  );
-}
-
 const MessageBubble = memo(function MessageBubble(props: BubbleProps) {
   switch (relayKind(props.m)) {
     case "send":
@@ -840,39 +808,6 @@ function leadLine(body: string): string {
   return "";
 }
 
-/** Quote the selected passage only when both ends are inside this message.
- * Otherwise use the rendered lead line, keeping identifiers and filenames intact. */
-function ReplyButton({ onReply, fallback, label }: { onReply: (quote: string) => void; fallback: string; label: string }) {
-  const reply = (button: HTMLButtonElement) => {
-    const body = button.closest(".msg")?.querySelector<HTMLElement>(".body");
-    const selection = window.getSelection();
-    const selected = body && selection && body.contains(selection.anchorNode) && body.contains(selection.focusNode)
-      ? selection.toString().trim()
-      : "";
-    // Keep the block toolbar out of a quote.
-    const first = body?.firstElementChild;
-    const rendered = first?.matches(".code-block, .table-block") ? first.querySelector<HTMLElement>("pre, table")?.innerText : body?.innerText;
-    const source = selected || rendered?.trim().split("\n", 1)[0] || fallback;
-    const chars = Array.from(source.replace(/\s+/g, " ").trim());
-    if (!chars.length) return;
-    if (selected) selection?.removeAllRanges();
-    onReply(chars.length > 120 ? chars.slice(0, 119).join("").trimEnd() + "…" : chars.join(""));
-  };
-  return (
-    <button
-      type="button"
-      className="message-action labeled"
-      data-reply
-      aria-label={label}
-      title="Reply to the message or selected text"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => reply(e.currentTarget)}
-    >
-      <IconReply aria-hidden="true" /> Reply
-    </button>
-  );
-}
-
 /** "45s", "4m", "1h 5m". */
 function shortDuration(ms: number): string {
   const s = Math.round(ms / 1000);
@@ -931,9 +866,8 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searc
         )}
       </div>
       <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
-        copy={{ text, label: part ? `Copy part ${part.part} of ${part.parts}` : "Copy report" }}>
-        {onReply && line && <ReplyButton onReply={onReply} fallback={line} label={`Reply to ${who}'s report`} />}
-      </MessageFooter>
+        copy={{ text, label: part ? `Copy part ${part.part} of ${part.parts}` : "Copy report" }}
+        reply={onReply && line ? { onReply, fallback: line, label: `Reply to ${who}'s report` } : undefined} />
     </div>
   );
 }
@@ -1006,8 +940,11 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
   const hasMedia = attachments.some((a) => a.kind === "image");
   const hasBody = m.body.trim().length > 0;
   const mirrored = m.sender === "user" && m.origin === "token";
+  // Keep full width for media, longer writing, and delivery information.
+  const inline = m.sender !== "system" && !mirrored && !receipt && !via && !attachments.length &&
+    kind !== "notification" && m.importance !== "important" && m.body.length <= 240;
   return (
-    <div id={`message-${m.id}`} className={`msg ${m.sender} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
+    <div id={`message-${m.id}`} className={`msg ${m.sender} ${inline ? "inline-tools" : ""} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
       {m.importance === "important" && <span className="important-chip">Important</span>}
       <div className={`bubble ${m.sender === "system" ? "" : "md"} ${hasMedia ? "has-media" : ""}`}>
         {hasBody && <MessageBody message={m} searchHit={searchHit} />}
@@ -1020,11 +957,10 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
           {kind === "notification" && <span>needs attention</span>}
           {mirrored && <span>from the terminal</span>}
           {!mirrored && via && <span>via {via}</span>}
-        </>}>
-        {onReply && m.sender === "agent" && (hasBody || attachments.length > 0) && (
-          <ReplyButton onReply={onReply} fallback={hasBody ? m.body : attachments.map((a) => a.filename).join(", ")} label="Reply to message" />
-        )}
-      </MessageFooter>
+        </>}
+        reply={onReply && m.sender === "agent" && (hasBody || attachments.length > 0)
+          ? { onReply, fallback: hasBody ? m.body : attachments.map(a => a.filename).join(", "), label: "Reply to message" }
+          : undefined} />
     </div>
   );
 }

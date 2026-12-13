@@ -84,7 +84,19 @@ try {
     const retry = page.getByRole('button', { name: 'Retry', exact: true });
     await page.locator('#message-c').waitFor();
     const add = file => page.locator('.composer input[type=file]').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(file) });
-    const reply = id => page.locator('#message-' + id).getByRole('button', { name: 'Reply to message' });
+    const reply = async id => {
+      const msg = page.locator('#message-' + id);
+      const more = msg.getByRole('button', { name: 'More message actions' });
+      if (!await more.count()) return msg.getByRole('button', { name: 'Reply to message' });
+      await more.click();
+      const option = page.getByRole('dialog', { name: 'Message actions' }).getByRole('button', { name: 'Reply to message' });
+      await option.waitFor();
+      return option;
+    };
+    const tapReply = async id => {
+      const button = await reply(id);
+      await button.click();
+    };
     const quote = page.locator('#quoted-text');
     const remove = page.getByRole('button', { name: 'Remove quote' });
     assert.equal(await page.locator('#message-b .message-action.labeled').count(), 0);
@@ -100,6 +112,7 @@ try {
       if (end === 'pinch') await pointer('pointerdown', 160, 240, { pointerId: 2, isPrimary: false });
       if (end === 'reverse') await pointer('pointermove', x + 20);
       await pointer(end === 'cancel' ? 'pointercancel' : 'pointerup', x + (end === 'reverse' ? 20 : 100));
+      if (end === 'pinch') await pointer('pointerup', 160, 240, { pointerId: 2, isPrimary: false });
       assert.equal(await quote.count(), 0);
       assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
     }
@@ -146,13 +159,14 @@ try {
       await input.fill('');
       await page.emulateMedia({ reducedMotion: null });
     }
-    await reply('c').click();
+    await tapReply('c');
     assert.equal(await quote.innerText(), 'All 42 tests passed.');
     assert.equal(await input.inputValue(), '');
     assert.ok(await send.isDisabled(), 'a quote alone should not enable Send');
     await input.fill('  Keep my draft');
     // A select-all immediately after quoting must win over default caret placement.
-    await reply('f').evaluate(async button => {
+    const replyToFile = await reply('f');
+    await replyToFile.evaluate(async button => {
       button.click();
       document.querySelector('.composer textarea').select();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -162,7 +176,7 @@ try {
     await remove.click();
     assert.equal(await input.inputValue(), '  Keep my draft');
     assert.ok(await input.evaluate(el => document.activeElement === el));
-    await reply('c').click();
+    await tapReply('c');
     await page.getByRole('button', { name: 'Edit quote' }).click();
     assert.equal(await input.inputValue(), '> All 42 tests passed.\n\n  Keep my draft');
     await page.waitForFunction(() => document.querySelector('.composer textarea').selectionStart === 2);
@@ -243,7 +257,7 @@ try {
       selection.removeAllRanges();
       selection.addRange(range);
     });
-    await reply('c').click();
+    await tapReply('c');
     assert.equal(await quote.innerText(), selected);
     await input.fill('How fast were they before?');
     await page.screenshot({ path: `${shots}/${name}-quoted-reply.png` });
@@ -338,7 +352,7 @@ try {
     }
 
     // Backgrounding before the debounce fires must keep exactly this text.
-    await reply('f').click();
+    await tapReply('f');
     await input.fill('Unsent follow-up');
     const saved = '> search_results.csv\n\nUnsent follow-up';
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
@@ -383,7 +397,7 @@ try {
     await retryFile.waitFor();
     const details = page.getByRole('dialog', { name: 'Reply details' });
     if (name === 'phone') {
-      await reply('c').click();
+      await tapReply('c');
       const draft = 'Can you also check these?\n\n' + Array(6).fill('• Verify the results').join('\n') + '\n\nThank you!';
       await input.fill(draft);
       const summary = page.getByRole('button', { name: /^Reply details/ });
@@ -487,7 +501,7 @@ try {
     // A failed send remains retryable in its own conversation. The
     // second request reuses the first idempotency key.
     fail = true;
-    await reply('c').click();
+    await tapReply('c');
     await input.fill('Can we check this on the tablet too?');
     await send.click();
     await retry.waitFor();

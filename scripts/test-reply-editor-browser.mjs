@@ -51,6 +51,10 @@ try {
       console.log(file);
     };
     await page.goto(base + '/tests/artifacts.html?thread');
+    const tools = page.getByRole('group', { name: 'Message actions' });
+    await tools.waitFor();
+    const more = tools.getByRole('button', { name: 'More message actions' });
+    if (await more.count()) await more.click();
     await page.getByRole('button', { name: 'Reply to message' }).click();
     const composer = page.locator('.composer textarea');
     await composer.fill(sample);

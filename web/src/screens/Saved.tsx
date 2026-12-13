@@ -154,7 +154,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
             <h2>{term || filtered ? "No matching messages" : thread ? "Nothing saved in this thread" : "Keep a message handy"}</h2>
             {filtered ? <button type="button" className="btn" onClick={() => setFilters({})}>Clear filters</button> :
               term ? <button type="button" className="btn" onClick={clear}>Clear search</button> :
-              <p>Tap the bookmark below a message to find it here later, even if you archive the thread.</p>}
+              <p>Use the bookmark on a message or tap its time and choose Save message. Saved messages stay here when you archive a thread.</p>}
           </div>
         )}
       </main>
