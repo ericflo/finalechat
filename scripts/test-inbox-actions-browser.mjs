@@ -217,7 +217,37 @@ try {
     await page.getByText('Marked as unread', { exact: true }).waitFor();
     assert.equal(await page.locator('.toast').count(), 1, 'the old read confirmation returned');
     assert.equal(await page.locator('.unread-count').textContent(), '1');
+    const notice = page.locator('.toast');
+    assert.ok((await notice.boundingBox()).height <= 36);
+    assert.ok((await notice.locator('.toast-close').boundingBox()).height >= 44);
     await capture('unread');
+    if (width < 960) {
+      const cdp = engine === 'chromium' && await page.context().newCDPSession(page);
+      const box = await notice.locator('.toast-text').boundingBox();
+      const y = box.y + box.height / 2;
+      const send = async (kind, dx) => {
+        const x = box.x + box.width / 2 + dx;
+        if (cdp) await cdp.send('Input.dispatchTouchEvent', {
+          type: {pointerdown:'touchStart', pointermove:'touchMove', pointerup:'touchEnd'}[kind],
+          touchPoints: kind === 'pointerup' ? [] : [{x, y}],
+        });
+        else await notice.locator('.toast-text').dispatchEvent(kind, {
+          pointerType:'touch', pointerId:3, isPrimary:true, clientX:x, clientY:y,
+        });
+      };
+      const direction = name === 'narrow' ? -1 : 1;
+      for (const travel of [32, 102]) {
+        await send('pointerdown', 0);
+        for (let i = 1; i <= 6; i++) await send('pointermove', direction * travel * i / 6);
+        await page.waitForFunction(dx => Math.abs(parseFloat(document.querySelector('.toast').style.translate) - dx) < 2,
+          direction * travel);
+        await send('pointerup', direction * travel);
+        if (travel === 32) await page.waitForFunction(() => !document.querySelector('.toast').style.translate);
+        else await notice.waitFor({state:'detached'});
+      }
+      if (cdp) await cdp.detach();
+      assert.equal(subject.unread_count, 1, 'dismissing feedback did not activate a row');
+    }
     await menu.click();
     await page.keyboard.press('Escape');
     await sheet.waitFor({ state: 'detached' });
@@ -246,7 +276,23 @@ try {
       await page.locator('.toast').filter({ hasText: 'Thread muted' }).waitFor();
       await capture('resumed');
     }
-    await page.locator('.toast').filter({ hasText: 'Thread muted' }).getByText('Undo').click();
+    const muted = page.locator('.toast').filter({ hasText: 'Thread muted' });
+    const undo = muted.getByText('Undo');
+    await undo.waitFor();
+    assert.ok((await muted.boundingBox()).height <= 48);
+    await page.mouse.move(0, 0);
+    const timer = muted.locator('.toast-countdown');
+    await timer.waitFor({state:'attached'});
+    await undo.focus();
+    await timer.waitFor({state:'detached'});
+    await undo.blur();
+    await timer.waitFor({state:'attached'});
+    assert.equal(await timer.evaluate(el => el.getAnimations()[0]?.effect.getTiming().duration), 8000);
+    const timed = path.join(shots, name+'-undo.png');
+    await page.waitForTimeout(280);
+    await page.screenshot({path:timed});
+    console.log(timed);
+    await undo.click();
     await page.locator('.thread-row').filter({ hasText: 'Release checklist' }).locator('.muted-icon').waitFor({ state: 'hidden' });
     await link.press('ArrowRight');
     await quick.getByRole('button', { name: 'Archive' }).press('Enter');

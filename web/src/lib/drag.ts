@@ -36,3 +36,30 @@ export function settleTiming(remaining: number, speed: number) {
   const easing = momentum > .5 ? "cubic-bezier(.18,.72,.3,1)" : "cubic-bezier(.24,.4,.24,1)";
   return { duration, easing, fill: "forwards" } as const;
 }
+
+// Track a single pointer even when it leaves the original element. Stop
+// listening before the release animation so a second touch, page scroll
+// or navigation cannot trigger a second outcome.
+export function listenForDrag(
+  down: Pick<PointerEvent, "pointerId" | "pointerType">,
+  move: (e: PointerEvent) => void,
+  end: (e: PointerEvent) => void,
+  cancel: () => void,
+) {
+  const controller = new AbortController();
+  const options = { passive: true, signal: controller.signal };
+  const stop = () => controller.abort();
+  const matches = (e: PointerEvent) => e.pointerId === down.pointerId && e.pointerType === down.pointerType;
+  window.addEventListener("pointermove", e => { if (matches(e)) move(e); }, options);
+  window.addEventListener("pointerup", e => {
+    if (!matches(e)) return;
+    stop();
+    end(e);
+  }, options);
+  window.addEventListener("pointercancel", cancel, options);
+  window.addEventListener("pointerdown", cancel, { ...options, capture: true });
+  window.addEventListener("blur", cancel, options);
+  window.addEventListener("resize", cancel, options);
+  window.addEventListener("scroll", cancel, options);
+  return stop;
+}

@@ -901,27 +901,41 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .callout.green { background: var(--green-soft); }
 
 /* Overlays ---------------------------------------------------------------- */
-.toast-host { position: fixed; left: 0; right: 0; bottom: calc(var(--composer-h, 0px) + 14px + var(--sab)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 100; pointer-events: none; padding: 0 16px; }
+.toast-host { position: fixed; left: 0; right: 0; bottom: calc(var(--composer-h, 0px) + 14px + var(--sab)); display: flex; flex-direction: column; align-items: center; gap: 12px; z-index: 100; pointer-events: none; padding: 0 16px; }
 /* Keep a failed send's Retry action clear of the recipient picker. */
 #root:has(.route-pop) .toast-host { z-index: 25; bottom: auto; top: calc(var(--sat) + var(--header-h) + 8px); }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 8px; background: var(--elevated); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); border-radius: 16px; padding: 6px 5px 6px 14px; font-size: 14.5px; max-width: min(480px, 100%); animation: toast-in 0.25s var(--ease); }
+.toast {
+  pointer-events: auto; touch-action: pan-y pinch-zoom; display: flex; align-items: center;
+  gap: 6px; max-width: min(480px, 100%); padding: 0 0 0 12px; font-size: 14px;
+  background: var(--elevated); color: var(--text); border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow); border-radius: 14px; animation: toast-in .2s var(--ease);
+}
 .toast.error { border-color: color-mix(in srgb, var(--red) 50%, var(--border)); }
-.toast.success { border-color: color-mix(in srgb, var(--green) 50%, var(--border)); }
-.toast-check { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--green-text); background: var(--green-soft); }
-.toast-check svg { width: 16px; height: 16px; }
+.toast.success { padding-left: 9px; font-weight: 550; }
+.toast-check { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; color: var(--green-text); background: var(--green-soft); }
+.toast-check svg { width: 14px; height: 14px; }
+/* Compact routine feedback, with the full-size close target extending
+   into the margin. Action buttons always keep their own space. */
+.toast.success:not(:has(.toast-action, .toast-detail)) { font-size: 13.5px; border-radius: 17px; }
+.toast.success:not(:has(.toast-action, .toast-detail)) .toast-close { margin: -6px -5px -6px -6px; }
 @media (prefers-reduced-motion: no-preference) {
   .toast-check path { stroke-dasharray: 24; animation: check-in .32s .1s both var(--ease); }
+  .toast-countdown {
+    position: absolute; inset: auto 8px 5px; height: 2px; background: currentColor; border-radius: 2px;
+    pointer-events: none; opacity: .65; transform-origin: left; animation: toast-countdown linear forwards;
+  }
+  @keyframes toast-countdown { to { transform: scaleX(0); } }
   @keyframes check-in { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 }
-.toast-text { flex: auto; min-width: 0; overflow-wrap: anywhere; }
+.toast-text { padding-block: 5px; flex: auto; min-width: 0; overflow-wrap: anywhere; }
 .toast:has(.toast-detail) { width: 410px; }
 .toast-text:has(.toast-detail) { font-weight: 650; line-height: 1.4; }
 .toast-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 400; color: var(--text-2); }
-.toast-action { font-weight: 700; font-size: 14px; color: var(--accent-strong); min-height: 44px; padding: 6px 8px; border-radius: 10px; white-space: nowrap; }
+.toast-action { position: relative; font-weight: 700; font-size: 14px; color: var(--accent-strong); min-height: 44px; padding: 6px 8px; border-radius: 10px; white-space: nowrap; }
 .toast-action:hover { background: var(--accent-soft); }
-.toast-close { width: 40px; height: 44px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); flex: none; }
-.toast-close:hover { background: var(--surface-2); }
-.toast-close svg { width: 17px; height: 17px; }
+.toast-close { width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); flex: none; }
+.toast-close:hover { color: var(--text); }
+.toast-close svg { width: 16px; height: 16px; }
 @media (max-width: 370px) {
   .toast-host { padding-inline: 8px; }
   .toast { gap: 4px; padding-left: 10px; }

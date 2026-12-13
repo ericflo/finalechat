@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { dragOrigin } from "../lib/drag";
+import { listenForDrag, dragOrigin } from "../lib/drag";
 import { messageQuote } from "../lib/messageQuote";
 import { IconReply } from "./Icons";
 import "./swipe-reply.css";
@@ -25,13 +25,11 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
       const reply = bubble?.closest(".msg")?.querySelector<HTMLButtonElement>("button[data-reply]");
       if (!bubble || !reply) return;
 
-      const controller = new AbortController();
-      const options = { passive: true, signal: controller.signal };
       let dragging = false;
       let room = 0;
       let buzzed = false;
       const reset = () => {
-        controller.abort();
+        stop();
         cancel = undefined;
         bubble.classList.remove("reply-dragging");
         bubble.style.removeProperty("--reply-offset");
@@ -39,7 +37,6 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
       };
       cancel = reset;
       const move = (event: PointerEvent) => {
-        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         const dx = event.clientX - down.clientX;
         const dy = Math.abs(event.clientY - down.clientY);
         if (!dragging) {
@@ -67,7 +64,6 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
         }
       };
       const end = (event: PointerEvent) => {
-        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         reset();
         const dx = event.clientX - down.clientX;
         if (dragging && dx >= threshold && Math.abs(event.clientY - down.clientY) < dx &&
@@ -80,12 +76,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
           } else reply.click();
         }
       };
-      window.addEventListener("pointermove", move, options);
-      window.addEventListener("pointerup", end, options);
-      window.addEventListener("pointercancel", reset, options);
-      window.addEventListener("pointerdown", reset, { ...options, capture: true });
-      window.addEventListener("scroll", reset, options);
-      window.addEventListener("blur", reset, options);
+      const stop = listenForDrag(down, move, end, reset);
     };
     root.addEventListener("pointerdown", start, { passive: true });
     return () => {

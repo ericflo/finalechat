@@ -3,6 +3,7 @@ import { fitToKeyboard } from "../lib/fitToKeyboard";
 import { linkSegments } from "../lib/links";
 import { onLinkClick } from "../lib/router";
 import { dismissToast, getState, toast, useStore, type Toast } from "../lib/store";
+import { useToastSwipe } from "./useToastSwipe";
 import { SheetHandle } from "./SheetHandle";
 import { IconCheck, IconClose, IconCopy } from "./Icons";
 
@@ -46,14 +47,16 @@ function ToastItem({ item }: { item: Toast }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const { id, kind, text, action, detail } = item;
+  const { held, begin } = useToastSwipe(() => dismissToast(id));
+  const paused = hovered || focused || held;
+  const duration = action ? 8000 : kind === "error" ? Math.max(6000, 2000 + text.length * 55) : 3200;
   // Give readers the full timeout after they move away. Keep the action
   // available for as long as they are tabbing through the notification.
   useEffect(() => {
-    if (hovered || focused) return;
-    const duration = action ? 8000 : kind === "error" ? Math.max(6000, 2000 + text.length * 55) : 3200;
+    if (paused) return;
     const timer = window.setTimeout(() => dismissToast(id), duration);
     return () => window.clearTimeout(timer);
-  }, [id, kind, text, action, hovered, focused]);
+  }, [id, duration, paused]);
 
   // A tap or keyboard activation moves on from a simple confirmation.
   // Capture before the next action can post its own feedback. Keep
@@ -69,6 +72,7 @@ function ToastItem({ item }: { item: Toast }) {
 
   return (
     <div className={`toast ${kind}`} role={kind === "error" ? "alert" : undefined}
+      onPointerDown={begin}
       onPointerEnter={e => { if (e.pointerType === "mouse") setHovered(true); }}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -84,6 +88,7 @@ function ToastItem({ item }: { item: Toast }) {
           action.onClick();
         }}>
           {action.label}
+          {!paused && <span aria-hidden className="toast-countdown" style={{ animationDuration: duration + "ms" }} />}
         </button>
       )}
       <button type="button" className="toast-close" aria-label="Dismiss notification" onClick={() => dismissToast(id)}>

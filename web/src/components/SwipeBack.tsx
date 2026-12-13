@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { InboxPreview } from "../screens/Inbox";
-import { dragOrigin, settleTiming, trackDrag } from "../lib/drag";
+import { listenForDrag, dragOrigin, settleTiming, trackDrag } from "../lib/drag";
 import { goBack } from "../lib/router";
 import { showListPreview } from "../lib/listPreview";
 import { sheetsOpen } from "./Common";
@@ -51,14 +51,12 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
       const width = innerWidth;
       const path = location.href;
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const controller = new AbortController();
-      const options = { signal: controller.signal, passive: true };
       let dragging = false;
       const drag = trackDrag(down.clientX, down.timeStamp);
       let distance = 0;
       const animations: Animation[] = [];
       const reset = () => {
-        controller.abort();
+        stop();
         for (const animation of animations) {
           animation.onfinish = null;
           animation.cancel();
@@ -83,7 +81,6 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
       // underneath with just enough parallax to keep titles readable.
       const reveal = (x: number) => offset(reduced ? 0 : Math.max(-14, (x - width) * .08));
       const move = (event: PointerEvent) => {
-        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         const dx = event.clientX - down.clientX;
         const dy = Math.abs(event.clientY - down.clientY);
         if (!dragging) {
@@ -103,9 +100,7 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
       };
 
       const end = (event: PointerEvent) => {
-        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         if (!dragging || path !== location.href || sheetsOpen) return reset();
-        controller.abort();
         // A thumb starting midway across the screen has less room
         // to travel. Keep a deliberate minimum even near the far side.
         const threshold = Math.min(width * .36, 220, Math.max(68, (width - down.clientX) * .55));
@@ -123,13 +118,7 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
         animations.push(slide, under.animate([{ transform: reveal(distance) }, { transform: reveal(target) }], timing));
         slide.onfinish = finish;
       };
-      window.addEventListener("pointermove", move, options);
-      window.addEventListener("pointerup", end, options);
-      window.addEventListener("pointercancel", reset, options);
-      window.addEventListener("pointerdown", reset, { ...options, capture: true });
-      window.addEventListener("blur", reset, options);
-      window.addEventListener("resize", reset, options);
-      window.addEventListener("scroll", reset, options);
+      const stop = listenForDrag(down, move, end, reset);
     };
     thread.addEventListener("pointerdown", start, { passive: true });
     return () => {
