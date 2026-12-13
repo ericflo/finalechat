@@ -1,11 +1,15 @@
-/** Quote the selected passage only when both ends are inside this message.
- * Otherwise use the rendered lead line, keeping identifiers and filenames intact. */
-export function messageQuote(button: HTMLElement, fallback: string) {
-  const body = button.closest(".msg")?.querySelector<HTMLElement>(".body");
+/** Keep a selection inside its own message. A copy preserves whitespace
+ * and line breaks, while a reply turns the passage into a short quote. */
+export function selectedPassage(button: HTMLElement) {
+  const body = button.closest(".msg")?.querySelector(".body");
   const selection = window.getSelection();
-  const selected = body && selection && body.contains(selection.anchorNode) && body.contains(selection.focusNode)
-    ? selection.toString().trim()
-    : "";
+  if (!body || !selection || !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return "";
+  const text = selection.toString();
+  return text.trim() ? text : "";
+}
+
+export function messageQuote(button: HTMLElement, fallback: string, selected = selectedPassage(button)) {
+  const body = button.closest(".msg")?.querySelector<HTMLElement>(".body");
   // Keep the block toolbar out of a quote.
   const first = body?.firstElementChild;
   const rendered = first?.matches(".code-block, .table-block") ? first.querySelector<HTMLElement>("pre, table")?.innerText : body?.innerText;

@@ -124,13 +124,33 @@ try {
     await dialog.getByText(target.body).waitFor();
     assert.equal(await dialog.getByText(target.body).evaluate(el => getComputedStyle(el.parentElement).maskImage), 'none');
     await capture('choose');
+    if (compact) {
+      assert.ok((await dialog.boundingBox()).height < 345, 'message actions cover too much of the conversation');
+      assert.equal(await button('Copy selection').count(), 0);
+    }
     await button('Cancel').click();
     await dialog.waitFor({ state: 'detached' });
     if (compact) {
+      const passage = 'The most recent conversation breaks a tie.';
+      await line.locator('.body p').evaluate((p, text) => {
+        const range = document.createRange();
+        const start = p.textContent.indexOf(text);
+        range.setStart(p.firstChild, start);
+        range.setEnd(p.firstChild, start + text.length);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+      }, passage);
+      await choose.click();
+      await dialog.getByText(passage, { exact: true }).waitFor();
+      await capture('selection');
+      await button('Copy selection').click();
+      await dialog.waitFor({ state: 'detached' });
+      assert.equal(await page.evaluate(() => window.copied), passage);
       // Copy both kinds of content, including the fallback for denied access.
       const outgoing = page.locator('#message-m39');
       await outgoing.getByRole('button', { name: 'More message actions' }).click();
       await dialog.waitFor();
+      assert.equal(await button('Copy selection').count(), 0, 'another message inherited the selection');
       assert.equal(await dialog.getByRole('button', { name: 'Mark unread from here' }).count(), 0);
       await dialog.getByRole('button', { name: 'Copy message', exact: true }).click();
       await dialog.waitFor({ state: 'detached' });

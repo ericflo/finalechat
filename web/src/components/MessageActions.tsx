@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { messageQuote } from "../lib/messageQuote";
+import { messageQuote, selectedPassage } from "../lib/messageQuote";
 import { BookmarkButton, useBookmark } from "./BookmarkButton";
 import { goBack, historyEntryKey } from "../lib/router";
 import { markUnread, onMessageRemoved, toast } from "../lib/store";
 import { fullDateTime, shortTime } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
 import { CopyButton, ManualCopy, Sheet } from "./Common";
-import { IconBookmark, IconLink, IconMore, IconReply, IconUnread } from "./Icons";
+import { IconBookmark, IconClose, IconLink, IconMore, IconReply, IconUnread } from "./Icons";
 import { InspectMessage } from "./InspectMessage";
 import { messagePath } from "./LinkedMessage";
 import "./message-actions.css";
@@ -15,7 +15,7 @@ import "./message-actions.css";
 type Reply = { onReply: (quote: string) => void; label: string; fallback: string };
 type MessageCopy = { text: string; label: string };
 type Tools = { message: Message; copy?: MessageCopy; inspectThread?: Thread };
-export type MessageMenu = Tools & { mode: "more" | "unread"; reply?: { label: string; run: () => void } };
+export type MessageMenu = Tools & { mode: "more" | "unread"; selection?: string; reply?: { label: string; run: () => void } };
 type Open = (menu: MessageMenu) => void;
 const Actions = createContext<{ direct: boolean; open: Open } | null>(null);
 
@@ -61,8 +61,9 @@ function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; rep
       title={description} aria-haspopup="dialog"
       data-reply={reply ? "" : undefined} onMouseDown={e => e.preventDefault()} onClick={e => {
         // Opening a modal moves focus. Capture any selected passage first.
-        const quote = reply && messageQuote(e.currentTarget, reply.fallback);
-        open({ ...tools, mode: "more", message: { ...message, saved },
+        const selection = selectedPassage(e.currentTarget);
+        const quote = reply && messageQuote(e.currentTarget, reply.fallback, selection);
+        open({ ...tools, mode: "more", selection, message: { ...message, saved },
           reply: reply && quote ? { label: reply.label, run: () => reply.onReply(quote) } : undefined });
       }}>
       <span>
@@ -132,7 +133,7 @@ export function MessageFooter({ m, author, showMeta, inspectThread, copy, reply,
 export function MessageActionSheet({ menu, backTo, onClose }: {
   menu: MessageMenu; backTo: "/" | "/saved" | "/search" | "/board"; onClose: () => void;
 }) {
-  const { message, inspectThread, mode } = menu;
+  const { message, inspectThread, mode, selection } = menu;
   const tools = useRef<HTMLFieldSetElement>(null);
   const [manual, setManual] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -165,8 +166,13 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
     }
   };
 
+  const copied = (text: string | null) => {
+    if (!present.current || tools.current?.disabled) return;
+    if (text === null) onClose();
+    else setManual(text);
+  };
   const destination = backTo === "/board" ? "the watchlist" : backTo === "/saved" ? "Saved" : backTo === "/search" ? "search results" : "the inbox";
-  const excerpt = menu.copy?.text.trim() || message.body.trim() || message.attachments?.map(a => a.filename).join(", ");
+  const excerpt = selection || menu.copy?.text.trim() || message.body.trim() || message.attachments?.map(a => a.filename).join(", ");
   const more = mode === "more";
   const label = more ? "Message actions" : "Mark unread from here";
   const cancel = <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>;
@@ -174,11 +180,27 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
   const failure = error && <p role="alert">{error}</p>;
   return (
     <Sheet label={label} onClose={() => { if (!busy) onClose(); }}>
-      <div className="confirm message-options">
-        <h2>{more ? label : label + "?"}</h2>
+      <div className={more ? "message-options menu" : "confirm message-options"}>
+        {more ? (
+          <header>
+            <div>
+              <h2>{selection ? "Selected text" : label}</h2>
+              <time dateTime={message.created_at}>{fullDateTime(message.created_at)}</time>
+            </div>
+            <button type="button" className="icon-btn" aria-label="Cancel" disabled={busy} onClick={onClose}>
+              <IconClose aria-hidden />
+            </button>
+          </header>
+        ) : <h2>{label}?</h2>}
         <div className="message-action-preview">
-          <time dateTime={message.created_at}>{fullDateTime(message.created_at)}</time>
+          {!more && <time dateTime={message.created_at}>{fullDateTime(message.created_at)}</time>}
           {excerpt && <div dir="auto">{excerpt.slice(0, 512)}</div>}
+          {selection && manual === null && !busy && (
+            <CopyButton text={selection} className="copy-selection" label="Copy selection"
+              confirmation="Selection copied" onResult={ok => copied(ok ? null : selection)}>
+              Copy
+            </CopyButton>
+          )}
         </div>
         {manual !== null ? (
           <ManualCopy text={manual} backLabel="Back to actions" onBack={() => {
@@ -198,21 +220,16 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
                 }}><IconReply aria-hidden /> Reply</button>
               )}
               <BookmarkButton id={message.id} saved={message.saved} onChoose={onClose} />
-              <Copies {...menu} onResult={text => {
-                if (!present.current || tools.current?.disabled) return;
-                if (text === null) onClose();
-                else setManual(text);
-              }} />
+              <Copies {...menu} onResult={copied} />
               {inspectThread && <InspectMessage message={message} thread={inspectThread} showLabel />}
               {message.sender !== "user" && (
-                <button className="item" type="button" aria-label={action} aria-describedby="unread-destination" onClick={() => void confirm()}>
+                <button className="item unread-from" type="button" aria-label={action} aria-describedby="unread-destination" onClick={() => void confirm()}>
                   <IconUnread aria-hidden />
                   <span className="item-text">{action}<small id="unread-destination">Return to {destination}.</small></span>
                 </button>
               )}
             </fieldset>
             {failure}
-            {cancel}
           </>
         ) : (
           <>
