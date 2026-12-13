@@ -122,6 +122,7 @@ const tips = [
   { Icon: IconReply, title: "Quote just a passage", detail: "Select text, tap the three dots beside the time, then choose Reply." },
   { Icon: IconBookmark, title: "Save a message", detail: "Tap the time and choose Save message. A bookmark appears beside the time." },
   { Icon: IconSend, title: "Choose when to send", detail: "In a live agent chat, hold Send for delivery options." },
+  { Icon: IconMaximize, title: "Skim screenshots", detail: "In Files, hold an image and slide sideways. Lift to return to the gallery." },
   { Icon: IconCompare, title: "Compare screenshots", detail: "Choose two images in Files. Zoom in, then drag either image to move both together." },
   { Icon: IconMaximize, title: "Inspect a screenshot", detail: "Double-tap to zoom. Choose Read to scroll through tall images. Swipe down to close when zoomed out." },
 ];

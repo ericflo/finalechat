@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { fileVariants } from "../lib/fileVariants";
+import { FilePeek } from "./FilePeek";
 import { FileName } from "./FileName";
 import { api, APIError } from "../lib/api";
 import { getState, onMessageRemoved, useStore } from "../lib/store";
@@ -213,7 +214,7 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
 
   const variants = useMemo(() => layout === "grid" && !match
     ? fileVariants(files.map(file => file.filename)) : undefined, [files, layout, match]);
-  const images = files.filter(a => a.kind === "image");
+  const images = useMemo(() => files.filter(a => a.kind === "image"), [files]);
   const full = !!(pair?.[0] && pair[1]);
   let index = 0;
   const days: { at: string; files: Attachment[] }[] = [];
@@ -260,7 +261,7 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
                 const content = (
                   <>
                     <span className="file-preview">{file.kind === "image"
-                      ? <img loading="lazy" decoding="async" src={file.thumb_url ?? file.url} alt="" />
+                      ? <img draggable={false} loading="lazy" decoding="async" src={file.thumb_url ?? file.url} alt="" />
                       : <><IconFile aria-hidden />{previewable ? <IconBook aria-hidden /> : <IconDownload aria-hidden />}</>}
                       {pair ? <span className="pair-tag" aria-hidden>{slot}</span>
                         : recent?.has(file.id) && <span className="file-new">New</span>}
@@ -284,7 +285,7 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
                         {content}
                       </button>
                     ) : file.kind === "image" ? (
-                      <button className="file-tile" data-search-result="" aria-describedby={facts} type="button" aria-label={`Open ${file.filename}`} onClick={() => setViewing({ images, index: position })}>
+                      <button className="file-tile" data-search-result="" aria-describedby={facts} type="button" data-peek={position} aria-label={`Open ${file.filename}`} onClick={() => setViewing({ images, index: position })}>
                         {content}
                       </button>
                     ) : previewable ? (
@@ -317,6 +318,7 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
         {!loading && !failure && next && <button className="btn block" type="button" onClick={() => setCursor(next)}>Load earlier files</button>}
         {viewing && <ImageViewer items={viewing.images} index={viewing.index} onClose={() => setViewing(null)} />}
       </div>
+      {!pair && !viewing && images.length > 0 && <FilePeek gallery={gallery} images={images} />}
     </>
   );
 }

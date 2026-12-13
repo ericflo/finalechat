@@ -1,0 +1,29 @@
+.file-tile[data-peek] {
+  touch-action: pan-y pinch-zoom; -webkit-touch-callout: none;
+  -webkit-user-select: none; user-select: none;
+}
+.file-peek {
+  position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none;
+  background: #0c0b18e6; backdrop-filter: blur(5px); color: white;
+}
+.peek-frame {
+  position: absolute; inset: max(12px, var(--sat)) max(12px, var(--sar)) max(12px, var(--sab)) max(12px, var(--sal));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+}
+.peek-image {
+  min-height: 0; max-width: 100%; border-radius: 8px; object-fit: contain; box-shadow: 0 6px 24px #0003;
+}
+.peek-caption {
+  display: flex; align-items: center; gap: 14px; max-width: 100%; font-size: 14px; font-weight: 600;
+}
+.peek-caption > span { flex: none; font-variant-numeric: tabular-nums; font-size: 13px; color: #ffffffbf; }
+.peek-strip { position: absolute; display: flex; transform: translateY(-50%); }
+.peek-strip span { flex: none; display: grid; place-items: center; opacity: .65; }
+.peek-strip img { height: 42px; width: 47px; object-fit: cover; border-radius: 7px; }
+.peek-strip .selected { opacity: 1; }
+.peek-strip .selected img { outline: 2px solid white; outline-offset: 1px; height: 56px; }
+@media (prefers-reduced-motion: no-preference) {
+  .file-peek { animation: peek-in .15s ease-out; }
+  .peek-strip img { transition: height .12s ease-out; }
+  @keyframes peek-in { from { opacity: 0; transform: scale(.98); } }
+}

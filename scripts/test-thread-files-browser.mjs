@@ -162,11 +162,73 @@ try {
       assert.equal(await number.innerText(), String(i));
       assert.ok(await number.evaluate(el => el.scrollWidth <= el.clientWidth), 'visible revision');
     }
+    // Press and slide through just the images. Exercise the platform's
+    // long-press and click synthesis as well as mouse input.
+    const peek = panel.locator('.file-peek');
+    const cdp = engine === 'chromium' && name !== 'desktop' ? await page.context().newCDPSession(page) : null;
+    const touch = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+    const hold = async (i) => {
+      const box = await grid.nth(i).locator('.file-preview').boundingBox();
+      const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      if (cdp) await touch('touchStart', point);
+      else {
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down();
+      }
+      await peek.waitFor();
+      return point;
+    };
+    const release = async () => {
+      if (cdp) await touch('touchEnd');
+      else await page.mouse.up();
+      await peek.waitFor({ state: 'detached' });
+      assert.equal(await page.getByRole('dialog', { name: 'Image viewer' }).count(), 0);
+      assert.ok(await panel.isVisible());
+    };
+    const point = await hold(0);
+    assert.equal(await peek.locator('bdi').textContent(), files[0].filename);
+    const slideTo = async dx => {
+      if (cdp) await touch('touchMove', { ...point, x: point.x + dx });
+      else await page.mouse.move(point.x + dx, point.y);
+    };
+    await slideTo(108);
+    await peek.getByText('3 / 12').waitFor();
+    assert.equal(await peek.locator('bdi').textContent(), files[3].filename, 'skip non-images');
+    await slideTo(54);
+    await peek.getByText('2 / 12').waitFor();
+    await peek.locator('.peek-image').evaluate(img => img.decode());
+    await capture('peek');
+    await release();
+    assert.equal(await panel.locator('.files-scroll').evaluate(el => el.scrollTop), 0);
+    await hold(1);
+    await release();
+    if (name === 'desktop') {
+      await hold(0);
+      await page.keyboard.press('Escape');
+      await peek.waitFor({ state: 'detached' });
+      await release();
+    }
+    if (cdp) {
+      const start = { x: point.x, y: point.y + 160 };
+      await touch('touchStart', start);
+      for (const dy of [15, 40, 80, 125]) await touch('touchMove', { x: start.x, y: start.y - dy });
+      await page.waitForFunction(() => document.querySelector('.files-scroll').scrollTop > 0);
+      assert.equal(await peek.count(), 0, 'a vertical pan still scrolls the gallery');
+      await touch('touchEnd');
+      await panel.locator('.files-scroll').evaluate(el => { el.scrollTop = 0; });
+      await grid.first().locator('.file-tile').tap();
+    } else await grid.first().locator('.file-tile').click();
+    const opened = page.getByRole('dialog', { name: 'Image viewer' });
+    await opened.waitFor();
+    await page.keyboard.press('Escape');
+    await opened.waitFor({ state: 'hidden' });
     // Select two files across searches and layouts. Closing the comparison
     // returns to the pair, and removal elsewhere clears only the affected slot.
     const pairSearch = panel.getByRole('searchbox');
     const pairDialog = page.getByRole('dialog', { name: 'Compare selected images' });
     await button('Choose images to compare').click();
+    await button('Select Design review.png').waitFor();
+    assert.equal(await panel.locator('[data-peek]').count(), 0, 'selection mode owns its image presses');
     await button('Select Design review.png').click();
     assert.ok(await button('Compare').isDisabled());
     await capture('pick');
@@ -254,6 +316,12 @@ try {
     console.log(name, 'visible list rows', await visible());
     assert.ok(await visible() >= 10);
     await capture('list');
+    const lower = await hold(9);
+    const frame = await peek.locator('.peek-image').boundingBox();
+    assert.ok(frame.y + frame.height < lower.y, 'keep a lower press clear of the preview');
+    await capture('peek-list');
+    await release();
+    if (cdp) await cdp.detach();
     if (name === 'desktop') {
       await page.keyboard.press('Control+k');
       const field = panel.getByRole('searchbox');
