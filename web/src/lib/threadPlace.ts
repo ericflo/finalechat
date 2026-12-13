@@ -36,7 +36,7 @@ export function restorePlace(list: HTMLElement, place: Place, focus = false) {
     const top = window.scrollY + row.getBoundingClientRect().top - headerBottom() - offset;
     window.scrollTo({ top, behavior: "instant" });
     // Chromium can apply one last frame of a smooth jump even after
-    // Back to reading interrupts it inside the 80px near-bottom zone.
+    // a direct jump interrupts it inside the 80px near-bottom zone.
     if (focus) requestAnimationFrame(() => {
       const drift = window.scrollY - top;
       if (document.activeElement === row && drift >= 1 && drift < 80) window.scrollTo({ top, behavior: "instant" });

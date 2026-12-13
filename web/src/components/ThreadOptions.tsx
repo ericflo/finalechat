@@ -4,7 +4,7 @@ import { toast, updateThread } from "../lib/store";
 import type { Thread } from "../lib/types";
 import { Avatar, CopyButton, Sheet } from "./Common";
 import {
-  IconArchive, IconBell, IconBellOff, IconBookmark, IconChevron, IconClose, IconEdit,
+  IconArchive, IconBell, IconBellOff, IconBookmark, IconCalendar, IconChevron, IconClose, IconEdit,
   IconFolder, IconLink, IconPanel, IconQuestion, IconStop, IconTerminal, IconTrash,
 } from "./Icons";
 import { StarAction } from "./ThreadStar";
@@ -16,13 +16,14 @@ type Props = {
   onSwitch: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onDays?: () => void;
   onQuestions?: () => void;
   onFiles?: () => void;
   relay?: { label: string; open: () => void };
   stop?: { label: string; confirm: (action: "stop" | "archive") => void };
 };
 
-export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, onQuestions, onFiles, relay, stop }: Props) {
+export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, onDays, onQuestions, onFiles, relay, stop }: Props) {
   const [manual, setManual] = useState<"link" | "id" | null>(null);
   const manualField = useRef<HTMLInputElement>(null);
   const copyResult = (kind: "link" | "id") => (copied: boolean) => {
@@ -99,6 +100,11 @@ export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, o
         </button>
         <CopyButton className="item" text={link} icon={<IconLink />} label="Copy thread link" showLabel onResult={copyResult("link")} />
         <CopyButton className="item" text={id} label="Copy thread id" showLabel onResult={copyResult("id")} />
+        {onDays && (
+          <button type="button" className="item" aria-haspopup="dialog" onClick={open(onDays)}>
+            <IconCalendar aria-hidden /> Jump to day
+          </button>
+        )}
       </div>
       {manual && (
         <label className="thread-manual-copy">

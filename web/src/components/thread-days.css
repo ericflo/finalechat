@@ -1,12 +1,6 @@
 [data-thread-day] { scroll-margin-top: calc(var(--topbar-h, 56px) + 12px); }
-.jump-dock .jump-day {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 14px;
-  min-width: 0; margin-right: 8px; border-radius: 999px; background: var(--surface);
-  color: var(--text); font-size: 14px; font-weight: 600; border: 1px solid var(--border); box-shadow: var(--shadow-lg);
-}
-.jump-dock .jump-day:hover { background: var(--surface-2); }
-.jump-day span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.jump-day svg { color: var(--text-2); width: 17px; height: 17px; flex: none; }
+button.day-divider { color: var(--text-2); min-height: 30px; }
+button.day-divider:hover { color: var(--accent-strong); border-color: var(--accent); }
 .thread-days .sheet { display: flex; flex-direction: column; overflow: hidden; max-width: 414px; max-height: min(80dvh, 620px); }
 .thread-days .sheet-title { margin: 0; padding: 0 4px 8px; color: var(--text); font-size: 17px; }
 .thread-days .sheet-title button { margin-left: auto; }

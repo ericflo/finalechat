@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
@@ -39,7 +39,7 @@ import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
 import { QuestionHistory } from "../components/QuestionHistory";
 import { focusQuestion, PendingQuestions } from "../components/PendingQuestions";
-import { ThreadDays } from "../components/ThreadDays";
+import { ThreadDays, readingDay } from "../components/ThreadDays";
 import { ThreadJump } from "../components/ThreadJump";
 import { SwipeReply } from "../components/SwipeReply";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
@@ -68,6 +68,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [menu, setMenu] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [day, setDay] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuestion, setHistoryQuestion] = useState<string | null>(null);
   const hasFiles = useStore(s => s.attachmentsEnabled) || messages?.some(m => m.attachments?.length);
@@ -383,6 +384,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, id, boundary]);
 
+  const canChooseDay = loaded && !!items.length && (hasOlder || !sameDay(items[0]!.at, items[items.length - 1]!.at));
   const arrivals = useMemo(() => {
     if (!unseen) return null;
     // Use surviving transcript rows in reading order. A deletion during
@@ -600,7 +602,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             const showMeta = i + 1 === newIndex || !groupedWith(it, next);
             return (
               <div key={itemKey(it)} style={{ display: "contents" }}>
-                {showDay && <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>}
+                {showDay && (canChooseDay ? (
+                  <button type="button" className="day-divider" data-thread-day={it.at} aria-haspopup="dialog"
+                    aria-label={"Jump to day, " + dayLabel(it.at)} title="Jump to day" onClick={() => setDay(it.at)}>
+                    {dayLabel(it.at)}
+                  </button>
+                ) : <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>)}
                 {i === newIndex && boundary && (
                   <div ref={dividerRef} tabIndex={-1} className="unread-start">
                     <div className="new-divider">
@@ -625,12 +632,11 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       </div>
       <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}
-      {!finding && loaded && items.length > 0 && (
-        <ThreadJump list={listRef} atBottom={atBottom} arrivals={arrivals} onCatchUp={() => setUnseen(null)} onLatest={scrollToBottom}>
-          <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined} loading={loadingOlder} />
-        </ThreadJump>
-      )}
+      {day && <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined}
+        loading={loadingOlder} reading={day} onClose={() => setDay(null)} />}
       <Composer
+        navigation={!atBottom && !finding && loaded && items.length > 0 &&
+          <ThreadJump list={listRef} arrivals={arrivals} onCatchUp={() => setUnseen(null)} onLatest={scrollToBottom} />}
         key={id}
         threadId={id}
         ended={sessionEnded(messages, questions, thread)}
@@ -665,6 +671,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           onRename={() => setRenaming(true)}
           onDelete={() => setConfirmDelete(true)}
           onFiles={hasFiles ? () => setFilesOpen(true) : undefined}
+          onDays={canChooseDay ? () => setDay(readingDay(listRef.current) ?? items[0]!.at) : undefined}
           onQuestions={questions?.length ? () => setHistoryOpen(true) : undefined}
           relay={relay ? { label: relayAgent(relay), open: () => setRelayMenu(true) } : undefined}
           stop={stoppable ? { label: stoppable.stop?.label || "Stop session", confirm: setStopOpen } : undefined}
@@ -1010,7 +1017,7 @@ function SendingStatus({ recipient }: { recipient: string }) {
 /** What the thread can ask of its composer. */
 type ComposerHandle = { quote: (line: string) => void };
 
-function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }: { threadId: string; ended: boolean; relay: ThreadRelay | null; host: string; onSending: (sending: boolean) => void; onCommand: (command: string) => void; handle: React.MutableRefObject<ComposerHandle | null> }) {
+function Composer({ navigation, threadId, ended, relay, host, onSending, onCommand, handle }: { navigation?: ReactNode; threadId: string; ended: boolean; relay: ThreadRelay | null; host: string; onSending: (sending: boolean) => void; onCommand: (command: string) => void; handle: React.MutableRefObject<ComposerHandle | null> }) {
   const attachmentsEnabled = useStore((s) => s.attachmentsEnabled);
   const connection = useStore((s) => s.connection);
   const draft = useStore(s => s.drafts[threadId] ?? emptyReply);
@@ -1365,6 +1372,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
             </button>
           </>
         )}
+        {navigation}
         <div className={`composer-field${working ? " with-stop" : ""}`}>
           <textarea
             dir="auto"

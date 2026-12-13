@@ -476,7 +476,7 @@ try {
     await page.waitForTimeout(350);
     const toast = page.locator('.toast');
     if (await toast.isVisible()) {
-      const latest = page.locator('.jump-pill');
+      const latest = page.locator('.jump-latest');
       if (await latest.isVisible()) {
         const a = await toast.boundingBox();
         const b = await latest.boundingBox();

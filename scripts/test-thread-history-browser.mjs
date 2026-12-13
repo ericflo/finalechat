@@ -71,7 +71,7 @@ const errors=[];
 const layout=page=>page.$$eval('.messages [data-question-id], .messages [id^="message-"], .messages > button',els=>els.map(e=>e.dataset.questionId?`q:${e.dataset.questionId}`:e.id?e.id.slice(8):e.textContent.trim()==='Load earlier messages'||e.textContent.trim()==='Loading…'?'button':`other:${e.textContent.trim()}`));
 try {
  for(const [name,width,height] of [['phone',390,844],['tablet',820,1180],['desktop',1440,1000]]) {
-  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  const page=await browser.newPage({viewport:{width,height},hasTouch:name !== "desktop",deviceScaleFactor:1});
   page.setDefaultTimeout(6500);
   page.on('pageerror',e=>errors.push(String(e)));
   let pending = [];
@@ -248,7 +248,7 @@ try {
   await search.waitFor({ state: 'detached' });
   assert.ok(await page.getByRole('button', { name: 'Find in thread' }).evaluate(el => el === document.activeElement));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
-  // Returning from Latest keeps the reading line even when earlier rows change.
+  // Navigation never creates another row or covers the last message.
   if (name === 'phone') await page.emulateMedia({ reducedMotion: 'reduce' });
   const refresh = async changes => {
     pending = changes;
@@ -256,7 +256,18 @@ try {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   };
   const latest = page.getByRole('button', { name: 'Jump to latest', exact: true });
-  const back = page.getByRole('button', { name: 'Back to reading' });
+  const checkComposer = async () => {
+    assert.equal(await page.getByRole('button', { name: 'Back to reading' }).count(), 0);
+    assert.ok(await page.locator('.composer').evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const buttons = el.querySelectorAll('.thread-jump button');
+      return el.scrollWidth <= el.clientWidth && [...buttons].every(button => {
+        const r = button.getBoundingClientRect();
+        return r.top >= bounds.top && r.bottom <= bounds.bottom && r.width >= 44 && r.height >= 44;
+      });
+    }));
+    return (await page.locator('.composer-wrap').boundingBox()).height;
+  };
   const anchor = page.locator('#message-m0334');
   const y = locator => locator.evaluate(el => el.getBoundingClientRect().top);
   const capture = async state => {
@@ -268,7 +279,7 @@ try {
   await page.waitForFunction(() => parseInt(document.documentElement.style.getPropertyValue('--topbar-h')) === document.querySelector('.topbar').offsetHeight);
   await anchor.evaluate(el => el.scrollIntoView({ block: 'start' }));
   await latest.waitFor();
-  const reading = await y(anchor);
+  const composerHeight = await checkComposer();
   await refresh([{ id: mid(356), deleted: true }]);
   await latest.waitFor();
   const update = i => ({ ...messages[356], id: mid(i), body: i === 357 ? 'The inbox changes are live.' : 'I also checked the layout on a small phone.', created_at: at(i*30) });
@@ -277,32 +288,21 @@ try {
   await refresh([{ id: mid(358), deleted: true }]);
   await capture('new');
   await page.getByRole('button', { name: 'Read 1 new message' }).click();
-  await back.waitFor();
+  await latest.waitFor({ state: 'detached' });
   await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
   await refresh([update(359)]);
   await page.locator('#message-m0359').waitFor();
   await capture('latest');
-  await page.locator('#message-m0322').evaluate(el => el.style.paddingTop = '113px');
-  await back.click();
-  await latest.waitFor();
-  assert.ok(Math.abs(await y(anchor) - reading) < 2, 'reading position drifted');
-  assert.ok(await anchor.evaluate(el => el === document.activeElement));
+  assert.equal(await checkComposer(), composerHeight);
+  assert.equal(await page.locator('.thread-jump').count(), 0);
   const next = page.locator('#message-m0335');
-  const nextY = await y(next);
-  await latest.click();
-  await back.waitFor();
-  await refresh([{ id: mid(334), deleted: true }]);
-  await back.click();
-  await latest.waitFor();
-  assert.ok(Math.abs(await y(next) - nextY) < 2, 'lost the next message after deletion');
-  await latest.click();
-  await page.getByRole('button', { name: 'Dismiss reading position' }).click();
-  await back.waitFor({ state: 'detached' });
-  // Arrivals span more than one screen. Losing the first row changes
-  // the destination, and neither jump should forget the reading line.
-  await next.evaluate(el => el.scrollIntoView({ block: 'start' }));
-  await latest.waitFor();
-  const line = await y(next);
+  const scrollUp = async () => {
+    await next.evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await latest.waitFor();
+  };
+  // Losing the first row changes the destination. A denser thread may
+  // fit the entire burst on a tall screen.
+  await scrollUp();
   const batch = [
     'Superseded report', 'The new inbox layout is ready for review.',
     'The search field stays in view when the keyboard opens.',
@@ -320,31 +320,36 @@ try {
   await arrivals(16).waitFor();
   await refresh([{ id: mid(360), deleted: true }]);
   await arrivals(15).waitFor();
+  assert.equal(await checkComposer(), composerHeight);
   await capture('burst');
   if (name === 'phone') {
     await page.setViewportSize({width: 320, height: 640});
-    assert.ok(await page.locator('.jump-dock').evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await checkComposer(), composerHeight);
     await capture('burst-small');
     await page.setViewportSize({width, height});
   }
   await arrivals(15).click();
   const firstNew = page.locator('#message-m0361:focus');
   await firstNew.waitFor();
-  assert.ok(Math.abs(await y(firstNew) - await page.locator('.topbar').evaluate(el => el.getBoundingClientRect().bottom) - 12) < 2);
-  await back.waitFor();
+  const end = () => page.evaluate(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
+  const header = await page.locator('.topbar').evaluate(el => el.getBoundingClientRect().bottom);
+  const firstY = await y(firstNew);
+  assert.ok(firstY >= header - 1 && (Math.abs(firstY - header - 12) < 2 || await end()), 'first new row clears header');
   await capture('first-new');
+  if (!await end()) await latest.click();
+  await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
+  await latest.waitFor({ state: 'detached' });
+  await scrollUp();
   await latest.click();
   await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
-  await back.click();
-  await latest.waitFor();
-  assert.ok(Math.abs(await y(next) - line) < 2, 'catch-up and latest share the same return point');
+  assert.equal(await checkComposer(), composerHeight);
+  await scrollUp();
   const incoming = { ...question('q-new', 375, 'pending'), prompt: 'Should I send the release notes?' };
   currentQuestions = [...questions, incoming];
   await refresh([update(376), update(377)]);
   await arrivals(3).press('Enter');
   await page.locator('[data-question-id="q-new"]:focus').waitFor();
-  await back.click();
-  await latest.waitFor();
+  await scrollUp();
   currentQuestions = questions;
   await refresh([]);
   // The oldest pending question lives above the first loaded page.

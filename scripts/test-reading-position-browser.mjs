@@ -116,8 +116,11 @@ try {
     await button('Jump to latest').waitFor();
     const offset = await position();
     await capture('reading');
-    const picker = page.getByRole('button', { name: /^Jump to day, reading/ });
-    await picker.click();
+    const picker = async () => {
+      await button('Thread options').click();
+      await button('Jump to day').click();
+    };
+    await picker();
     const selectedDay = page.locator('.day-list [aria-current] time');
     assert.equal(await selectedDay.getAttribute('datetime'), at(64));
     await capture('days');
@@ -137,7 +140,7 @@ try {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.ok(Math.abs(offset - await position()) < 2, 'earlier pages preserve the original line');
     const jump = async i => {
-      await picker.click();
+      await picker();
       const day = page.locator(`.day-list time[datetime="${at(i)}"]`);
       await day.click();
       const divider = page.locator(`[data-thread-day="${at(i)}"]:focus`);
@@ -147,10 +150,13 @@ try {
     };
     const first = await jump(0);
     assert.ok((await first.textContent()).includes(String(new Date(at(0)).getFullYear())));
+    await first.click();
+    await page.getByRole('dialog', {name:'Jump to day'}).waitFor();
+    await button('Close day list').click();
     await jump(176);
     await capture('day-jump');
     await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
-    await picker.waitFor();
+    await button('Jump to latest').waitFor();
     const visitSaved = async () => {
       await button('Thread options').click();
       await button('Saved messages').click();
@@ -176,9 +182,10 @@ try {
     await capture('returned');
     assert.ok(Math.abs(offset - await position()) < 2, name + ' returns to the same line');
     await latest.click();
-    await button('Back to reading').click();
+    await button('Jump to latest').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.thread-jump').count(), 0);
+    await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
     await button('Jump to latest').waitFor();
-    assert.ok(Math.abs(offset - await position()) < 2, 'Latest and Back to reading still work');
 
     // A deleted anchor can fall back to its surviving neighbor.
     const neighbor = page.locator('#message-m78');
