@@ -3,17 +3,11 @@ import { api, APIError } from "../lib/api";
 import { dismissToast, getState, onMessageRemoved, toast } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay } from "../lib/time";
 import type { Message } from "../lib/types";
-import { CopyButton } from "./Common";
-import { IconClock, IconClose, IconLink } from "./Icons";
+import { IconClock, IconClose } from "./Icons";
 import "./linked-message.css";
 
 export function messagePath(thread: string, id: string) {
   return `/t/${encodeURIComponent(thread)}?m=${encodeURIComponent(id)}`;
-}
-
-export function MessageLink({ message }: { message: Message }) {
-  return <CopyButton text={location.origin + messagePath(message.thread_id, message.id)} className="message-action message-link"
-    label="Copy message link" icon={<IconLink aria-hidden />} confirmation="Link copied. Only your account can open it." />;
 }
 
 // Place the beginning of a long report below the sticky header. A short

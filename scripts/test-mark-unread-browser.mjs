@@ -31,6 +31,10 @@ try {
     await page.addInitScript(() => {
       window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => {
+        if (window.blocked) throw Error('Clipboard blocked');
+        window.copied = text;
+      } } });
     });
     const project = thread('a', 'Search ranking', { agent: 'Codex' });
     const messages = Array.from({ length: 46 }, (_, i) => ({
@@ -104,8 +108,9 @@ try {
     const input = page.locator('.composer textarea');
     const open = page.locator('a[href="/t/a"]').first();
     const line = page.locator('#message-m38');
-    const choose = line.getByRole('button', { name: 'Mark unread from here' });
-    const dialog = page.getByRole('dialog', { name: 'Mark unread from here' });
+    const compact = await page.evaluate(() => !matchMedia('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))').matches);
+    const choose = line.getByRole('button', { name: compact ? 'More message actions' : 'Mark unread from here' });
+    const dialog = page.getByRole('dialog', { name: compact ? 'Message actions' : 'Mark unread from here' });
     await page.goto(base);
     const read = page.waitForRequest(r => r.url().endsWith('/threads/a/read'));
     await open.click();
@@ -117,12 +122,34 @@ try {
     await capture('actions');
     await choose.click();
     await dialog.getByText(target.body).waitFor();
+    assert.equal(await dialog.getByText(target.body).evaluate(el => getComputedStyle(el.parentElement).maskImage), 'none');
     await capture('choose');
     await button('Cancel').click();
     await dialog.waitFor({ state: 'detached' });
+    if (compact) {
+      // Copy both kinds of content, including the fallback for denied access.
+      const outgoing = page.locator('#message-m39');
+      await outgoing.getByRole('button', { name: 'More message actions' }).click();
+      await dialog.waitFor();
+      assert.equal(await dialog.getByRole('button', { name: 'Mark unread from here' }).count(), 0);
+      await dialog.getByRole('button', { name: 'Copy message', exact: true }).click();
+      await dialog.waitFor({ state: 'detached' });
+      assert.equal(await page.evaluate(() => window.copied), messages[39].body);
+      await page.evaluate(() => { window.blocked = true; });
+      await choose.click();
+      await button('Copy message link').click();
+      const manual = dialog.getByLabel('Text to copy');
+      assert.equal(await manual.inputValue(), base + '/t/a?m=m38');
+      await capture('manual');
+      await button('Back to actions').click();
+      await page.evaluate(() => { window.blocked = false; });
+      await button('Copy message link').click();
+      await dialog.waitFor({ state: 'detached' });
+      assert.equal(await page.evaluate(() => window.copied), base + '/t/a?m=m38');
+    }
     if (name === 'desktop') await line.hover();
     await choose.click();
-    await button('Mark unread').click();
+    await button(compact ? 'Mark unread from here' : 'Mark unread').click();
     await button('Marking…').waitFor();
     assert.deepEqual(writes, []);
     release();
@@ -134,6 +161,7 @@ try {
     assert.deepEqual(writes, [{ message_id: target.id }, { message_id: target.id }]);
     await page.locator('.unread-count').filter({ hasText: /^5$/ }).waitFor();
     await open.getByText(messages.at(-1).body, { exact: true }).waitFor();
+    assert.equal(await page.locator('.toast').filter({ hasText: /copied/i }).count(), 0);
     await capture('inbox');
     const nextRead = page.waitForRequest(r => r.url().endsWith('/threads/a/read'));
     await open.click();
@@ -142,6 +170,7 @@ try {
     const divider = page.locator('.new-divider');
     assert.equal(await divider.textContent(), '5 new messages');
     assert.ok(await divider.evaluate(el => el.parentElement.nextElementSibling.id === 'message-m38'));
+    assert.equal(await page.locator('.toast').count(), 0);
     await capture('returned');
     if (name === 'desktop') await line.hover();
     await choose.click();

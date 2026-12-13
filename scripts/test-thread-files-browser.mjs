@@ -454,7 +454,13 @@ try {
     const selected = page.getByRole('region', { name: 'Selected archived message' });
     const action = name => selected.getByRole('button', { name, exact: true });
     assert.equal(contextReads, 0);
-    await page.locator('#message-m3').getByRole('button', { name: 'Copy message link' }).click();
+    const archived = page.locator('#message-m3');
+    const more = archived.getByRole('button', { name: 'More message actions' });
+    const compact = await more.isVisible();
+    if (compact) await more.click();
+    const tools = compact ? page.getByRole('dialog', { name: 'Message actions' }) : archived;
+    await tools.getByRole('button', { name: 'Copy message link' }).click();
+    if (compact) await tools.waitFor({ state: 'detached' });
     assert.equal(await page.evaluate(() => window.copied), base + '/t/thread?m=m3');
     fail = true;
     await action('Show context').click();

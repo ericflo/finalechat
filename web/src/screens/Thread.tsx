@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MessageBody } from "../components/MessageBody";
-import { ChooseUnread, MarkUnreadButton, MarkUnreadSheet } from "../components/MarkUnread";
+import { MessageActionProvider, MessageActionSheet, MessageTools, type MessageMenu, type MessageCopy } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
@@ -29,10 +29,9 @@ import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Questi
 import { ThreadSettingsPanel } from "../components/ThreadSettings";
 import { SessionMark, StopSessionSheet } from "../components/Session";
 import { ThreadArtifacts } from "./Artifacts";
-import { InspectMessage } from "../components/InspectMessage";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { relayBlocked } from "../lib/inbox";
-import { LinkedMessage, locateMessage, MessageLink, messagePath, useLinkedMessage } from "../components/LinkedMessage";
+import { LinkedMessage, locateMessage, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
 import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
@@ -78,8 +77,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [unreadError, setUnreadError] = useState(false);
-  const [unreadFrom, setUnreadFrom] = useState<Message | null>(null);
-  const closeUnread = useCallback(() => setUnreadFrom(null), []);
+  const [messageMenu, setMessageMenu] = useState<MessageMenu | null>(null);
+  const closeMessageMenu = useCallback(() => setMessageMenu(null), []);
   const [searchThread, setSearchThread] = useState<string | null>(null);
   const [match, setMatch] = useState<string | null>(null);
   const finding = searchThread === id;
@@ -185,12 +184,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   useEffect(() => {
     // The unread write can echo over the live stream before Back leaves
     // the thread. Don't acknowledge those messages again while choosing.
-    if (!thread || !loaded || !boundary || unreadFrom) return;
+    if (!thread || !loaded || !boundary || messageMenu) return;
     // During a Back transition the old screen can remain mounted after
     // the browser has already switched to the inbox.
     if (matchPath("/t/:id", location.pathname)?.id !== id) return;
     if (thread.unread_count > 0 && document.visibilityState === "visible") void markRead(id);
-  }, [id, thread, loaded, boundary, unreadFrom]);
+  }, [id, thread, loaded, boundary, messageMenu]);
 
   // Questions that belong to history not loaded yet but stay in view
   // (pending, or opened from elsewhere), so answering one does not make it
@@ -536,7 +535,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       <div ref={listRef} className="messages" onClick={markdown.onClick}
         data-reading-thread={loaded && !atBottom && !finding && !highlightMessage && !highlightQuestion ? id : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
-        <ChooseUnread.Provider value={setUnreadFrom}>
+        <MessageActionProvider open={setMessageMenu}>
           {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
             <LinkedMessage
               key={focusedMessage.id}
@@ -594,12 +593,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
               </div>
             );
           })}
-        </ChooseUnread.Provider>
+        </MessageActionProvider>
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
       <SwipeReply key={`swipe-${id}`} list={listRef} />
-      {unreadFrom && <MarkUnreadSheet message={unreadFrom} backTo={backTo} onClose={closeUnread} />}
+      {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}
       {!finding && loaded && items.length > 0 && (
         <ThreadJump list={listRef} atBottom={atBottom} arrivals={arrivals} onCatchUp={() => setUnseen(null)} onLatest={scrollToBottom}>
           <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined} loading={loadingOlder} />
@@ -708,8 +707,9 @@ type BubbleProps = {
 
 // Keep the bookmark next to the time on both sides of the conversation.
 // The control stays in place when pressed, including in keyboard tab order.
-function MessageFooter({ m, showMeta, inspectThread, children, detail, receipt }: Pick<BubbleProps, "m" | "showMeta" | "inspectThread"> & {
+function MessageFooter({ m, showMeta, inspectThread, copy, children, detail, receipt }: Pick<BubbleProps, "m" | "showMeta" | "inspectThread"> & {
   children?: React.ReactNode;
+  copy?: MessageCopy;
   detail?: React.ReactNode;
   receipt?: React.ReactNode;
 }) {
@@ -728,9 +728,7 @@ function MessageFooter({ m, showMeta, inspectThread, children, detail, receipt }
       <div role="group" aria-label="Message actions" className="message-actions">
         {!outgoing && bookmark}
         {children}
-        <MessageLink message={m} />
-        {!outgoing && <MarkUnreadButton message={m} />}
-        {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
+        <MessageTools message={m} copy={copy} inspectThread={inspectThread} />
         {outgoing && bookmark}
       </div>
       {outgoing && meta}
@@ -793,9 +791,8 @@ function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: Bub
         </button>
         {open && <div dir="auto" className="relay-text" dangerouslySetInnerHTML={{ __html: html }} />}
       </div>
-      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread} detail={via && <span>via {via}</span>}>
-        <CopyButton text={text} className="message-action" label="Copy message" />
-      </MessageFooter>
+      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread} detail={via && <span>via {via}</span>}
+        copy={{ text, label: "Copy message" }} />
     </div>
   );
 }
@@ -906,9 +903,9 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searc
           </button>
         )}
       </div>
-      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}>
+      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
+        copy={{ text, label: part ? `Copy part ${part.part} of ${part.parts}` : "Copy report" }}>
         {onReply && line && <ReplyButton onReply={onReply} fallback={line} label={`Reply to ${who}'s report`} />}
-        <CopyButton text={text} className="message-action" label={part ? `Copy part ${part.part} of ${part.parts}` : "Copy report"} />
       </MessageFooter>
     </div>
   );
@@ -990,6 +987,7 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
         {attachments.length > 0 && <AttachmentList items={attachments} onOpen={onOpen} />}
       </div>
       <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
+        copy={hasBody ? { text: m.body, label: "Copy message" } : undefined}
         receipt={m.sender === "user" && receipt && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}
         detail={<>
           {kind === "notification" && <span>needs attention</span>}
@@ -999,7 +997,6 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
         {onReply && m.sender === "agent" && (hasBody || attachments.length > 0) && (
           <ReplyButton onReply={onReply} fallback={hasBody ? m.body : attachments.map((a) => a.filename).join(", ")} label="Reply to message" />
         )}
-        {hasBody && <CopyButton text={m.body} className="message-action" label="Copy message" />}
       </MessageFooter>
     </div>
   );

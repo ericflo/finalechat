@@ -1,0 +1,21 @@
+.message-action-preview {
+  margin: 14px 0; padding: 10px 13px; border-left: 3px solid var(--accent);
+  background: var(--accent-soft); border-radius: 3px 12px 12px 3px; font-size: 15px;
+}
+.message-action-preview time { display: block; color: var(--accent-strong); font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.message-action-preview div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.message-options [role="alert"] { color: var(--red-text); }
+.message-options .btn.primary { flex: 1.4; }
+.message-more svg { transform: rotate(90deg); }
+.message-options fieldset { padding: 0; border: 0; margin: 0 -8px 12px; min-width: 0; }
+.message-options .item { gap: 14px; min-height: 50px; border-radius: 0; }
+.message-options .item svg { flex: none; color: var(--accent-strong); }
+.message-options .item .item-text { gap: 3px; }
+.message-options .item:active { background: var(--accent-soft); }
+.message-options .item + .item { border-top: 1px solid var(--border); }
+.message-options .item:disabled { cursor: wait; }
+.message-options > .btn { width: 100%; }
+.message-options textarea {
+  width: 100%; min-height: 88px; margin-bottom: 12px; font-size: 16px; padding: 10px;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px;
+}

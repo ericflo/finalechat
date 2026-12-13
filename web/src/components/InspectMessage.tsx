@@ -7,7 +7,7 @@ import type { Message, Thread } from "../lib/types";
 import { Sheet } from "./Common";
 import { IconClock } from "./Icons";
 
-export function InspectMessage({ message, thread }: { message: Message; thread: Thread }) {
+export function InspectMessage({ message, thread, showLabel = false }: { message: Message; thread: Thread; showLabel?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<{ title: string; url: string }[]>([]);
   const alive = useRef(true);
@@ -35,5 +35,21 @@ export function InspectMessage({ message, thread }: { message: Message; thread: 
     } catch { if (alive.current) toast("Could not open the saved session.", "error"); }
     finally { if (alive.current) setBusy(false); }
   };
-  return <><button type="button" className="message-action" disabled={busy} aria-busy={busy} aria-label="Inspect this moment" title={busy ? "Finding saved event…" : "Inspect this moment"} onClick={() => void inspect()}><IconClock aria-hidden="true" /></button>{choices.length > 0 && <Sheet label="Choose a session archive" onClose={() => setChoices([])}><div className="archive-choices">{choices.map(c => <button key={c.url} className="btn" onClick={() => navigate(c.url)}>{c.title}</button>)}</div></Sheet>}</>;
+  const label = busy ? "Finding saved event…" : "Inspect this moment";
+  return (
+    <>
+      <button type="button" className={showLabel ? "item" : "message-action"} disabled={busy}
+        aria-busy={busy} aria-label={label} title={label} onClick={() => void inspect()}>
+        <IconClock aria-hidden />
+        {showLabel && label}
+      </button>
+      {choices.length > 0 && (
+        <Sheet label="Choose a session archive" onClose={() => setChoices([])}>
+          <div className="archive-choices">
+            {choices.map(c => <button key={c.url} className="btn" onClick={() => navigate(c.url)}>{c.title}</button>)}
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
 }

@@ -54,6 +54,18 @@ function ToastItem({ item }: { item: Toast }) {
     return () => window.clearTimeout(timer);
   }, [id, kind, text, action, hovered, focused]);
 
+  // A tap or keyboard activation moves on from a simple confirmation.
+  // Capture before the next action can post its own feedback. Keep
+  // notices with Undo, Retry or another action until their timer ends.
+  useEffect(() => {
+    if (kind !== "success" || action) return;
+    const resume = (event: MouseEvent) => {
+      if (event.target instanceof Element && !event.target.closest(".toast-host")) dismissToast(id);
+    };
+    window.addEventListener("click", resume, true);
+    return () => window.removeEventListener("click", resume, true);
+  }, [id, kind, action]);
+
   return (
     <div className={`toast ${kind}`} role={kind === "error" ? "alert" : undefined}
       onPointerEnter={e => { if (e.pointerType === "mouse") setHovered(true); }}
@@ -149,7 +161,7 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
         onResult?.(copied);
         if (copied) {
           setCopiedAt(Date.now());
-          if (confirmation) toast(confirmation);
+          if (confirmation) toast(confirmation, "success");
         } else if (!onResult) {
           toast("Could not copy. Select the text to copy it manually.", "error");
         }

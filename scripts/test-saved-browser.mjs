@@ -131,7 +131,7 @@ try {
       assert.ok(await actions.evaluate(el => el.contains(document.activeElement)), 'keyboard focus left the action group');
       await capture('keyboard-actions');
     } else {
-      assert.ok(await actions.locator('button').evaluateAll(buttons => buttons.length === 5 && buttons.every(button =>
+      assert.ok(await actions.getByRole('button').evaluateAll(buttons => buttons.length === 3 && buttons.every(button =>
         button.offsetHeight >= 40 && button.offsetWidth >= 40 && getComputedStyle(button).opacity === '1')));
       await capture('touch-actions');
     }
