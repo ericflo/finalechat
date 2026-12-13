@@ -107,6 +107,11 @@ try {
     assert.equal(await page.locator('.unread-count').count(), 0);
     await menu.click();
     await action('Mark as unread').waitFor();
+    assert.equal(await page.locator('.toast').count(), 0, 'the previous notice covered the actions sheet');
+    assert.ok(await action('Delete thread').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }));
     await capture('mark-unread');
     fail = true;
     await action('Mark as unread').click();
@@ -116,6 +121,7 @@ try {
     await action('Mark as unread').click();
     await sheet.waitFor({ state: 'hidden' });
     await page.getByText('Marked as unread', { exact: true }).waitFor();
+    assert.equal(await page.locator('.toast').count(), 1, 'the old read confirmation returned');
     assert.equal(await page.locator('.unread-count').textContent(), '1');
     await capture('unread');
     await menu.click();
@@ -129,6 +135,19 @@ try {
     fail = false;
     await action('Mute notifications').click();
     await sheet.waitFor({ state: 'hidden' });
+    if (name === 'narrow') {
+      await page.locator('.toast').filter({ hasText: 'Thread muted' }).waitFor();
+      await menu.click();
+      await action('Unmute').waitFor();
+      assert.equal(await page.locator('.toast').count(), 0);
+      await capture('paused');
+      // Hold the menu open past Undo's normal eight-second lifetime.
+      await page.waitForTimeout(8200);
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'detached' });
+      await page.locator('.toast').filter({ hasText: 'Thread muted' }).waitFor();
+      await capture('resumed');
+    }
     await page.locator('.toast').filter({ hasText: 'Thread muted' }).getByText('Undo').click();
     await page.locator('.thread-row').filter({ hasText: 'Release checklist' }).locator('.muted-icon').waitFor({ state: 'hidden' });
     await menu.click();

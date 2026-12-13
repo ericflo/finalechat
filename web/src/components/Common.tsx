@@ -1,8 +1,8 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState, type ErrorInfo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ErrorInfo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { fitToKeyboard } from "../lib/fitToKeyboard";
 import { linkSegments } from "../lib/links";
 import { onLinkClick } from "../lib/router";
-import { dismissToast, toast, useStore, type Toast } from "../lib/store";
+import { dismissToast, getState, toast, useStore, type Toast } from "../lib/store";
 import { IconCheck, IconClose, IconCopy } from "./Icons";
 
 export function Link({ href, children, className, onClick, ...rest }: { href: string; children: ReactNode; className?: string; onClick?: () => void } & Record<string, unknown>) {
@@ -82,9 +82,10 @@ function ToastItem({ item }: { item: Toast }) {
 
 export function ToastHost() {
   const toasts = useStore((s) => s.toasts);
+  const coveredThrough = useSyncExternalStore(subscribeSheets, () => sheetStack.at(-1)?.coveredThrough ?? 0);
   return (
     <div className="toast-host" role="status" aria-live="polite">
-      {toasts.map(item => <ToastItem key={item.id} item={item} />)}
+      {toasts.map(item => item.id > coveredThrough && <ToastItem key={item.id} item={item} />)}
     </div>
   );
 }
@@ -249,7 +250,12 @@ function luminance({ h, s, l }: { h: number; s: number; l: number }): number {
 
 /** How many sheets hold the page still; the thread's scroll tracking ignores
  * scroll events while one is open. */
-const sheetStack: object[] = [];
+const sheetStack: { coveredThrough: number }[] = [];
+const sheetListeners = new Set<() => void>();
+function subscribeSheets(notify: () => void) {
+  sheetListeners.add(notify);
+  return () => { sheetListeners.delete(notify); };
+}
 export let sheetsOpen = 0;
 
 /** Pointers currently down anywhere. A sheet opened while one is held (a
@@ -337,9 +343,17 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
 
   // Sheets stack (a picker over a form): keys belong to the top one only, so
   // Escape closes one sheet, not every sheet open.
-  useEffect(() => {
-    const me = {};
+  useLayoutEffect(() => {
+    // Already visible notices must not cover the new sheet. Drop old
+    // confirmations and unmount other toasts to pause their timers (Undo,
+    // Retry). Feedback generated inside the sheet can still appear.
+    const previous = getState().toasts;
+    const me = { coveredThrough: previous.at(-1)?.id ?? 0 };
     sheetStack.push(me);
+    for (const notice of previous) {
+      if (notice.kind === "success" && !notice.action) dismissToast(notice.id);
+    }
+    sheetListeners.forEach(notify => notify());
     const onKey = (e: KeyboardEvent) => {
       if (sheetStack[sheetStack.length - 1] !== me) return;
       if (e.key === "Escape") onCloseRef.current();
@@ -361,6 +375,7 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
     return () => {
       window.removeEventListener("keydown", onKey);
       sheetStack.splice(sheetStack.indexOf(me), 1);
+      sheetListeners.forEach(notify => notify());
     };
   }, []);
 
