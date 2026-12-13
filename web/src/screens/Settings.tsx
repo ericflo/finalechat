@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
-import { IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconPhone, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
+import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconPhone, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
 import { NotificationDevices } from "../components/NotificationDevices";
 import { AppearancePicker } from "../components/AppearancePicker";
 import { TopBar } from "../components/TopBar";
 import { getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
 import { navigate } from "../lib/router";
-import { accountDeleted, setUser, signOut, toast, updateSettings, useStore } from "../lib/store";
+import { accountDeleted, setUser, signOut, toast, updatePreference, usePreference, useStore } from "../lib/store";
 import { relativeTime } from "../lib/time";
 import type { Me, MessengerStatus } from "../lib/types";
 import { ConnectorsCard } from "./Connectors";
@@ -163,8 +163,60 @@ function notificationHint(enabled: boolean, push: PushState | null) {
   }
 }
 
+// The highlight moves from the terminal to the phone when remote mode is on.
+function ReplyDevices({ remote }: { remote: boolean }) {
+  return (
+    <svg className="reply-devices" viewBox="0 0 72 60" aria-hidden>
+      <g className="reply-terminal" transform="rotate(-6 28 26)">
+        <rect x="3" y="7" width="50" height="37" rx="7" />
+        <g fill="var(--surface)">
+          <circle cx="10" cy="13" r="1.3" /><circle cx="15" cy="13" r="1.3" /><circle cx="20" cy="13" r="1.3" />
+        </g>
+        <path d="m13 23 5 5-5 5m9 0h8" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <g className="reply-phone" transform="rotate(6 53 35)">
+        <rect x="39" y="13" width="29" height="44" rx="7" stroke="var(--surface)" strokeWidth="2.5" />
+        <path d="M48 26h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7l-4 3v-3a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z" fill="white" />
+        <path d="M50 51h7" stroke="white" strokeWidth="2" strokeLinecap="round" />
+      </g>
+      {remote && <circle cx="64" cy="14" r="5" fill="var(--green)" stroke="var(--surface)" strokeWidth="2" />}
+    </svg>
+  );
+}
+
+function AccountPreference({ field }: { field: "remote_mode" | "notify_all_messages" }) {
+  const { on, saving, error } = usePreference(field);
+  const remote = field === "remote_mode";
+  const label = remote ? "Remote mode" : "Notify for every message";
+  const description = remote
+    ? on ? "Claude Code and Antigravity can wait for your replies here." : "Let Claude Code and Antigravity wait for replies in Finalechat."
+    : on ? "All agent messages can notify you." : "Only questions and important messages can notify you.";
+  const change = () => {
+    // The store keeps a failed write alongside its switch until it is retried.
+    void updatePreference(field, !on).catch(() => {});
+  };
+  return (
+    <div className={`setting preference${remote ? " replies" : ""}${on ? " enabled" : ""}`} aria-busy={saving}>
+      <div className="preference-copy">
+        {remote && <ReplyDevices remote={on} />}
+        <div>
+          <div className="label">{label}</div>
+          <div className="desc">{description}</div>
+          {saving && <div className="preference-saving" role="status">Saving…</div>}
+        </div>
+      </div>
+      <Toggle on={on} disabled={saving} onChange={change} label={label} />
+      {error && (
+        <div className="preference-error" role="alert">
+          <IconAlert aria-hidden /><span>{error}</span>
+          <button type="button" className="btn small" onClick={change}>Retry</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GeneralSettings() {
-  const settings = useStore((s) => s.settings);
   const pushEnabled = useStore((s) => s.pushEnabled);
   const [changing, setChanging] = useState(false);
   const [push, setPush] = useState<PushState | null>(null);
@@ -222,26 +274,14 @@ function GeneralSettings() {
             )}
           </div>
         </div>
-        <div className="setting">
-          <div>
-            <div className="label">Notify for every message</div>
-            <div className="desc">{settings.notify_all_messages ? "All agent messages can notify you." : "Only questions and important messages can notify you."}</div>
-          </div>
-          <Toggle on={settings.notify_all_messages} onChange={(v) => updateSettings({ notify_all_messages: v }).catch((e) => toast(e.message, "error"))} label="Notify for every message" />
-        </div>
+        <AccountPreference field="notify_all_messages" />
       </div>
 
       {pushEnabled && <NotificationDevices push={push} changing={changing} onDisable={disable} />}
 
       <h2 className="section-title">Agent replies</h2>
       <div className="card settings-list">
-        <div className="setting">
-          <div>
-            <div className="label">Remote mode</div>
-            <div className="desc">Let Claude Code and Antigravity wait for your replies here and use your answers to questions.</div>
-          </div>
-          <Toggle on={settings.remote_mode} onChange={(v) => updateSettings({ remote_mode: v }).catch((e) => toast(e.message, "error"))} label="Remote mode" />
-        </div>
+        <AccountPreference field="remote_mode" />
       </div>
 
       <MessengerCard />

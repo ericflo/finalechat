@@ -389,7 +389,7 @@ func (c *mchat) remote(arg string) error {
 		c.say("Remote mode is "+state+". /remote on makes Claude Code or Antigravity wait for your replies here; /remote off hands it back to the terminal.", nil)
 		return nil
 	}
-	if _, err := c.s.store.UpdateUserSettings(c.ctx, c.user.ID, settings); err != nil {
+	if _, err := c.s.store.UpdateUserSettings(c.ctx, c.user.ID, store.SettingsPatch{RemoteMode: &settings.RemoteMode}); err != nil {
 		return err
 	}
 	c.s.bus.Publish(context.WithoutCancel(c.ctx), bus.Event{Type: bus.SettingsUpdated, UserID: c.user.ID.String()})

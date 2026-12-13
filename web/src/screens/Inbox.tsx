@@ -29,7 +29,8 @@ import {
   loadArchived,
   loadMoreThreads,
   toast,
-  updateSettings,
+  updatePreference,
+  usePreference,
   updateThread,
   useStore,
 } from "../lib/store";
@@ -71,7 +72,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const fromSnapshot = useStore((s) => s.fromSnapshot);
   const archivedLoaded = useStore((s) => s.archivedLoaded);
   const cursor = useStore((s) => s.inboxCursor);
-  const settings = useStore((s) => s.settings);
+  const remote = usePreference("remote_mode");
   const live = useStore((s) => s.live);
   const tab = view === "archived" ? "archived" : "active";
   const all = useMemo(() => Object.values(threads), [threads]);
@@ -338,10 +339,10 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   }, [counts, pending, all, now]);
 
   const toggleRemote = () =>
-    updateSettings({ remote_mode: !settings.remote_mode })
-      .then(() =>
+    updatePreference("remote_mode", !remote.on)
+      .then(saved => saved &&
         toast(
-          settings.remote_mode
+          remote.on
             ? "Remote mode off · agents use the terminal again"
             : "Remote mode on · Connected agents can wait for replies here",
           "success",
@@ -371,17 +372,19 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
           <>
             <button
               type="button"
-              className={`remote-chip ${settings.remote_mode ? "on" : ""}`}
-              aria-pressed={settings.remote_mode}
+              className={`remote-chip ${remote.on ? "on" : ""}`}
+              aria-pressed={remote.on}
+              disabled={remote.saving}
+              aria-busy={remote.saving}
               title={
-                settings.remote_mode
+                remote.on
                   ? "Remote mode is on: agents wait for your replies from here"
                   : "Remote mode is off: agents use the terminal"
               }
               onClick={toggleRemote}
             >
               <span className="dot" />
-              {settings.remote_mode ? "Remote on" : "Remote off"}
+              {remote.saving ? "Saving…" : remote.on ? "Remote on" : "Remote off"}
             </button>
             {start && (
               <button type="button" className="icon-btn new-session" aria-label="New session" title="Start a new agent session" onClick={() => navigate(start)}>

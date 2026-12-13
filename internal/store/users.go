@@ -80,10 +80,20 @@ func (s *Store) GetUserByEmail(ctx context.Context, email string) (*User, string
 	return &u, hash, nil
 }
 
-// UpdateUserSettings replaces the settings document.
-func (s *Store) UpdateUserSettings(ctx context.Context, id uuid.UUID, settings Settings) (*User, error) {
-	raw, _ := json.Marshal(settings)
-	return scanUser(s.pool.QueryRow(ctx, `UPDATE users SET settings = $2, updated_at = now() WHERE id = $1 RETURNING `+userColumns, id, raw))
+// SettingsPatch distinguishes an omitted preference from setting it to false.
+type SettingsPatch struct {
+	NotifyAllMessages *bool `json:"notify_all_messages,omitempty"`
+	RemoteMode        *bool `json:"remote_mode,omitempty"`
+}
+
+// UpdateUserSettings merges into the current row in Postgres. The account
+// snapshot read at authentication may predate a change on another device.
+func (s *Store) UpdateUserSettings(ctx context.Context, id uuid.UUID, patch SettingsPatch) (*User, error) {
+	raw, err := json.Marshal(patch)
+	if err != nil {
+		return nil, err
+	}
+	return scanUser(s.pool.QueryRow(ctx, `UPDATE users SET settings = settings || $2::jsonb, updated_at = now() WHERE id = $1 RETURNING `+userColumns, id, raw))
 }
 
 // UpdateUserProfile changes the display name.

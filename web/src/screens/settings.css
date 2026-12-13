@@ -49,3 +49,23 @@
 .usage-bar.near-limit > div { background: var(--amber); }
 .account-delete { margin: 28px 4px 0; padding-top: 22px; border-top: 1px solid var(--border-strong); }
 .account-delete p { margin-top: 8px; font-size: 13px; color: var(--text-2); }
+
+.preference-copy, .preference-error { display: flex; align-items: center; gap: 14px; }
+.reply-devices { flex: none; width: 64px; }
+.reply-terminal, .reply-phone { transition: fill .2s var(--ease); }
+.reply-terminal, .enabled .reply-phone { fill: var(--accent); }
+.reply-phone, .enabled .reply-terminal { fill: #76768b; }
+.replies.enabled .label, .preference-saving { color: var(--accent-strong); }
+.preference-saving { margin-top: 4px; font-size: 13px; font-weight: 550; }
+.preference-error {
+  grid-column: 1 / -1; justify-content: space-between; padding: 6px 6px 6px 12px;
+  background: var(--red-soft); color: var(--text); border-radius: 12px; font-size: 14px; gap: 10px;
+}
+.preference-error svg { width: 18px; height: 18px; flex: none; color: var(--red); }
+.preference-error span { flex: 1; }
+.preference-error .btn { background: var(--surface); flex: none; }
+@media (max-width: 520px) {
+  .preference-copy { gap: 10px; }
+  .reply-devices { width: 48px; }
+}
+@media (max-width: 359px) { .reply-devices { display: none; } }

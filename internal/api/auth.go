@@ -526,22 +526,12 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 // PATCH /api/v1/settings
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	var req struct {
-		NotifyAllMessages optionalBool `json:"notify_all_messages"`
-		RemoteMode        optionalBool `json:"remote_mode"`
-	}
-	if err := decodeJSON(r, &req); err != nil {
+	var patch store.SettingsPatch
+	if err := decodeJSON(r, &patch); err != nil {
 		writeError(w, err)
 		return
 	}
-	settings := p.user.Settings
-	if req.NotifyAllMessages.Set {
-		settings.NotifyAllMessages = req.NotifyAllMessages.Value
-	}
-	if req.RemoteMode.Set {
-		settings.RemoteMode = req.RemoteMode.Value
-	}
-	user, err := s.store.UpdateUserSettings(r.Context(), p.user.ID, settings)
+	user, err := s.store.UpdateUserSettings(r.Context(), p.user.ID, patch)
 	if err != nil {
 		writeError(w, err)
 		return

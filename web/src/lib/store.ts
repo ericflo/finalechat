@@ -29,6 +29,7 @@ export interface State {
   /** null while the initial auth check runs; false when signed out. */
   user: User | null | false;
   settings: Settings;
+  preferenceWrites: Partial<Record<keyof Settings, { value: boolean; error?: string }>>;
   counts: Counts;
   pushEnabled: boolean;
   attachmentsEnabled: boolean;
@@ -111,6 +112,7 @@ const snapshot = typeof localStorage !== "undefined" ? readSnapshot() : null;
 let state: State = {
   user: null,
   settings: snapshot?.settings ?? defaultSettings,
+  preferenceWrites: {},
   counts: snapshot?.counts ?? emptyCounts,
   pushEnabled: snapshot?.pushEnabled ?? false,
   attachmentsEnabled: snapshot?.attachmentsEnabled ?? false,
@@ -139,9 +141,24 @@ let state: State = {
 };
 
 const listeners = new Set<() => void>();
+let settingsRevision = 0;
 
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === "function" ? patch(state) : patch;
+  if (next.user !== undefined && (!next.user || !state.user || next.user.id !== state.user.id)) {
+    next.preferenceWrites = {};
+  }
+  if (next.settings) {
+    settingsRevision++;
+    // A different client can resolve a failed write. Retire its Retry
+    // action so a later change does not bring a stale error back.
+    for (const key of Object.keys(state.preferenceWrites) as (keyof Settings)[]) {
+      const write = (next.preferenceWrites ?? state.preferenceWrites)[key];
+      if (write?.error && write.value === next.settings[key]) {
+        next.preferenceWrites = { ...(next.preferenceWrites ?? state.preferenceWrites), [key]: undefined };
+      }
+    }
+  }
   state = { ...state, ...next };
   listeners.forEach((l) => l());
   if ("threads" in next || "counts" in next || "user" in next || "settings" in next) persistSnapshot();
@@ -364,7 +381,8 @@ async function forgetAccount(): Promise<void> {
 }
 
 export function setUser(user: User) {
-  set({ user, settings: user.settings });
+  // Profile responses can predate a preference change.
+  if (state.user && state.user.id === user.id) set({ user: { ...user, settings: state.settings } });
 }
 
 // ---------------------------------------------------------------------------
@@ -422,6 +440,7 @@ function upsertThreads(list: Thread[], source: Source) {
 }
 
 export async function loadInbox(): Promise<void> {
+  const preferencesAtStart = settingsRevision;
   const source = rest();
   try {
     const [threads, pending, me] = await Promise.all([api.listThreads({ limit: 100 }), api.listPendingQuestions(), api.me()]);
@@ -452,7 +471,7 @@ export async function loadInbox(): Promise<void> {
         inboxCursor: s.inboxExhausted ? null : s.inboxLoaded && !s.fromSnapshot && s.inboxCursor !== null ? s.inboxCursor : (threads.next_cursor ?? null),
         pending: pending.questions,
         user: me.user,
-        settings: me.user.settings,
+        ...(preferencesAtStart === settingsRevision ? { settings: me.user.settings } : {}),
         pushEnabled: me.push_enabled,
         attachmentsEnabled: me.attachments_enabled,
         version: me.version,
@@ -830,14 +849,34 @@ function forgetThread(id: string) {
   }
 }
 
-export async function updateSettings(patch: Partial<Settings>): Promise<void> {
-  const prev = state.settings;
-  set({ settings: { ...prev, ...patch } });
+// Keep the proposed value out of the offline snapshot. Each switch owns
+// one in-flight write, shared by Settings and the inbox across navigation.
+export function usePreference(key: keyof Settings) {
+  const confirmed = useStore(s => s.settings[key]);
+  const write = useStore(s => s.preferenceWrites[key]);
+  const saving = !!write && !write.error;
+  const error = write?.value !== confirmed ? write?.error : undefined;
+  return { on: saving ? write.value : confirmed, saving, error };
+}
+
+export async function updatePreference(key: keyof Settings, value: boolean): Promise<boolean> {
+  const previous = state.preferenceWrites[key];
+  if (!state.user || (previous && !previous.error)) return false;
+  const write = { value };
+  set({ preferenceWrites: { ...state.preferenceWrites, [key]: write } });
   try {
-    const res = await api.updateSettings(patch);
-    set({ settings: res.settings });
+    const res = await api.updateSettings({ [key]: value });
+    if (state.preferenceWrites[key] !== write) return false;
+    // The rest of this response may already be stale. In particular, the
+    // other switch can have finished saving while this request was in flight.
+    set({
+      settings: { ...state.settings, [key]: res.settings[key] },
+      preferenceWrites: { ...state.preferenceWrites, [key]: undefined },
+    });
+    return true;
   } catch (err) {
-    set({ settings: prev });
+    if (state.preferenceWrites[key] !== write) return false;
+    set({ preferenceWrites: { ...state.preferenceWrites, [key]: { value, error: errorText(err) } } });
     throw err;
   }
 }
