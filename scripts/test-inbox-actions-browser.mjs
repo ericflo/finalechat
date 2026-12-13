@@ -64,9 +64,18 @@ try {
       if (p === '/me') return json({ user, counts, features: [] });
       if (p === '/counts') return json({ counts });
       if (p === '/threads') return json({ threads });
+      if (p === '/threads/two') return json({ thread: threads[1] });
+      if (p === '/threads/two/read') return json({ thread: threads[1] });
       const recent = threads.find(t => p === '/threads/' + t.id + '/messages');
       if (recent) {
         assert.equal(req.method(), 'GET');
+        if (recent.id === 'two' && url.searchParams.get('limit') !== '5') {
+          const text = ['I moved the search field above the list on wide screens.', 'Does that leave enough room to preview a thread?', 'Yes, even at the narrowest width you can see all the actions.'];
+          return json({ messages: Array.from({ length: 48 }, (_, i) => ({
+            body: text[i % 3], thread_id: 'two', id: 'row' + i, created_at: ago(60 - i), meta: {}, format: 'text',
+            sender: i % 3 === 1 ? 'user' : 'agent', origin: i % 3 === 1 ? 'session' : 'token',
+          })), has_more: false });
+        }
         assert.equal(url.searchParams.get('limit'), '5');
         previews.push(recent.id);
         const bodies = recent === subject ? [
@@ -407,6 +416,62 @@ try {
     assert.equal(await page.locator('.thread-row.selected').count(), 0);
     await button('Done selecting').click();
     assert.equal(new URL(page.url()).pathname, '/');
+    if (width >= 760) {
+      await page.goto(base + '/t/two');
+      await page.locator('#message-row47').waitFor();
+      if (name === 'tablet') await button('Show thread list').tap();
+      const sidebar = page.locator('.thread-sidebar');
+      const target = sidebar.getByRole('link', { name: /Release checks/ });
+      const current = sidebar.locator('[aria-current]');
+      const draft = page.locator('.composer textarea');
+      await draft.fill('Can we keep the search open?');
+      await page.evaluate(() => scrollTo(0, 480));
+      const top = await page.evaluate(() => scrollY);
+      const first = await current.boundingBox();
+      if (name === 'desktop') {
+        await target.hover();
+        await capture('sidebar-hover');
+        await button('Actions for Release checks').click();
+      } else await target.press('ArrowRight');
+      await sheet.waitFor();
+      assert.equal(new URL(page.url()).pathname, '/t/two');
+      const id = action('Copy eagent session ID');
+      await id.click();
+      assert.equal(await page.evaluate(() => window.copied), '1794096000123');
+      await capture('sidebar-actions');
+      await action('Preview').click();
+      await sheet.getByText('All 71 tests passed.').waitFor();
+      await capture('sidebar-expanded');
+      await page.evaluate(() => { window.denyCopy = true; });
+      await id.click();
+      await sheet.getByRole('textbox').waitFor();
+      assert.equal(await sheet.getByRole('textbox').inputValue(), '1794096000123');
+      const check = await sheet.boundingBox();
+      assert.ok(check.x >= (await sidebar.boundingBox()).width && check.y >= 0 && check.y + check.height <= height);
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'detached' });
+      assert.ok(await target.evaluate(el => document.activeElement === el));
+      assert.equal(await page.evaluate(() => scrollY), top);
+      assert.equal((await current.boundingBox()).y, first.y);
+      assert.equal(await draft.inputValue(), 'Can we keep the search open?');
+      await current.press('ArrowRight');
+      await sheet.waitFor();
+      assert.equal(await action('Archive').count(), 0);
+      assert.equal(await action('Mark as unread').count(), 0);
+      assert.equal(await action('Delete thread').count(), 0);
+      await page.keyboard.press('Escape');
+      await target.press('ArrowRight');
+      await action('Star thread').click();
+      await target.locator('.thread-star').waitFor();
+      await page.waitForFunction(() => document.activeElement?.dataset.previewThread === 'first');
+      await target.press('ArrowRight');
+      await action('Archive').click();
+      await target.waitFor({ state: 'detached' });
+      await page.waitForFunction(() => document.activeElement?.classList.contains('sidebar-row'));
+      assert.equal(await page.evaluate(() => scrollY), top);
+      assert.equal(new URL(page.url()).pathname, '/t/two');
+      assert.equal(await draft.inputValue(), 'Can we keep the search open?');
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);

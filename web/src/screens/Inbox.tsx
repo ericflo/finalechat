@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInboxDensity } from "../lib/appearance";
-import { Avatar, ConfirmSheet, Link, Sheet } from "../components/Common";
+import { ConfirmSheet, Link } from "../components/Common";
 import { ProjectShortcuts } from "../components/ProjectShortcuts";
 import { SessionMatch } from "../components/SessionMatch";
 import { highlightMatch } from "../components/highlightMatch";
@@ -31,10 +31,10 @@ import { useSessionStarters, type SessionStarter } from "../components/NewSessio
 import { sessionStarters } from "../lib/sessionStarters";
 import { PendingQuestions, focusQuestion } from "../components/PendingQuestions";
 import { QuestionCard } from "../components/QuestionCard";
-import { PreviewContent, ThreadPreview } from "../components/ThreadPreview";
-import { InboxActions, ThreadEntry } from "../components/ThreadEntry";
+import { ThreadPreview } from "../components/ThreadPreview";
+import { ThreadEntry } from "../components/ThreadEntry";
 import { ThreadStar } from "../components/ThreadStar";
-import { RenameSheet } from "../components/ThreadDetails";
+import { ThreadRowActions } from "../components/ThreadRowActions";
 import { TopBar } from "../components/TopBar";
 import { EmptyThreads } from "../components/EmptyThreads";
 import { InboxDrafts } from "../components/InboxDrafts";
@@ -45,7 +45,6 @@ import { navigate } from "../lib/router";
 import {
   changeThreads,
   type BulkChange,
-  deleteThread,
   toast,
   updatePreference,
   usePreference,
@@ -801,8 +800,8 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
         />
       )}
       {rowMenu && (
-        <RowSheet
-          key={rowMenu.id} t={rowMenu}
+        <ThreadRowActions
+          key={rowMenu.id} thread={rowMenu} onOpen={() => { lastOpened = rowMenu.id; }}
           onClose={() => setRowMenuId(open => open === rowMenu.id ? null : open)}
         />
       )}
@@ -1109,48 +1108,5 @@ function ThreadRow({
       <button type="button" className="icon-btn thread-actions" aria-label={`Actions for ${title}`}
         title="Thread actions · Hold to preview" aria-haspopup="dialog" onClick={onMenu}><IconMore aria-hidden /></button>
     </ThreadEntry>
-  );
-}
-
-/** Actions for one thread without opening it. */
-function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
-  const [expanded, setExpanded] = useState(false);
-  const [panel, setPanel] = useState<"actions" | "edit" | "delete">("actions");
-  const title = threadTitle(t);
-  if (panel === "edit") return <RenameSheet thread={t} onClose={onClose} />;
-  if (panel === "delete") {
-    return (
-      <ConfirmSheet
-        title="Delete this thread?"
-        body={<>Everything in “<bdi>{title}</bdi>” is removed for good. This cannot be undone.</>}
-        confirmLabel="Delete thread"
-        danger
-        onClose={onClose}
-        onConfirm={() =>
-          deleteThread(t.id)
-            .then(() => toast("Thread deleted"))
-            .catch((e) => toast(e.message, "error"))
-        }
-      />
-    );
-  }
-
-  return (
-    <Sheet onClose={onClose} label="Thread actions" className="row-actions thread-options">
-      <div className="sheet-title">
-        <Avatar name={t.agent || title} small />
-        <span dir="auto">{title}</span>
-        <button type="button" className="preview-toggle" aria-expanded={expanded}
-          onClick={() => setExpanded(open => !open)}>{expanded ? "Hide" : "Preview"}</button>
-        <button type="button" className="icon-btn" aria-label="Close thread actions" onClick={onClose}><IconClose /></button>
-      </div>
-      {expanded && (
-        <div className="thread-preview inline-preview" role="region" aria-label="Thread preview">
-          <PreviewContent thread={t} />
-          <Link href={`/t/${t.id}`} onClick={() => { lastOpened = t.id; }}>Open thread <IconChevron aria-hidden /></Link>
-        </div>
-      )}
-      <InboxActions thread={t} onClose={onClose} onPanel={setPanel} />
-    </Sheet>
   );
 }

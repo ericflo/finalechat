@@ -7,10 +7,44 @@ import { StarAction } from "./ThreadStar";
 import { ThreadCopies } from "./ThreadCopies";
 import "./thread-entry.css";
 
+/** The row might be removed while an action sheet still holds focus.
+ * Remember its position before removal and wait until the sheet releases it. */
+export function restoreRowFocus(link: HTMLElement) {
+  const root = link.closest(".inbox, .thread-sidebar");
+  if (!root) return;
+  const links = () => Array.from(root.querySelectorAll<HTMLElement>("a.thread-row, a.sidebar-row"));
+  const index = links().indexOf(link);
+  const href = link.getAttribute("href");
+  return () => {
+    requestAnimationFrame(() => {
+      if (!root.isConnected || document.activeElement !== document.body) return;
+      const list = links();
+      const next = list.find(a => a.getAttribute("href") === href) ?? list[index] ?? list.at(-1)
+        ?? root.querySelector<HTMLInputElement>(".search input");
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView({ block: "nearest" });
+    });
+  };
+}
+
+export function useThreadRowFocus() {
+  const row = useRef<HTMLDivElement>(null);
+  // A star can move this link to another group after the sheet has closed.
+  useLayoutEffect(() => {
+    const entry = row.current;
+    if (!entry) return;
+    return () => {
+      const link = entry.querySelector("a");
+      if (link && entry.contains(document.activeElement)) restoreRowFocus(link)?.();
+    };
+  }, []);
+  return row;
+}
+
 // The browser handles the drag, momentum, scroll snapping and cancellation.
 // Only mount the actions for the row being revealed, even in a long inbox.
 export function ThreadEntry({ thread, children }: { thread: Thread; children: ReactNode }) {
-  const row = useRef<HTMLDivElement>(null);
+  const row = useThreadRowFocus();
   const actions = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const focusOnOpen = useRef(false);
@@ -18,26 +52,6 @@ export function ThreadEntry({ thread, children }: { thread: Thread; children: Re
     if (open && focusOnOpen.current) actions.current?.querySelector("button")?.focus({ preventScroll: true });
     focusOnOpen.current = false;
   }, [open]);
-  // Archiving, starring or applying a read filter can remove this link
-  // altogether. Restore the keyboard position after React moves the rows.
-  useLayoutEffect(() => {
-    const entry = row.current!;
-    return () => {
-      const link = entry.querySelector("a");
-      const inbox = entry.closest(".inbox");
-      if (!inbox || !link || !entry.contains(document.activeElement)) return;
-      const links = () => Array.from(inbox.querySelectorAll<HTMLAnchorElement>("a.thread-row"));
-      const index = links().indexOf(link);
-      requestAnimationFrame(() => {
-        if (!inbox.isConnected || document.activeElement !== document.body) return;
-        const list = links();
-        const next = list.find(a => a.href === link.href) ?? list[index] ?? list.at(-1)
-          ?? inbox.querySelector<HTMLInputElement>(".search input");
-        next?.focus({ preventScroll: true });
-        next?.scrollIntoView({ block: "nearest" });
-      });
-    };
-  }, []);
   const close = () => {
     const el = row.current;
     if (!el) return;
@@ -104,10 +118,11 @@ export function ThreadEntry({ thread, children }: { thread: Thread; children: Re
 type ActionsProps = {
   thread: Thread;
   onClose: () => void;
+  current?: boolean;
   onPanel?: (panel: "edit" | "delete") => void;
 };
 
-export function InboxActions({ thread: t, onClose, onPanel }: ActionsProps) {
+export function InboxActions({ thread: t, onClose, onPanel, current }: ActionsProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const quick = !onPanel;
@@ -134,7 +149,9 @@ export function InboxActions({ thread: t, onClose, onPanel }: ActionsProps) {
     <>
       {error && <p role="alert">{error}</p>}
       <div className={quick ? "quick-buttons" : "thread-tools"}>
-        {t.unread_count > 0 ? (
+        {/* The open conversation automatically marks itself read. Leave
+            archiving and deleting it to its own session-aware menu. */}
+        {!current && (t.unread_count > 0 ? (
           <button type="button" className="item" disabled={busy}
             aria-label="Mark as read" onClick={() => void run(async () => {
               const result = await changeThreads([t.id], { mark_read: true });
@@ -147,7 +164,7 @@ export function InboxActions({ thread: t, onClose, onPanel }: ActionsProps) {
             aria-label="Mark as unread" onClick={() => void run(() => markUnread(t.id), archived ? "Marked as unread in Archive" : "Marked as unread")}>
             <IconUnread /> {quick ? "Unread" : "Mark as unread"}
           </button>
-        )}
+        ))}
         <StarAction thread={t} disabled={busy} onClose={onClose} compact={quick} />
         {onPanel && (
           <button type="button" className="item" disabled={busy} onClick={() => void run(
@@ -157,12 +174,12 @@ export function InboxActions({ thread: t, onClose, onPanel }: ActionsProps) {
             {t.muted ? <IconBell /> : <IconBellOff />} {t.muted ? "Unmute" : "Mute notifications"}
           </button>
         )}
-        <button type="button" className="item" disabled={busy} onClick={() => void run(
+        {!current && <button type="button" className="item" disabled={busy} onClick={() => void run(
           () => updateThread(t.id, { archived: !archived }), archived ? "Thread restored" : "Thread archived",
           () => updateThread(t.id, { archived }),
         )}>
           <IconArchive /> {archived ? "Unarchive" : "Archive"}
-        </button>
+        </button>}
         {onPanel && (
           <>
             <button type="button" className="item" disabled={busy} onClick={() => onPanel("edit")}>
@@ -172,7 +189,7 @@ export function InboxActions({ thread: t, onClose, onPanel }: ActionsProps) {
           </>
         )}
       </div>
-      {onPanel && (
+      {!current && onPanel && (
         <>
           <hr />
           <button type="button" className="item danger" disabled={busy} onClick={() => onPanel("delete")}>

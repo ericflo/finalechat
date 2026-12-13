@@ -69,7 +69,7 @@ function Keyboard() {
       ["Open this guide", "?"],
       ["Focus search", mod, "K"],
       ["Move through results", "↑", "↓"],
-      ["Show inbox row actions", "→"],
+      ["Open inbox or sidebar actions", "→"],
       ["Move between actions", "←", "→"],
       ["Return to the search field", "Esc"],
       ["Search messages from inbox search", "Enter"],

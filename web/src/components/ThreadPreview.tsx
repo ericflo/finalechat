@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { besideRow } from "../lib/besideRow";
 import { dragOrigin, listenForDrag } from "../lib/drag";
 import { replySource, threadSummary, threadTitle } from "../lib/inbox";
 import { messageExcerpt } from "../lib/messageExcerpt";
@@ -111,34 +112,30 @@ function Preview({ target: { row, id, keyboard }, inbox }: { target: Target; inb
     const card = panel.current;
     if (!card) return;
     row.dataset.previewing = "";
-    const list = inbox ? window : row.parentElement;
+    if (!inbox) {
+      const detach = besideRow(row, card);
+      return () => { delete row.dataset.previewing; detach(); };
+    }
     const locate = () => {
       const box = row.getBoundingClientRect();
-      if (inbox) {
-        // Use the roomier side of the row, leaving the pressed button visible.
-        const above = box.top > innerHeight - box.bottom;
-        const available = Math.max(box.top, innerHeight - box.bottom) - 22;
-        card.dataset.side = above ? "above" : "below";
-        card.style.right = Math.max(10, innerWidth - box.right) + "px";
-        card.style.maxHeight = Math.max(0, available) + "px";
-        card.toggleAttribute("data-short", available < 270);
-        card.style.bottom = above ? innerHeight - box.top + 10 + "px" : "";
-        card.style.top = above ? "" : box.bottom + 10 + "px";
-        return;
-      }
-      const top = Math.max(10, Math.min(box.top - 6, innerHeight - card.offsetHeight - 10));
-      card.style.left = box.right + 24 + "px";
-      card.style.top = top + "px";
-      card.style.setProperty("--row-y", box.top + box.height / 2 - top + "px");
+      // Use the roomier side of the row, leaving the pressed button visible.
+      const above = box.top > innerHeight - box.bottom;
+      const available = Math.max(box.top, innerHeight - box.bottom) - 22;
+      card.dataset.side = above ? "above" : "below";
+      card.style.right = Math.max(10, innerWidth - box.right) + "px";
+      card.style.maxHeight = Math.max(0, available) + "px";
+      card.toggleAttribute("data-short", available < 270);
+      card.style.bottom = above ? innerHeight - box.top + 10 + "px" : "";
+      card.style.top = above ? "" : box.bottom + 10 + "px";
     };
     locate();
     const observer = new ResizeObserver(locate);
-    observer.observe(inbox ? row : card);
-    list?.addEventListener("scroll", locate);
+    observer.observe(row);
+    window.addEventListener("scroll", locate);
     return () => {
       delete row.dataset.previewing;
       observer.disconnect();
-      list?.removeEventListener("scroll", locate);
+      window.removeEventListener("scroll", locate);
     };
   }, [row, inbox]);
   if (!thread) return null;

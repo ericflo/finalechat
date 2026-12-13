@@ -1,4 +1,5 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ErrorInfo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { besideRow } from "../lib/besideRow";
 import { fitToKeyboard } from "../lib/fitToKeyboard";
 import { linkSegments } from "../lib/links";
 import { onLinkClick } from "../lib/router";
@@ -321,13 +322,27 @@ function sheetControls(root: HTMLElement) {
 /** Bottom sheet: locks the page behind it, traps focus, restores it on close.
  * A sheet opened by a long press ignores the click that the finger's lift
  * produces, so the gesture can neither dismiss it nor pick an item. */
-export function Sheet({ onClose, children, label, className = "", fitKeyboard = false }: { onClose: () => void; children: ReactNode; label?: string; className?: string; fitKeyboard?: boolean }) {
+export function Sheet({ onClose, children, label, className = "", fitKeyboard = false, anchor }: {
+  onClose: () => void;
+  children: ReactNode;
+  label?: string;
+  className?: string;
+  fitKeyboard?: boolean;
+  anchor?: HTMLElement;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   // The first Enter can arrive before an effect-driven render. A sheet
   // opened by a completed click or the keyboard needs no guard at all.
   const armed = useRef(pointersDown === 0);
+
+  useLayoutEffect(() => {
+    if (!anchor || !ref.current) return;
+    anchor.dataset.actionsOpen = "";
+    const detach = besideRow(anchor, ref.current);
+    return () => { delete anchor.dataset.actionsOpen; detach(); };
+  }, [anchor]);
 
   useLayoutEffect(() => {
     if (fitKeyboard) return fitToKeyboard(ref.current?.parentElement ?? null);
@@ -428,14 +443,14 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
   };
   return (
     <div
-      className={`sheet-backdrop ${className}`}
+      className={`sheet-backdrop ${className}`} data-anchored={anchor ? "" : undefined}
       onClickCapture={swallowUnarmed}
       onPointerDown={(e) => {
         if (armed.current && e.isPrimary && e.target === e.currentTarget) onClose();
       }}
     >
       <div ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
-        <SheetHandle close={onCloseRef} />
+        {!anchor && <SheetHandle close={onCloseRef} />}
         {children}
       </div>
     </div>

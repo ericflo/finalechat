@@ -1,0 +1,26 @@
+.thread-sidebar .sidebar-row[data-actions-open] { border-color: var(--accent); background: var(--surface); }
+.sidebar-entry { position: relative; }
+.sidebar-more {
+  position: absolute; top: 0; right: 0; display: grid; place-items: center; border-radius: 8px;
+  width: 30px; height: 30px; color: var(--text-2); visibility: hidden;
+}
+.sidebar-more svg { width: 17px; height: 17px; transform: rotate(90deg); }
+.sidebar-more:is(:hover, :focus-visible) { color: var(--accent-strong); background: var(--accent-soft); }
+.sidebar-entry:has(:focus-visible) .sidebar-more { visibility: visible; }
+.sidebar-entry:has(:focus-visible) time { visibility: hidden; }
+@media (any-hover: hover) {
+  .sidebar-entry:hover .sidebar-more { visibility: visible; }
+  .sidebar-entry:hover time { visibility: hidden; }
+}
+.sheet-backdrop[data-anchored] {
+  background: rgb(0 0 0 / 12%); animation-duration: .1s;
+}
+.sheet-backdrop[data-anchored] .sheet {
+  position: fixed; border-radius: 15px; max-width: 392px; max-height: calc(100dvh - 20px);
+  padding: 6px 8px 8px; border: 1px solid var(--border);
+  transform-origin: left var(--row-y); animation: sidebar-open .13s var(--ease);
+}
+.sheet-backdrop[data-anchored] .sheet-title { font-size: 15px; padding: 0 6px 4px; }
+.sheet-backdrop[data-anchored] .thread-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sheet-backdrop[data-anchored] .sheet .item { min-height: 38px; gap: 7px; padding: 6px 8px; font-size: 13.5px; }
+@keyframes sidebar-open { from { opacity: 0; transform: translateX(-4px) scale(.98); } }

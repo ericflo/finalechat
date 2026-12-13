@@ -1,3 +1,7 @@
+import { createPortal } from "react-dom";
+import { useThreadRowFocus } from "./ThreadEntry";
+import { ThreadRowActions } from "./ThreadRowActions";
+import "./sidebar-actions.css";
 import { messageExcerpt } from "../lib/messageExcerpt";
 import { useInboxDensity } from "../lib/appearance";
 import { lastReadingEntry, previousThread, readingPosition } from "../lib/threadPlace";
@@ -19,7 +23,7 @@ import { compactTime, useNow } from "../lib/time";
 import type { MessageFilters, Thread } from "../lib/types";
 import { LiveProblem, useLiveStatus } from "./LiveInbox";
 import { Link, Sheet } from "./Common";
-import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch, IconTerminal } from "./Icons";
+import { IconArchive, IconChevron, IconClose, IconInbox, IconMore, IconPanel, IconSearch, IconTerminal } from "./Icons";
 
 const hiddenKey = "fc.thread-list-collapsed";
 const tabletKey = "fc.tablet-thread-list";
@@ -165,6 +169,14 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
   const older = useStore(s => s.olderThreadIds);
   const now = useNow(15000);
   const input = useRef<HTMLInputElement>(null);
+  const [actions, setActions] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const actionThread = actions && threads[actions.id];
+  useLayoutEffect(() => { setActions(null); }, [current]);
+  const closeActions = () => setActions(null);
+  const openActions = (id: string, anchor: HTMLElement) => {
+    anchor.focus({ preventScroll: true });
+    setActions({ id, anchor });
+  };
   const list = useRef<HTMLDivElement>(null);
   const hold = useRef<OrderHold | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -215,7 +227,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
     else recent.push(thread);
   }
 
-  const firstResult = () => list.current?.querySelector<HTMLElement>("a, button:enabled")?.focus();
+  const firstResult = () => list.current?.querySelector<HTMLElement>("a, button:enabled:not(.sidebar-more)")?.focus();
   const shown = counts[filter];
   const inSheet = !!onPick;
   const compact = useInboxDensity() === "Compact" && !inSheet && !term;
@@ -247,7 +259,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
     <>
       <h2>{title} <span>{group.length}</span></h2>
       {group.map(thread => (
-        <SidebarRow onPick={onPick} key={thread.id} thread={thread} pattern={pattern} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
+        <SidebarRow onPick={onPick} onActions={inSheet ? undefined : openActions} key={thread.id} thread={thread} pattern={pattern} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
       ))}
     </>
   );
@@ -339,7 +351,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
         }
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        const links = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("a, button:enabled"));
+        const links = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("a, button:enabled:not(.sidebar-more)"));
         const at = links.indexOf(e.target as HTMLElement);
         if (at === 0 && e.key === "ArrowUp") input.current?.focus();
         else links[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
@@ -383,11 +395,16 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
         </>}
       </div>
       {!inSheet && <ThreadPreview key={current} list={list} />}
+      {actions && actionThread && createPortal(
+        <ThreadRowActions thread={actionThread} anchor={actions.anchor} current={current === actionThread.id}
+          onClose={closeActions} onOpen={closeActions} />, document.body,
+      )}
     </>
   );
 }
 
-function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
+function SidebarRow({ thread, current, state, now, onPick, onActions, pattern, resume }: {
+  onActions?: (id: string, anchor: HTMLElement) => void;
   thread: Thread;
   current: boolean;
   state: ReturnType<typeof rowState>;
@@ -418,11 +435,17 @@ function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
   const hit = excerpt || field?.value;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   const brief = state === "idle" && !draft && !reading && !pending;
-  return (
+  const entry = useThreadRowFocus();
+  const row = (
     <Link href={path} resumeFrom={from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
       data-brief={brief || undefined}
-      data-preview-thread={onPick ? undefined : thread.id} aria-keyshortcuts={onPick ? undefined : "Space"}
-      aria-description={onPick ? undefined : "Hold or press Space to preview without marking read"}
+      data-preview-thread={onPick ? undefined : thread.id} aria-keyshortcuts={onPick ? undefined : "Space ArrowRight"}
+      aria-description={onPick ? undefined : "Hold or press Space to preview without marking read. Right arrow opens actions."}
+      onKeyDown={onActions && ((e: React.KeyboardEvent<HTMLElement>) => {
+        if (e.key !== "ArrowRight" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+        e.preventDefault();
+        onActions(thread.id, e.currentTarget);
+      })}
       onClickCapture={current && onPick && !pending ? (e: React.MouseEvent) => {
         if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
       } : undefined}>
@@ -450,5 +473,19 @@ function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
         <b>{draft.label} · </b><bdi>{draft.text}</bdi>
       </span>}
     </Link>
+  );
+  if (!onActions) return row;
+  return (
+    <div className="sidebar-entry" ref={entry}>
+      {row}
+      <button className="sidebar-more" type="button" tabIndex={-1} aria-label={`Actions for ${title}`}
+        title="Thread actions (→)" aria-haspopup="dialog"
+        onClick={e => {
+          const anchor = e.currentTarget.previousElementSibling;
+          if (anchor instanceof HTMLElement) onActions(thread.id, anchor);
+        }}>
+        <IconMore aria-hidden />
+      </button>
+    </div>
   );
 }
