@@ -83,6 +83,19 @@ try {
     const send = page.locator('.send-btn');
     const retry = page.getByRole('button', { name: 'Retry', exact: true });
     await page.locator('#message-c').waitFor();
+    const wrap = page.locator('.composer-wrap');
+    const emptyHeight = (await wrap.boundingBox()).height;
+    assert.ok(emptyHeight < 70, 'empty relay composer fits in one row');
+    assert.ok(await send.isHidden());
+    assert.ok(await page.getByRole('button', { name: 'To Claude. Change who gets it' }).isVisible());
+    await page.screenshot({ path: path.join(shots, name + '-reading.png') });
+    await input.press('a');
+    assert.equal(await input.inputValue(), 'a');
+    assert.ok(await input.evaluate(el => document.activeElement === el));
+    assert.ok(await send.isEnabled());
+    await input.press('Backspace');
+    assert.equal((await wrap.boundingBox()).height, emptyHeight);
+    assert.ok(await input.evaluate(el => document.activeElement === el));
     const add = file => page.locator('.composer input[type=file]').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(file) });
     const reply = async id => {
       const msg = page.locator('#message-' + id);
@@ -285,9 +298,10 @@ try {
     await picker.click();
     await page.getByRole('menuitemradio', { name: /^Claude/ }).click();
     const options = page.getByRole('button', { name: 'Send options', exact: true });
-    assert.ok(await options.isDisabled());
+    assert.ok(await options.isHidden(), 'delivery controls wait for a draft');
     const followUp = 'Please compare the new ranking with the old version, then summarize where the results differ.';
     await input.fill(followUp);
+    assert.ok(await options.isEnabled());
     if (name === 'phone') {
       await page.setViewportSize({ width: 820, height: 390 });
       await page.waitForFunction(() => document.querySelector('.composer textarea').clientHeight < 80);

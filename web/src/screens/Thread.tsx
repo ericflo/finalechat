@@ -1108,7 +1108,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
     };
   }, []);
 
-  // Toasts and the jump pill sit above the composer, whatever its height.
+  // Toasts and focused question controls clear the whole composer.
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -1202,6 +1202,13 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
   const ready = uploads.filter((u) => u.attachment);
   const offline = connection === "offline";
   const canSend = !busy && ready.length === uploads.length && (replyText.trim().length > 0 || ready.length > 0);
+  // The empty field already names the recipient. Keep the same picker and
+  // textarea mounted when the first keystroke reveals delivery controls.
+  const compact = live && !text && !quote && !uploads.length && !attempt && !ended && !offline;
+  const recipient = toAgent ? agent : host;
+  const placeholder = offline ? "Offline. Your reply is kept until you're back."
+    : !live ? "Write a reply…"
+    : compact && navigation ? `To ${recipient}` : `Message ${recipient}…`;
 
   const agentTarget = relay?.target || agent;
   const target = toAgent ? agentTarget : host;
@@ -1274,7 +1281,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
     <>
     <div
       ref={wrapRef}
-      className={`composer-wrap ${dragging ? "dragging" : ""}`}
+      className={`composer-wrap${compact ? " compact" : ""}${dragging ? " dragging" : ""}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -1312,11 +1319,11 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
           <div className="composer-routing">
             <div className="route-picker" ref={routeRef} onKeyDown={routeKey}>
               <button
-                type="button" className="route-pip" aria-label={`To ${toAgent ? agent : host}. Change who gets it`}
+                type="button" className="route-pip" aria-label={`To ${recipient}. Change who gets it`}
                 aria-haspopup="menu" aria-expanded={routeOpen} onClick={() => setRouteOpen(open => !open)}
               >
-                <Avatar name={toAgent ? agent : host} small />
-                <span>To <strong>{toAgent ? agent : host}</strong></span>
+                <Avatar name={recipient} small />
+                <span>To <strong>{recipient}</strong></span>
                 <IconChevron aria-hidden="true" />
               </button>
               {routeOpen && (
@@ -1338,8 +1345,8 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
                 </div>
               )}
             </div>
-            {expand}
-            {toAgent && (
+            {!compact && expand}
+            {toAgent && !compact && (
               <button type="button" className="delivery-options" aria-label="Send options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
                 <IconClock aria-hidden="true" /><span><span>Send </span>options</span>
               </button>
@@ -1378,7 +1385,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
             dir="auto"
             ref={ref}
             rows={1}
-            placeholder={offline ? "Offline. Your reply is kept until you're back." : live ? `Message ${toAgent ? agent : host}…` : "Write a reply…"}
+            placeholder={placeholder}
             value={replyText}
             aria-label="Message"
             aria-describedby={quote ? "quoted-text" : undefined}
@@ -1420,11 +1427,12 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
             </button>
           )}
         </div>
+        {compact && expand}
         <button
           type="submit"
           className="send-btn"
           title={`Send (${sendKey})`}
-          aria-label={toAgent ? `Send to ${agent}` : live ? `Send to ${host}` : "Send"}
+          aria-label={live ? `Send to ${recipient}` : "Send"}
           aria-description={toAgent ? "Hold or right-click to interrupt it or wait for its turn" : undefined}
           disabled={!canSend}
           aria-busy={busy || uploading}

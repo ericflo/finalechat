@@ -665,6 +665,31 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .route-pip > svg { flex: none; color: var(--text-2); width: 14px; height: 14px; transform: rotate(90deg); }
 .route-pip[aria-expanded="true"] > svg { transform: rotate(-90deg); }
 .route-pip:hover, .route-pip[aria-expanded="true"] { border-color: var(--accent); }
+/* While reading, keep recipient, attachments and editor in a single row.
+   The chevron switches recipients even before a draft exists. */
+.composer-wrap.compact { display: flex; align-items: center; justify-content: center; }
+.composer-wrap.compact :is(.composer-tools, .composer-routing) { display: contents; }
+.composer-wrap.compact .route-pip { width: 48px; height: 44px; padding: 0; justify-content: center; gap: 2px; border-color: transparent; background: none; }
+.composer-wrap.compact .route-pip:is(:hover, [aria-expanded="true"]) { background: var(--accent-soft); }
+.composer-wrap.compact .route-pip > span:not(.avatar), .composer-wrap.compact .send-btn,
+.composer-wrap.compact .expand-reply span { display: none; }
+.composer-wrap.compact .composer { flex: 1; min-width: 0; max-width: 712px; margin: 0; }
+.composer-wrap.compact .expand-reply { width: 44px; min-height: 44px; }
+.composer-wrap.compact .composer:has(.thread-jump) .attach-btn { margin-left: 0; }
+/* On small screens make room for navigation until the first keystroke.
+   The editor shortcut stays available throughout. */
+@media (max-width: 399px) {
+  .composer-wrap.compact { padding-inline: 4px; }
+  .composer-wrap.compact .route-pip { width: 44px; }
+  .composer-wrap.compact .composer { gap: 0; }
+  .composer-wrap.compact textarea { padding-left: 10px; }
+}
+@media (max-width: 379px) {
+  .composer-wrap.compact .composer:has(.jump-count) .expand-reply { display: none; }
+  /* Keep Stop out of Send's hit area as the draft clears. */
+  .composer-wrap.compact .composer:has(.jump-count) .stop-btn { left: 8px; right: auto; }
+  .composer-wrap.compact .composer:has(.jump-count) .with-stop textarea { padding-inline: 44px 10px; }
+}
 .delivery-options { flex: none; padding: 0 9px; color: var(--accent-strong); font-weight: 600; }
 .delivery-options:disabled { opacity: 1; color: var(--text-3); font-weight: 500; }
 .delivery-options:enabled:hover { background: var(--accent-soft); }
