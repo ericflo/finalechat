@@ -410,6 +410,43 @@ try {
     const nav = page.getByRole('navigation', { name: 'Thread list' });
     if (width < 960) {
       assert.equal(await nav.count(), 0);
+      const show = page.getByRole('button', { name: 'Show thread list' });
+      if (name === 'tablet') {
+        const input = page.locator('.composer textarea');
+        const draft = 'Did the test cover both checkout requests?';
+        await input.fill(draft);
+        await show.click();
+        const divider = nav.getByRole('separator', { name: 'Thread list width' });
+        await divider.waitFor();
+        await page.screenshot({ path: path.join(shots, 'tablet-docked.png'), animations: 'disabled' });
+        await divider.press('Home');
+        assert.equal(await nav.evaluate(el => el.offsetWidth), 256);
+        await nav.getByRole('link', { name: /Release 1.2/ }).click();
+        await page.locator('.messages [data-question-id=q1]').waitFor();
+        await page.screenshot({ path: path.join(shots, 'tablet-docked-question.png'), animations: 'disabled' });
+        await nav.getByRole('link', { name: /Checkout race fix/ }).click();
+        await page.locator('#message-a4').waitFor();
+        assert.equal(await input.inputValue(), draft);
+        await page.setViewportSize({ width: 760, height });
+        await divider.press('End');
+        assert.ok(await page.locator('.thread-page').evaluate(el => el.clientWidth >= 456));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const size = await nav.evaluate(el => el.offsetWidth);
+        assert.equal(await page.evaluate(() => localStorage.getItem('fc.tablet-thread-list-width')), String(size));
+        await page.setViewportSize({ width: 1180, height: 820 });
+        await page.waitForFunction(() => document.querySelector('.thread-sidebar:not([data-tablet])'));
+        assert.equal(await nav.evaluate(el => el.offsetWidth), 354);
+        await page.setViewportSize({ width, height });
+        await page.waitForFunction(() => document.querySelector('.thread-sidebar[data-tablet]'));
+        assert.equal(await nav.evaluate(el => el.offsetWidth), size);
+        await page.reload();
+        await page.locator('#message-a4').waitFor();
+        await nav.waitFor();
+        assert.equal(await input.inputValue(), draft);
+        await nav.getByRole('button', { name: 'Hide thread list' }).click();
+        await show.waitFor();
+        await input.fill('');
+      } else assert.equal(await show.count(), 0);
     } else {
       const filter = nav.getByRole('searchbox');
       const input = page.locator('.composer textarea');

@@ -27,7 +27,7 @@ function canStart(target: Element | null) {
   }
   return !target.closest(
     "a, button, input, select, label, summary, [contenteditable], [role=button], [role=dialog], [role=menu], " +
-    "img, pre, table, .code-block, .table-block, .meta-strip, .bubble:not(.activity), .relay-bubble, .report-card, .screen-card",
+    ".thread-sidebar, img, pre, table, .code-block, .table-block, .meta-strip, .bubble:not(.activity), .relay-bubble, .report-card, .screen-card",
   );
 }
 

@@ -60,6 +60,7 @@ type TopBarProps = {
   title: ReactNode;
   subtitle?: ReactNode;
   backTo?: string;
+  navigation?: ReactNode;
   onBackHold?: () => void;
   right?: ReactNode;
   big?: boolean;
@@ -69,7 +70,7 @@ type TopBarProps = {
   toolbar?: ReactNode;
 };
 
-export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below, status, toolbar }: TopBarProps) {
+export function TopBar({ title, subtitle, backTo, onBackHold, navigation, right, big, below, status, toolbar }: TopBarProps) {
   const showBack = !!backTo;
   const ref = useRef<HTMLElement>(null);
   // Anything that scrolls into view (the "New" divider, a highlighted
@@ -87,6 +88,7 @@ export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below,
     <header ref={ref} className="topbar">
       <div hidden={!!toolbar} className={`topbar-inner ${big ? "topbar-big" : ""}`}>
         {backTo && <BackButton to={backTo} onHold={onBackHold} />}
+        {navigation}
         <div className="topbar-title" style={{ paddingLeft: showBack ? 0 : 6 }}>
           <h1>{title}</h1>
           {subtitle && <div className="sub">{subtitle}</div>}

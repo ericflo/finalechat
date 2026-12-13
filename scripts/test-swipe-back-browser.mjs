@@ -134,6 +134,30 @@ try {
       await row.evaluate(el => el.scrollIntoView({block:'center'}));
       await page.waitForTimeout(150);
     }
+    if (name === 'tablet') {
+      await page.getByRole('button', { name: 'Show thread list' }).tap();
+      const list = page.locator('.thread-sidebar');
+      await list.waitFor();
+      const left = (await surface.boundingBox()).x + 5;
+      await drag(105, left);
+      await preview.waitFor();
+      await capture('docked-peek');
+      await send('pointercancel', left + 105);
+      await preview.waitFor({state:'hidden'});
+      // A resize belongs to the divider even when dragged far to the right.
+      if (cdp) {
+        const box = await list.locator('.sidebar-divider').boundingBox();
+        const divider = box.x + box.width / 2;
+        await drag(90, divider);
+        await send('pointerup', divider + 90);
+        assert.ok(await preview.isHidden());
+        assert.ok((await list.boundingBox()).width > divider + 25);
+      }
+      await page.getByRole('button', { name: 'Hide thread list' }).tap();
+      await list.waitFor({ state: 'detached' });
+      await row.evaluate(el => el.scrollIntoView({block:'center'}));
+      await page.waitForTimeout(150);
+    }
     const reading = await page.evaluate(() => scrollY);
     if (name !== 'desktop') {
       // A deliberate short drag springs back, without losing reading position.

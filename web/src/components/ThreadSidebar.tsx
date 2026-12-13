@@ -3,7 +3,7 @@ import { useInboxDensity } from "../lib/appearance";
 import { lastReadingEntry, previousThread, readingPosition } from "../lib/threadPlace";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { SidebarDivider } from "./SidebarDivider";
 import { ThreadPreview } from "./ThreadPreview";
@@ -19,10 +19,11 @@ import { Link, Sheet } from "./Common";
 import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch, IconTerminal } from "./Icons";
 
 const hiddenKey = "fc.thread-list-collapsed";
+const tabletKey = "fc.tablet-thread-list";
 
-function readHidden() {
+function readPreference(key: string) {
   try {
-    return localStorage.getItem(hiddenKey) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
@@ -30,12 +31,20 @@ function readHidden() {
 
 /** A quick switcher for the threads already in memory. It stays mounted
  * across thread routes, so switching doesn't reset its filter or scroll. */
-export function ThreadSidebar({ current }: { current: string }) {
+export function ThreadLayout({ current, children }: {
+  current: string;
+  children: (showList: ReactNode) => ReactNode;
+}) {
   const wide = useWideLayout();
-  const [hidden, setHidden] = useState(readHidden);
+  const tablet = useWideLayout("tablet");
+  // Narrower windows start with a full reading column. Rotating a tablet
+  // must not overwrite the user's desktop width or visibility choice.
+  const [collapsed, setCollapsed] = useState(() => readPreference(hiddenKey));
+  const [pinned, setPinned] = useState(() => readPreference(tabletKey));
+  const hidden = tablet ? !pinned : collapsed;
   const [query, setQuery] = useState("");
   const toggle = useRef<HTMLButtonElement>(null);
-  if (!wide) return null;
+  const available = wide || tablet;
   const label = hidden ? "Show thread list" : "Hide thread list";
   const button = (
     <button
@@ -44,12 +53,13 @@ export function ThreadSidebar({ current }: { current: string }) {
       aria-label={label}
       title={label}
       aria-expanded={!hidden}
-      className={`icon-btn panel-toggle${hidden ? " collapsed" : ""}`}
+      className="icon-btn panel-toggle"
       onClick={() => {
         window.dispatchEvent(new Event("finalechat:chat-resize"));
-        setHidden(!hidden);
+        if (tablet) setPinned(!pinned);
+        else setCollapsed(!collapsed);
         try {
-          localStorage.setItem(hiddenKey, hidden ? "0" : "1");
+          localStorage.setItem(tablet ? tabletKey : hiddenKey, (tablet ? pinned : collapsed) ? "0" : "1");
         } catch { /* The in-memory choice still applies. */ }
         requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
       }}
@@ -57,9 +67,8 @@ export function ThreadSidebar({ current }: { current: string }) {
       <IconPanel aria-hidden="true" />
     </button>
   );
-  if (hidden) return button;
-  return (
-    <nav className="thread-sidebar" aria-label="Thread list">
+  const list = available && !hidden && (
+    <nav className="thread-sidebar" aria-label="Thread list" data-tablet={tablet || undefined}>
       <div className="sidebar-head">
         <Link href="/" aria-label="Finalechat inbox">
           <img src="/icons/icon-192.png" width="28" height="28" alt="" /> Finalechat
@@ -71,8 +80,14 @@ export function ThreadSidebar({ current }: { current: string }) {
         <Link href="/" className="sidebar-inbox"><IconInbox aria-hidden="true" /> Open inbox <IconChevron aria-hidden="true" /></Link>
         <ShortcutButton compact />
       </div>
-      <SidebarDivider />
+      <SidebarDivider tablet={tablet} />
     </nav>
+  );
+  return (
+    <div className="thread-layout">
+      {list}
+      {children(available && hidden ? button : null)}
+    </div>
   );
 }
 

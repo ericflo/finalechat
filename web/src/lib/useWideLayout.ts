@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 const layouts = {
   inbox: "(min-width: 760px)",
   thread: "(min-width: 960px)",
+  tablet: "(min-width: 760px) and (width < 960px) and (min-height: 500px)",
   // A 1160px conversation leaves a margin on either side.
   margin: "(min-width: 1280px) and (min-height: 520px) and (hover: hover) and (pointer: fine)",
 };

@@ -227,6 +227,14 @@ try {
     }
     const offset = await position();
     await capture('reading');
+    if (name === 'tablet') {
+      for (const label of ['Show thread list', 'Hide thread list']) {
+        await button(label).tap();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.ok(Math.abs(offset - await position()) < 2, label + ' preserved the visible row');
+        if (label === 'Show thread list') await capture('docked');
+      }
+    }
     if (name === 'desktop') {
       const divider = page.getByRole('separator', { name: 'Thread list width' });
       const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

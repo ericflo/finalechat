@@ -16,7 +16,7 @@ import { Board } from "./screens/Board";
 import { Inbox } from "./screens/Inbox";
 import { AgentsScreen } from "./screens/Agents";
 import { SettingsScreen } from "./screens/Settings";
-import { ThreadSidebar } from "./components/ThreadSidebar";
+import { ThreadLayout } from "./components/ThreadSidebar";
 import { ShortcutGuide } from "./components/ShortcutGuide";
 import { ThreadScreen } from "./screens/Thread";
 import { ArtifactScreen } from "./screens/Artifacts";
@@ -95,12 +95,15 @@ function SignedIn({ route }: { route: ReturnType<typeof useRoute> }) {
   if (thread) {
     const from = route.search.get("from");
     return (
-      <div className="thread-layout">
-        <ThreadSidebar current={thread.id!} />
-        <ErrorBoundary key={thread.id}>
-          <ThreadScreen backTo={from === "board" ? "/board" : from === "saved" ? "/saved" : from === "search" ? "/search" : "/"} settingsOpen={route.search.get("panel") === "settings"} id={thread.id!} highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
-        </ErrorBoundary>
-      </div>
+      <ThreadLayout current={thread.id!}>
+        {showList => (
+          <ErrorBoundary key={thread.id}>
+            <ThreadScreen id={thread.id!} showList={showList} settingsOpen={route.search.get("panel") === "settings"}
+              backTo={from === "board" ? "/board" : from === "saved" ? "/saved" : from === "search" ? "/search" : "/"}
+              highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
+          </ErrorBoundary>
+        )}
+      </ThreadLayout>
     );
   }
   if (path === "/settings") return <SettingsScreen search={route.search} />;

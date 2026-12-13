@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
 
-const key = "fc.thread-list-width";
-const minimum = 288;
-const maximum = 512;
+const desktop = { key: "fc.thread-list-width", minimum: 288, maximum: 512, reserved: 632 };
+const narrow = { key: "fc.tablet-thread-list-width", minimum: 256, maximum: 336, reserved: 468 };
 
-function savedWidth() {
+function savedWidth({ key, minimum, maximum }: typeof desktop) {
   try {
     const n = Number(localStorage.getItem(key));
     if (Number.isInteger(n) && n >= minimum && n <= maximum) return n;
@@ -14,21 +13,23 @@ function savedWidth() {
 
 // Keep a drag local to the divider. Neither the inbox rows nor the transcript
 // need to render on every pointer move. Only commit a preference on release.
-export function SidebarDivider() {
+export function SidebarDivider({ tablet }: { tablet: boolean }) {
+  const sizes = tablet ? narrow : desktop;
   const divider = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    const { key, minimum, maximum, reserved } = sizes;
     const handle = divider.current!;
     const nav = handle.parentElement!;
     const layout = nav.parentElement!;
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    let preferred = savedWidth();
+    let preferred = savedWidth(sizes);
     let drag: { id: number; x: number; width: number } | undefined;
     let limit: number;
     let width: number;
 
     function apply(value: number | null) {
-      const target = value ?? Math.min(354, window.innerWidth * .3);
+      const target = value ?? (tablet ? window.innerWidth * .34 : Math.min(354, window.innerWidth * .3));
       const next = Math.min(limit, Math.max(minimum, Math.round(target)));
       if (next === width) return;
       if (width !== undefined) window.dispatchEvent(new CustomEvent("finalechat:chat-resize", { detail: drag }));
@@ -53,9 +54,9 @@ export function SidebarDivider() {
       handle.removeAttribute("data-resizing");
     }
     function measure() {
-      // Leave 620px for chat plus the gutter. A narrow screen shouldn't
-      // overwrite the width chosen on a larger display.
-      limit = Math.max(minimum, Math.min(maximum, layout.clientWidth - 632));
+      // Reserve the reading column and the gutter before applying a saved
+      // size. Only a deliberate resize changes the saved width.
+      limit = Math.max(minimum, Math.min(maximum, layout.clientWidth - reserved));
       handle.setAttribute("aria-valuemax", String(limit));
       if (!drag) apply(preferred);
     }
@@ -66,6 +67,7 @@ export function SidebarDivider() {
     handle.addEventListener("pointerdown", e => {
       if (!e.isPrimary || e.button !== 0 || drag) return;
       e.preventDefault();
+      measure();
       handle.setPointerCapture(e.pointerId);
       handle.focus({ preventScroll: true });
       drag = { id: e.pointerId, x: e.clientX, width };
@@ -74,8 +76,14 @@ export function SidebarDivider() {
     handle.addEventListener("pointermove", e => {
       if (drag?.id === e.pointerId) apply(drag.width + e.clientX - drag.x);
     }, options);
+    // Chromium can treat a fast resize as a fling despite touch-action: none
+    // and consume the next tap to stop it. Limit cancellation to the handle.
+    handle.addEventListener("touchmove", e => {
+      if (drag && e.cancelable) e.preventDefault();
+    }, { ...options, passive: false });
     handle.addEventListener("pointerup", e => {
       if (drag?.id !== e.pointerId) return;
+      measure();
       apply(drag.width + e.clientX - drag.x);
       if (width !== drag.width) commit(width);
       drag = undefined;
@@ -87,6 +95,8 @@ export function SidebarDivider() {
     handle.addEventListener("dblclick", () => commit(null), options);
     handle.addEventListener("keydown", e => {
       if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      // Keyboard input may arrive before ResizeObserver reports a rotation.
+      measure();
       if (drag) {
         if (e.key !== "Escape") return;
         cancel();
@@ -103,9 +113,9 @@ export function SidebarDivider() {
       controller.abort();
       observer.disconnect();
     };
-  }, []);
+  }, [sizes, tablet]);
   return (
     <div ref={divider} className="sidebar-divider" tabIndex={0} role="separator" aria-orientation="vertical"
-      aria-label="Thread list width" aria-valuemin={minimum} title="Drag to resize · Double-click or press Enter to reset" />
+      aria-label="Thread list width" aria-valuemin={sizes.minimum} title="Drag to resize · Double-click or press Enter to reset" />
   );
 }
