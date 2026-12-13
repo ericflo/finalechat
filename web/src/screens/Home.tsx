@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "../components/Common";
 import { Choices, ExampleCommands, INTEGRATIONS, InstallCommands, type Agent } from "../components/AgentSetup";
+import { InstallApp } from "../components/InstallApp";
 import { SampleInbox } from "../components/SampleInbox";
 import { ExplainerVideo } from "../components/ExplainerVideo";
 import { IconBolt, IconBook, IconBranch, IconCheck, IconChevron, IconClose, IconFile, IconInbox, IconRefresh, IconServer, IconTerminal } from "../components/Icons";
@@ -382,6 +383,7 @@ export function HomeScreen() {
       <footer className="home-wrap home-foot">
         <span>Finalechat</span>
         <nav aria-label="Footer">
+          <InstallApp placement="footer" />
           <Link href="/agents">Agent guide</Link>
           <Link href="/api/">API reference</Link>
           <Link href="/terms">Terms</Link>

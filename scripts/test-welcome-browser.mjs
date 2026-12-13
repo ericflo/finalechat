@@ -139,6 +139,10 @@ try {
       assert.equal(await button('Enable').count(), 0, 'iOS browser should explain installation first');
       await link('New session').waitFor();
       await capture('install');
+      await tip.getByRole('button', { name: 'How to install' }).click();
+      await page.getByRole('dialog', { name: 'Install Finalechat' }).waitFor();
+      await capture('instructions');
+      await button('Got it').click();
     }
     await page.close();
   }

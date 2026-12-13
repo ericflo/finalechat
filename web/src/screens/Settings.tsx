@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
-import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconPhone, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
+import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
 import { PasswordField } from "../components/PasswordField";
 import { NotificationDevices } from "../components/NotificationDevices";
 import { AppearancePicker } from "../components/AppearancePicker";
+import { InstallApp } from "../components/InstallApp";
 import { ShortcutButton } from "../components/ShortcutGuide";
 import { TopBar } from "../components/TopBar";
 import { getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
@@ -126,16 +127,7 @@ function HelpSettings() {
           <div className="label"><IconBook aria-hidden />API reference</div>
           <IconChevron className="chev" />
         </Link>
-        {!isStandalone() && (
-          <div className="setting">
-            <div>
-              <div className="label"><IconPhone aria-hidden />Install Finalechat</div>
-              <p className="desc">{isIOS()
-                ? "In Safari, tap Share → Add to Home Screen. Open Finalechat from there to enable notifications."
-                : "Open your browser menu and choose Install app or Add to Home Screen if available."}</p>
-            </div>
-          </div>
-        )}
+        <InstallApp placement="help" />
       </div>
       <h2 className="section-title">About</h2>
       <div className="card settings-list">
@@ -154,7 +146,7 @@ function HelpSettings() {
 
 function notificationHint(enabled: boolean, push: PushState | null) {
   if (!enabled) return "Notifications aren’t configured on this server.";
-  if (isIOS() && !isStandalone()) return "In Safari, tap Share → Add to Home Screen. Open Finalechat from there to enable notifications.";
+  if (isIOS() && !isStandalone()) return "Add Finalechat to your Home Screen to enable notifications.";
   switch (push) {
     case null: return "Checking notifications…";
     case "unavailable": return "Couldn’t check notifications on this device.";
@@ -265,7 +257,9 @@ function GeneralSettings() {
             <div className="desc">{notificationHint(pushEnabled, push)}</div>
           </div>
           <div>
-            {pushEnabled && push === "unavailable" ? (
+            {pushEnabled && isIOS() && !isStandalone() ? (
+              <InstallApp placement="guide" />
+            ) : pushEnabled && push === "unavailable" ? (
               <button type="button" className="btn small" onClick={() => {
                 setPush(null);
                 void getPushState().then(setPush);
@@ -273,7 +267,7 @@ function GeneralSettings() {
             ) : push === "subscribed" ? (
               <Toggle on disabled={changing} onChange={disable} label="Push notifications" />
             ) : (
-              <Toggle on={false} disabled={changing || !pushEnabled || (isIOS() && !isStandalone()) || push === "unsupported" || push === "denied" || push === "insecure" || push === null} onChange={enable} label="Push notifications" />
+              <Toggle on={false} disabled={changing || !pushEnabled || push === "unsupported" || push === "denied" || push === "insecure" || push === null} onChange={enable} label="Push notifications" />
             )}
           </div>
         </div>
@@ -288,6 +282,7 @@ function GeneralSettings() {
       </div>
 
       <MessengerCard />
+      <InstallApp placement="general" />
     </>
   );
 }

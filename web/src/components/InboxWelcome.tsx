@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { getPushState, isIOS, isStandalone, subscribeToPush, type PushState } from "../lib/push";
 import { toast, useStore } from "../lib/store";
+import { InstallApp } from "./InstallApp";
 import { CopyButton, Link } from "./Common";
 import { IconBell, IconClose, IconPhone, IconPlus, IconTerminal } from "./Icons";
 import "./inbox-welcome.css";
@@ -115,9 +116,9 @@ export function DeviceTip() {
       {install ? <IconPhone aria-hidden /> : <IconBell aria-hidden />}
       <div>
         <h3>{install ? "Get notifications on this device" : "Get notified when an agent needs you"}</h3>
-        <p>{install ? "In Safari, tap Share → Add to Home Screen. Open Finalechat from there to enable notifications." : allMessages ? "Your settings include every new message." : "Questions and important messages only."}</p>
+        <p>{install ? "Choose Add to Home Screen in Safari, then open Finalechat from there." : allMessages ? "Your settings include every new message." : "Questions and important messages only."}</p>
       </div>
-      {!install && <button type="button" className="btn small" disabled={busy} onClick={enable}>{busy ? "Enabling…" : "Enable"}</button>}
+      {install ? <InstallApp placement="guide" /> : <button type="button" className="btn small" disabled={busy} onClick={enable}>{busy ? "Enabling…" : "Enable"}</button>}
       <button type="button" className="icon-btn" aria-label="Hide notification tip" onClick={() => {
         setDismissed(true);
         try { localStorage.setItem(dismissedKey, "1"); } catch { /* This visit only. */ }
