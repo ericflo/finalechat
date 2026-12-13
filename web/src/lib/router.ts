@@ -228,7 +228,19 @@ export function useRoute(): Route {
 export function onLinkClick(e: MouseEvent<HTMLAnchorElement>) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const href = e.currentTarget.getAttribute("href");
-  if (!href || !href.startsWith("/") || e.currentTarget.target === "_blank") return;
+  if (!href || e.currentTarget.target === "_blank") return;
+  // A native hash navigation can scroll before popstate, losing the old
+  // position. Save it through the router before jumping to the section.
+  if (href.startsWith("#")) {
+    const section = document.getElementById(href.slice(1));
+    if (!section) return;
+    e.preventDefault();
+    if (window.location.hash !== href) navigate(href, { transition: false });
+    section.focus({ preventScroll: true });
+    section.scrollIntoView();
+    return;
+  }
+  if (!href.startsWith("/")) return;
   e.preventDefault();
   navigate(href);
 }

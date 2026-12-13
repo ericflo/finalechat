@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "../components/Common";
 import { ExplainerVideo } from "../components/ExplainerVideo";
-import { IconBack, IconCheck, IconMore, IconSettings } from "../components/Icons";
+import { IconCheck, IconRefresh, IconTerminal } from "../components/Icons";
 import { useStore } from "../lib/store";
 import "./home.css";
 
@@ -46,6 +46,15 @@ function Demo() {
   const [selected, setSelected] = useState<Pick | null>(null);
   const [answer, setAnswer] = useState<Pick | null>(null);
   const [followed, setFollowed] = useState(false);
+  const firstChoice = useRef<HTMLInputElement>(null);
+  const replay = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    (answer ? replay.current : firstChoice.current)?.focus({ preventScroll: true });
+    moveFocus.current = false;
+  }, [answer]);
 
   // The agent's next message arrives a moment after its command returns.
   useEffect(() => {
@@ -55,44 +64,35 @@ function Demo() {
   }, [answer]);
 
   const reset = () => {
+    moveFocus.current = true;
     setSelected(null);
     setAnswer(null);
     setFollowed(false);
   };
 
   return (
-    <div className="home-demo">
+    <section className="home-demo" aria-label="Interactive demo">
       <div className="home-term" role="group" aria-label="The agent's terminal">
-        <div className="home-term-bar" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <span>the agent's terminal</span>
+        <div className="home-term-bar">
+          <IconTerminal aria-hidden />
+          Agent terminal
+          <span className={answer ? "received" : ""}>{answer ? "Answer received" : "Waiting for you"}</span>
         </div>
-        <div className="home-term-body" aria-live="polite">
+        <div className="home-term-body">
           <Cmd parts={["finalechat say", '"Deployed v1.2.0 to staging."']} />
           <Cmd parts={["finalechat ask", '"Promote to production?"', '-o "Ship it"', '-o "Hold"']} />
-          {answer ? <div className="out">{answer}</div> : <div className="home-caret" role="img" aria-label="waiting for an answer" />}
+          {answer ? <div className="out">{answer}</div> : <div className="home-caret" aria-hidden />}
           {answer && followed && <Cmd parts={["finalechat say", `"${FOLLOW_UP[answer]}"`]} />}
         </div>
       </div>
       <div className="home-phone" role="group" aria-label="The thread on your phone">
         <div className="home-phone-head">
-          <span className="home-phone-icon" aria-hidden="true">
-            <IconBack />
-          </span>
+          <img src="/icons/icon-192.png" alt="" width="32" height="32" />
           <div className="home-phone-title">
             <strong>Release 1.2</strong>
-            <span>
-              Claude Code <i className="live-dot" aria-hidden="true" /> Active
-            </span>
+            <span>Claude Code <i className="live-dot" aria-hidden /> Active</span>
           </div>
-          <span className="home-phone-icon" aria-hidden="true">
-            <IconSettings />
-          </span>
-          <span className="home-phone-icon" aria-hidden="true">
-            <IconMore />
-          </span>
+          <span className="home-demo-label">Interactive demo</span>
         </div>
         <div className="home-phone-body">
           <div className="msg agent">
@@ -104,51 +104,47 @@ function Demo() {
             <div className="q-head">
               <span className={`q-eyebrow ${answer ? "muted" : ""}`}>{answer ? "Answered" : "Needs you"}</span>
             </div>
-            <div className="q-prompt">Promote to production?</div>
-            {!answer && (
+            <div className="q-prompt" id="demo-prompt">Promote to production?</div>
+            {!answer ? (
               <>
-                <div className="q-options" role="radiogroup" aria-label="Promote to production?">
-                  {OPTIONS.map((o) => (
-                    <button key={o} type="button" className={`q-option ${selected === o ? "selected" : ""}`} role="radio" aria-checked={selected === o} onClick={() => setSelected(o)}>
-                      <span className="radio">{selected === o && <IconCheck />}</span>
+                <div className="q-options" role="radiogroup" aria-labelledby="demo-prompt">
+                  {OPTIONS.map((o, index) => (
+                    <label key={o} className={`q-option ${selected === o ? "selected" : ""}`}>
+                      <input type="radio" name="demo-choice" value={o} ref={index === 0 ? firstChoice : undefined}
+                        checked={selected === o} onChange={() => setSelected(o)} />
+                      <span className="radio" aria-hidden>{selected === o && <IconCheck />}</span>
                       <span className="o-label">{o}</span>
-                    </button>
+                    </label>
                   ))}
                 </div>
                 <div className="q-actions">
-                  <button type="button" className="btn primary q-send" disabled={!selected} onClick={() => setAnswer(selected)}>
+                  <button type="button" className="btn primary q-send" disabled={!selected} onClick={() => {
+                    moveFocus.current = true;
+                    setAnswer(selected);
+                  }}>
                     {selected ? `Send · ${selected}` : "Send answer"}
                   </button>
                 </div>
               </>
-            )}
-            {answer && (
-              <div className="q-answer">
-                <div className="who">You answered</div>
-                <div style={{ fontWeight: 600 }}>{answer}</div>
-              </div>
+            ) : (
+              <div className="q-answer"><IconCheck aria-hidden /> You chose {answer}</div>
             )}
           </div>
-          {answer && followed && (
-            <div className="msg agent home-arrive">
-              <div className="bubble md">{FOLLOW_UP[answer]}</div>
-            </div>
+          <div role="status" className="home-response">
+            {answer && (followed ? (
+              <div className="msg agent home-arrive">
+                <div className="bubble md">{FOLLOW_UP[answer]}</div>
+              </div>
+            ) : "Claude Code is typing…")}
+          </div>
+          {answer && (
+            <button ref={replay} type="button" className="home-replay" onClick={reset}>
+              <IconRefresh aria-hidden /> Ask again
+            </button>
           )}
         </div>
       </div>
-      <p className="home-demo-note">
-        {answer ? (
-          <>
-            The command returned with your answer.{" "}
-            <button type="button" className="home-linkish" onClick={reset}>
-              Ask again
-            </button>
-          </>
-        ) : (
-          "Try it: answer on the phone, and the agent's command returns with what you picked."
-        )}
-      </p>
-    </div>
+    </section>
   );
 }
 
@@ -163,26 +159,22 @@ export function HomeScreen() {
   useEffect(() => {
     const before = document.title;
     document.title = TITLE;
+    // For a direct link the browser may have looked for the fragment
+    // before the auth check finished and this page mounted.
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     return () => {
       document.title = before;
     };
   }, []);
 
-  const actions = signedIn ? (
+  const action = signedIn ? (
     <Link href="/" className="btn primary">
       Open your inbox
     </Link>
   ) : (
-    <>
-      {canRegister && (
-        <Link href="/register" className="btn primary">
-          Create an account
-        </Link>
-      )}
-      <Link href="/login" className={canRegister ? "btn" : "btn primary"}>
-        Sign in
-      </Link>
-    </>
+    <Link href={canRegister ? "/register" : "/login"} className="btn primary">
+      {canRegister ? "Create account" : "Sign in"}
+    </Link>
   );
 
   return (
@@ -193,7 +185,7 @@ export function HomeScreen() {
           Finalechat
         </Link>
         <nav className="home-links" aria-label="Site">
-          <Link href="/agents" className="home-plain">
+          <Link href="/agents" className="home-plain home-guide">
             Agent guide
           </Link>
           <Link href="/api/" className="home-plain">
@@ -224,11 +216,20 @@ export function HomeScreen() {
       <main>
         <section className="home-wrap home-hero">
           <div className="home-pitch">
-            <h1>A remote control for your coding agents</h1>
-            <p className="home-lead">Coding agents work for an hour at a time and stop on questions. Finalechat puts them on your phone: one inbox for everything you have running, and questions you answer with a tap.</p>
-            <div className="home-cta">{actions}</div>
+            <h1>Coding agents <span>in your pocket.</span></h1>
+            <p className="home-lead">Step away from the terminal. Follow every session in one inbox and answer your agents’ questions from your phone.</p>
+            <div className="home-cta">
+              {action}
+              <Link href="#explainer" className="home-watch">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="M10 7.8v8.4l6.5-4.2z" fill="currentColor" />
+                </svg>
+                Watch video
+              </Link>
+            </div>
             <p className="home-also">
-              Free to use, and open source. <a href="#self-host">Run your own copy</a> if you prefer.
+              Free and open source. <Link href="#self-host">Host it yourself →</Link>
             </p>
           </div>
           <Demo />
@@ -299,7 +300,7 @@ finalechat install claude-code`}</pre>
           </div>
         </section>
 
-        <section className="home-wrap home-section home-own" id="self-host" aria-labelledby="home-own">
+        <section className="home-wrap home-section home-own" id="self-host" tabIndex={-1} aria-labelledby="home-own">
           <div>
             <h2 id="home-own">Run your own copy</h2>
             <p className="home-sub">Finalechat is open source under the MIT licence. A copy of your own is one binary and PostgreSQL 16, and the server is sized to run in 256 MiB of memory.</p>

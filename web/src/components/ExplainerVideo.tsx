@@ -57,7 +57,7 @@ export function ExplainerVideo() {
   };
 
   return (
-    <section className="home-wrap home-section explainer" id="explainer" aria-labelledby="explainer-title">
+    <section className="home-wrap home-section explainer" id="explainer" tabIndex={-1} aria-labelledby="explainer-title">
       <div className="explainer-head">
         <div>
           <h2 id="explainer-title">Watch the explainer</h2>

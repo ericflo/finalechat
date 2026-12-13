@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// The public demo must work without touching any account or live agent.
+// Uses the same separate Playwright installation as test-inbox-browser.mjs.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-home';
+await mkdir(shots, { recursive: true });
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+const errors = [];
+try {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1440, 950]]) {
+    const page = await browser.newPage({
+      viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block',
+      colorScheme: engine === 'webkit' ? 'dark' : 'light',
+    });
+    page.setDefaultTimeout(6000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === base && route.request().method() === 'GET') {
+        if (url.pathname === '/api/v1/auth/status') return route.fulfill({ json: { authenticated: false, signup: 'open' } });
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+      }
+      errors.push('Unexpected request ' + url.pathname);
+      return route.abort();
+    });
+    await page.goto(base + '/');
+    const ship = page.getByRole('radio', { name: 'Ship it' });
+    const send = page.locator('.home-phone .q-send');
+    await send.waitFor();
+    const button = await send.boundingBox();
+    assert.ok(button.y + button.height <= height, 'can try the demo without scrolling');
+    assert.ok(await send.isDisabled());
+    await page.locator('.video-facade img').evaluate(el => el.decode());
+    const capture = async (state) => {
+      const file = path.join(shots, `${engine}-${name}-${state}.png`);
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    await capture('home');
+    await ship.click();
+    assert.match(await send.innerText(), /Ship it/);
+    await ship.press('ArrowRight');
+    assert.match(await send.innerText(), /Hold/);
+    await send.click();
+    await page.getByText('Holding. Staging stays as it is.', { exact: true }).waitFor();
+    assert.equal(await page.locator('.home-term .out').innerText(), 'Hold');
+    const again = page.getByRole('button', { name: 'Ask again' });
+    assert.ok(await again.evaluate(el => el === document.activeElement));
+    if (name === 'phone') await capture('answered');
+    await again.click();
+    assert.ok(await ship.evaluate(el => el === document.activeElement));
+    assert.ok(await send.isDisabled());
+    await ship.click();
+    await send.click();
+    await page.getByText('Promoting v1.2.0 to production.', { exact: true }).waitFor();
+    await again.click();
+
+    // Fragment navigation used to be undone by the router's scroll restoration.
+    for (const id of ['explainer', 'self-host']) {
+      const previousY = await page.evaluate(() => window.scrollY);
+      await page.locator(`a[href="#${id}"]`).click();
+      const section = page.locator('#' + id);
+      await page.waitForFunction(id => document.activeElement.id === id && scrollY > 0, id);
+      const { y, height: sectionHeight } = await section.boundingBox();
+      assert.ok(y >= 0 && (y < 20 || y + sectionHeight <= height + 1), 'section visible at ' + id);
+      await page.goBack();
+      await page.waitForFunction(y => !location.hash && Math.abs(window.scrollY - y) < 2, previousY);
+      await page.evaluate(() => document.activeViewTransition?.finished);
+    }
+    if (name === 'phone') {
+      for (const w of [320, 360, 370, 415, 516, 700, 760, 960, 1024]) {
+        await page.setViewportSize({ width: w, height });
+        const overflow = await page.locator('.home-nav, .home-phone, .home-term-body, .home-calls pre').evaluateAll(elements =>
+          elements.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className));
+        assert.deepEqual(overflow, [], 'layout at ' + w);
+      }
+    }
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS public demo, keyboard, replay, anchor navigation and layout');
+} finally {
+  await browser.close();
+  await server.close();
+}
