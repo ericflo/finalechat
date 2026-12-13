@@ -9,7 +9,6 @@ import {
   IconChevron,
   IconClose,
   IconInbox,
-  IconPhone,
   IconPlus,
   IconQuestion,
   IconSearch,
@@ -21,13 +20,7 @@ import {
 import { useSessionStarters } from "../components/NewSession";
 import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
-import {
-  getPushState,
-  isIOS,
-  isStandalone,
-  subscribeToPush,
-  type PushState,
-} from "../lib/push";
+import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
 import { navigate } from "../lib/router";
 import {
   bulkDeleteThreads,
@@ -43,7 +36,6 @@ import {
 import { compactTime, fullDateTime, serverNow, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
 import { liveRelay, SessionMark } from "../components/Session";
-import { api } from "../lib/api";
 import { useInboxSearch } from "../lib/useInboxSearch";
 import { useLiveActivity } from "../lib/activity";
 import {
@@ -94,6 +86,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   // Only agents connected right now: one that went quiet weeks ago is not
   // something to start a session on.
   const starters = useSessionStarters().starters.filter((s) => s.online);
+  const start = starters.length > 1 ? "/new" : starters[0] ? `/new/${starters[0].resource.id}` : undefined;
   const lastIndex = useRef<number | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
   const needsYou = filter === "needs-you";
@@ -390,8 +383,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               <span className="dot" />
               {settings.remote_mode ? "Remote on" : "Remote off"}
             </button>
-            {starters.length > 0 && (
-              <button type="button" className="icon-btn new-session" aria-label="New session" title="Start a new agent session" onClick={() => navigate(starters.length === 1 && starters[0] ? `/new/${starters[0].resource.id}` : "/new")}>
+            {start && (
+              <button type="button" className="icon-btn new-session" aria-label="New session" title="Start a new agent session" onClick={() => navigate(start)}>
                 <IconPlus />
               </button>
             )}
@@ -402,8 +395,6 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         }
       />
       <div className="page-body">
-        {!fromSnapshot && <SetupChecklist hasThreads={Object.keys(threads).length > 0} />}
-
         {needsYou && (
           <div className="filter-row">
             <span className="filter-chip">
@@ -503,6 +494,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     aria-pressed={selectMode}
                     aria-label={selectMode ? "Done selecting" : "Select threads"}
                     title={selectMode ? undefined : "Select threads"}
+                    disabled={!selectMode && !list.length}
                     onClick={toggleSelectMode}
                   >
                     {selectMode ? (
@@ -586,6 +578,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     <div key={i} className="skeleton" style={{ height: 84 }} />
                   ))}
                 </div>
+              ) : view === "all" && !all.length && !pending.length && !searching && !fromSnapshot ? (
+                <InboxWelcome start={start} />
               ) : list.length === 0 ? (
                 <EmptyThreads view={view} searching={searching} />
               ) : (
@@ -633,6 +627,9 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     Load older threads
                   </button>
                 )}
+              {inboxLoaded && !fromSnapshot && !needsYou && !searching && !selectMode && view === "all" && (
+                <DeviceTip />
+              )}
             </section>
           )}
         </div>
@@ -1079,203 +1076,6 @@ function EmptyThreads({
       </div>
       <h2>{title}</h2>
       <p>{body}</p>
-    </div>
-  );
-}
-
-const dismissedKey = "fc.setup.dismissed";
-
-function readDismissed(): boolean {
-  try {
-    return localStorage.getItem(dismissedKey) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/** A small, dismissable checklist that gets a new install to a working state. */
-function SetupChecklist({ hasThreads }: { hasThreads: boolean }) {
-  const pushEnabled = useStore((s) => s.pushEnabled);
-  const [push, setPush] = useState<PushState | null>(null);
-  const [dismissed, setDismissed] = useState(readDismissed);
-  const [tokens, setTokens] = useState<number | null>(null);
-  const standalone = isStandalone();
-
-  useEffect(() => {
-    if (dismissed) return;
-    void getPushState().then(setPush);
-    api
-      .listTokens()
-      .then((r) => setTokens(r.tokens.length))
-      .catch(() => setTokens(0));
-  }, [dismissed]);
-
-  const pushDone = push === "subscribed";
-  const tokenDone = tokens !== null && tokens > 0;
-  const allDone = standalone && pushDone && tokenDone && hasThreads;
-
-  useEffect(() => {
-    if (allDone && !dismissed) {
-      try {
-        localStorage.setItem(dismissedKey, "1");
-      } catch {
-        // ignore
-      }
-      setDismissed(true);
-    }
-  }, [allDone, dismissed]);
-
-  if (dismissed) return null;
-  // Reserve the card's space so the list does not jump when the checks land.
-  if (push === null || tokens === null)
-    return <div className="card checklist placeholder" aria-hidden />;
-
-  const enablePush = async () => {
-    try {
-      const st = await subscribeToPush();
-      setPush(st);
-      if (st === "subscribed") toast("Notifications on", "success");
-      else if (st === "denied")
-        toast(
-          "Notifications are blocked for this site in your browser settings.",
-          "error",
-        );
-    } catch (e) {
-      toast(
-        e instanceof Error ? e.message : "Could not enable notifications",
-        "error",
-      );
-    }
-  };
-
-  return (
-    <div className="card checklist" style={{ marginBottom: 6 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          padding: "8px 10px 4px",
-        }}
-      >
-        <h2 style={{ fontSize: 16, flex: 1 }}>Get set up</h2>
-        <button
-          type="button"
-          className="btn ghost small"
-          onClick={() => {
-            setDismissed(true);
-            try {
-              localStorage.setItem(dismissedKey, "1");
-            } catch {
-              // ignore
-            }
-          }}
-        >
-          Hide
-        </button>
-      </div>
-      <CheckItem
-        done={standalone}
-        icon={<IconPhone />}
-        label="Install on your phone"
-        hint={
-          standalone
-            ? "Running as an app."
-            : isIOS()
-              ? "In Safari: Share → Add to Home Screen. Notifications need the installed app."
-              : "Use your browser's Install / Add to Home Screen option."
-        }
-      />
-      <CheckItem
-        done={pushDone}
-        icon={<IconBell />}
-        label="Turn on notifications"
-        hint={
-          !pushEnabled
-            ? "This server has no push keys configured."
-            : push === "unavailable"
-              ? "Couldn’t check notifications. Try again in Settings."
-            : push === "unsupported"
-              ? isIOS() && !standalone
-                ? "Install to the Home Screen first, then enable."
-                : "This browser does not support Web Push."
-              : push === "denied"
-                ? "Blocked. Allow notifications for this site in your browser settings."
-                : "Questions and important messages will buzz your phone."
-        }
-        action={
-          !pushDone &&
-          pushEnabled &&
-          push !== "unsupported" &&
-          push !== "insecure" &&
-          push !== "unavailable" &&
-          push !== "denied" ? (
-            <button
-              type="button"
-              className="btn primary small"
-              onClick={enablePush}
-            >
-              Enable
-            </button>
-          ) : undefined
-        }
-      />
-      <CheckItem
-        done={tokenDone}
-        icon={<IconTerminal />}
-        label="Connect an agent"
-        hint="Create a token and paste one line into your terminal."
-        action={
-          !tokenDone ? (
-            <button
-              type="button"
-              className="btn primary small"
-              onClick={() => navigate("/settings/agents")}
-            >
-              Connect
-            </button>
-          ) : undefined
-        }
-      />
-    </div>
-  );
-}
-
-function CheckItem({
-  done,
-  icon,
-  label,
-  hint,
-  action,
-}: {
-  done: boolean;
-  icon: React.ReactNode;
-  label: string;
-  hint: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className={`check-item ${done ? "done" : ""}`}>
-      <div className="mark">{done ? <IconCheck /> : null}</div>
-      <div>
-        <div
-          className="label"
-          style={{ display: "flex", alignItems: "center", gap: 8 }}
-        >
-          <span
-            style={{
-              display: "inline-flex",
-              width: 18,
-              height: 18,
-              color: "var(--text-3)",
-            }}
-          >
-            {icon}
-          </span>
-          {label}
-        </div>
-        <div className="hint">{hint}</div>
-      </div>
-      <div>{action}</div>
     </div>
   );
 }

@@ -90,7 +90,7 @@ function App() {
     );
   }
   if (path === "/settings") return <SettingsScreen />;
-  if (path === "/settings/agents") return <AgentsScreen />;
+  if (path === "/settings/agents") return <AgentsScreen fromInbox={route.search.get("from") === "inbox"} />;
   return <Inbox filter={route.search.get("filter")} view={parseInboxView(route.search.get("view"))} />;
 }
 

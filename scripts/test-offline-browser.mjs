@@ -83,7 +83,7 @@ try {
     await page.reload();
     await item.first().waitFor();
     await page.getByRole('button', { name: 'Showing saved inbox Retry' }).waitFor();
-    assert.equal(await page.locator('.checklist').count(), 0);
+    assert.equal(await page.locator('.inbox-welcome, .inbox-tip').count(), 0);
     await capture('offline');
     assert.equal(await inbox.evaluate(el => getComputedStyle(el).display), 'flex');
     assert.ok(await inbox.locator('.topbar-title img').evaluate(img => img.naturalWidth > 0));

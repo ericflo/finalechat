@@ -350,18 +350,6 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .empty .glyph svg { width: 30px; height: 30px; }
 .empty h2 { font-size: 18px; color: var(--text); margin-bottom: 6px; }
 
-/* Setup checklist --------------------------------------------------------- */
-.checklist { padding: 6px 4px; }
-.checklist.placeholder { height: 214px; margin-bottom: 6px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
-.check-item { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: center; padding: 12px 10px; border-top: 1px solid var(--border); }
-.check-item:first-child { border-top: 0; }
-.check-item .mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border-strong); display: flex; align-items: center; justify-content: center; color: white; }
-.check-item.done .mark { background: var(--green); border-color: var(--green); }
-.check-item.done .mark svg { width: 14px; height: 14px; }
-.check-item .label { font-weight: 600; font-size: 15px; }
-.check-item .hint { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-.check-item.done .label { color: var(--text-2); text-decoration: line-through; }
-
 /* Thread view ------------------------------------------------------------- */
 .thread-page { display: flex; flex-direction: column; flex: 1; }
 .messages { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 8px; }

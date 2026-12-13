@@ -137,7 +137,16 @@ export function navigate(to: string, opts: { replace?: boolean; transition?: boo
   // A new screen starts at the top; a change within one (a filter, a
   // panel) leaves the reader where they are.
   const top = () => {
-    if (moved && !placesItself(window.location.pathname)) window.scrollTo(0, 0);
+    if (!moved || placesItself(window.location.pathname)) return;
+    // A link can target a section on the newly mounted screen. Do this
+    // after the swap so resetting the scroll position doesn't undo the jump.
+    const section = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (section) {
+      section.focus({ preventScroll: true });
+      section.scrollIntoView();
+    } else {
+      window.scrollTo(0, 0);
+    }
   };
   notify(() => {
     if (moved) window.scrollTo(0, 0);

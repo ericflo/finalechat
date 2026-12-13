@@ -9,11 +9,11 @@ import { relativeTime } from "../lib/time";
 import type { APIToken } from "../lib/types";
 import "./agents.css";
 
-export function AgentsScreen() {
+export function AgentsScreen({ fromInbox }: { fromInbox?: boolean }) {
   const [agent, setAgent] = useState<Agent>("Claude Code");
   return (
     <div className="page agents-page">
-      <TopBar title="Connect an agent" backTo="/settings" />
+      <TopBar title="Connect an agent" backTo={fromInbox ? "/" : "/settings"} />
       <main className="page-body agent-setup">
         <TokenManager />
         <section className="card agent-install" aria-labelledby="installation">
