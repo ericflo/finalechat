@@ -407,7 +407,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   .match-compact { display: none; }
 }
 .thread-row :is(.thread-summary, .thread-title):has(mark) { -webkit-line-clamp: 4; }
-.thread-row mark { color: var(--text); background: color-mix(in srgb, var(--amber) 34%, transparent); border-radius: 3px; }
+.thread-row mark, .sidebar-row mark { color: var(--text); background: color-mix(in srgb, var(--amber) 34%, transparent); border-radius: 3px; }
 .thread-match, .thread-foot .foot-text:has(mark), .thread-agent:has(mark) {
   white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden;
@@ -1286,8 +1286,9 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .panel-toggle svg { width: 20px; height: 20px; }
 .thread-sidebar .search { flex: none; height: 40px; }
 .thread-sidebar .search input { font-size: 14px; }
+.thread-switcher { container: switcher / size; }
 .thread-switcher .sheet {
-  display: flex; flex-direction: column; height: min(82dvh, 690px); overflow: hidden;
+  display: flex; flex-direction: column; height: min(82dvh, 690px); max-height: 96%; overflow: hidden;
   padding-inline: 16px; padding-bottom: var(--sab);
 }
 .thread-switcher .grabber, .thread-switcher .search, .thread-switcher .sidebar-inbox { flex: none; }
@@ -1298,9 +1299,15 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .thread-switcher .sidebar-list h2 { padding-top: 12px; }
 .thread-switcher .sidebar-row:focus-visible { outline-offset: -2px; }
 .thread-switcher .sidebar-inbox { color: var(--accent-strong); }
-@media (max-height: 500px) {
-  .thread-switcher .sheet { height: 96dvh; max-height: 96dvh; }
+/* The keyboard can shrink the backdrop without resizing the layout viewport. */
+@container switcher (max-height: 500px) {
+  .thread-switcher .sheet { height: 96%; }
   .thread-switcher .grabber, .thread-switcher .sidebar-inbox { display: none; }
+  .thread-switcher .older-matches.empty-filter { padding-top: 0; }
+}
+@container switcher (max-height: 310px) {
+  .thread-switcher .older-matches > svg { display: none; }
+  .thread-switcher .older-matches { margin-block: 6px; }
 }
 .sidebar-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 0 -6px; padding: 0 6px 12px; }
 .sidebar-list h2 { display: flex; align-items: center; gap: 7px; padding: 20px 10px 8px; color: var(--text-2); font-size: 13px; letter-spacing: 0; font-weight: 650; }
@@ -1320,6 +1327,25 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .sidebar-detail .dot { background: var(--green); width: 7px; height: 7px; margin: 0 6px 1px 0; }
 .sidebar-detail b { color: var(--accent-strong); font-weight: 600; }
 .sidebar-detail[data-kind="failed"] b { color: var(--red-text); }
+.sidebar-line strong:has(mark), .sidebar-match {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  white-space: normal; line-height: 1.4; overflow-wrap: anywhere;
+}
+.older-matches { display: grid; gap: 10px; justify-items: center; margin: 14px 4px; font-size: 13px; color: var(--text-2); }
+.older-matches.empty-filter { padding-top: min(5dvh, 40px); }
+.older-matches > svg {
+  width: 52px; height: 52px; padding: 13px; background: var(--accent-soft);
+  color: var(--accent); border-radius: 18px;
+}
+.older-matches strong { font-size: 15px; font-weight: 600; color: var(--text); }
+.older-matches button {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px;
+  color: var(--accent-strong); background: var(--accent-soft); border-radius: 12px;
+  padding: 8px 14px; font-size: 14px; font-weight: 600;
+}
+.older-matches button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.older-matches button svg { width: 17px; height: 17px; }
+.older-matches [role=alert] { color: var(--red-text); }
 .sidebar-inbox { display: flex; align-items: center; gap: 10px; padding: 16px 10px; border-top: 1px solid var(--border); font-weight: 600; font-size: 14px; color: var(--text-2); }
 .sidebar-inbox svg { width: 18px; height: 18px; }
 .sidebar-inbox svg:last-child { margin-left: auto; }

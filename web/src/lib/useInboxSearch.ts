@@ -1,3 +1,4 @@
+import { useSearchPattern } from "./useSearchPattern";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchShortcut } from "./useSearchShortcut";
 import { threadSummary, type InboxView } from "./inbox";
@@ -80,7 +81,7 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
 
   // A literal pattern for both filtering and marking visible text. The server
   // can also match text using the database's case folding rules.
-  const match = useMemo(() => term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : null, [term]);
+  const match = useSearchPattern(term);
   const matches = useMemo(() => {
     if (!match) return all;
     const hits = searchDone ? result.hits?.ids : undefined;

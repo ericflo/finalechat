@@ -1,3 +1,4 @@
+import { useSearchPattern } from "../lib/useSearchPattern";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { stripANSI } from "../lib/markdown";
 import type { Message, Question } from "../lib/types";
@@ -98,7 +99,7 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
   // while live messages arrive and when earlier pages are prepended.
   const entries = useMemo(() => [...held.map(questionEntry), ...items.map(entry)].reverse(), [items, held]);
   const term = query.trim();
-  const pattern = useMemo(() => term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : null, [term]);
+  const pattern = useSearchPattern(term);
   const matches = useMemo(() => pattern ? entries.filter(it => pattern.test(it.text)) : [], [entries, pattern]);
   const index = Math.max(0, matches.findIndex(it => it.id === selected));
   const current = matches[index];

@@ -37,6 +37,14 @@ try {
         preview: ['Ready to deploy.', 'The new weights are in review.', 'I made three versions of the icon.', 'All tests passed.',
           'Receipts now include the reference number.', 'The tablet layout is ready.', 'The new inbox keeps related conversations together.'][i] }));
     let fail = false;
+    let releaseSlow;
+    const slow = new Promise(resolve => { releaseSlow = resolve; });
+    const queries = [];
+    const archive = [
+      thread('8', 'Old prototype', { archived_at: ago(500), unread_count: 5, preview: 'Archived before the redesign.' }),
+      thread('9', 'Prototype illustrations', { archived_at: ago(800), preview: 'First pass at the sketches.' }),
+    ];
+    let failSearch = true;
     const routeApp = async route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -47,13 +55,29 @@ try {
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: { unread_threads: 1 }, features: [] });
       if (p === '/threads') {
+        if (url.searchParams.has('q')) {
+          const q = url.searchParams.get('q');
+          const archived = url.searchParams.has('archived');
+          const cursor = url.searchParams.get('cursor');
+          queries.push({ q, archived, cursor });
+          if (q === 'slow') {
+            await slow;
+            return json({ threads: [thread('late', 'Stale result')] });
+          }
+          if (!archived || q !== 'prototype') return json({ threads: [] });
+          if (failSearch) {
+            failSearch = false;
+            return json({ error: { code: 'busy', message: 'Try again.' } }, 503);
+          }
+          return json(cursor ? { threads: [archive[1]] } : { threads: [archive[0]], next_cursor: 'older' });
+        }
         const starred = url.searchParams.has('starred');
         const start = Number(url.searchParams.get('cursor') || 0);
         const list = entries.filter(t => !starred || t.starred);
         const end = start + (starred ? 1 : 5);
         return json({ threads: list.slice(start, end), next_cursor: list.length > end ? String(end) : undefined });
       }
-      const selected = entries.find(t => p === '/threads/' + t.id);
+      const selected = [...entries, ...archive].find(t => p === '/threads/' + t.id);
       if (selected) {
         if (req.method() === 'PATCH') {
           if (fail) return json({ error: { message: 'Could not save this star.' } }, 503);
@@ -118,6 +142,43 @@ try {
     await switcher.getByRole('heading', { name: 'Starred 2' }).waitFor();
     await switcher.getByText('Draft ·').waitFor();
     await capture('switcher');
+    await filter.fill('weights');
+    await switcher.locator('.sidebar-detail mark').waitFor();
+    assert.equal(queries.length, 0);
+    await filter.fill('slow');
+    await filter.press('Enter');
+    await switcher.getByText('Searching…').waitFor();
+    await filter.fill('prototype');
+    releaseSlow();
+    const extend = switcher.getByRole('button', { name: 'Search older & archived' });
+    await extend.waitFor();
+    if (name === 'phone') {
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, 'height', { configurable: true, value: 360 });
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      const rect = await switcher.boundingBox();
+      assert.ok(rect.y >= 0 && rect.y + rect.height <= 361, 'switcher should fit above the phone keyboard');
+      const buttonBox = await extend.boundingBox();
+      const listBox = await switcher.locator('.sidebar-list').boundingBox();
+      assert.ok(buttonBox.y + buttonBox.height <= listBox.y + listBox.height, 'search action must be fully visible');
+      await capture('keyboard');
+      await page.evaluate(() => {
+        delete visualViewport.height;
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+    }
+    await capture('recent-empty');
+    await extend.click();
+    await switcher.getByRole('alert').waitFor();
+    await switcher.getByRole('button', { name: 'Retry search' }).click();
+    await switcher.getByRole('button', { name: 'Load more matches' }).click();
+    await switcher.getByText('Searched inbox and archive').waitFor();
+    assert.deepEqual(queries.at(-1), { q: 'prototype', archived: true, cursor: 'older' });
+    assert.equal(await switcher.locator('.sidebar-row').count(), 2);
+    assert.equal(await switcher.locator('.sidebar-row mark').count(), 2);
+    assert.equal(await switcher.locator('.unread-count').count(), 0);
+    await capture('archive-results');
     await filter.fill('ranking');
     await filter.press('Escape');
     assert.equal(await filter.inputValue(), '');
@@ -155,6 +216,17 @@ try {
     }
     await page.locator('.thread-heading').filter({ hasText: 'App icon sketches' }).waitFor();
     assert.equal(await page.locator('.composer textarea').inputValue(), 'Please try the second sketch.');
+    if (name === 'desktop') {
+      const nav = page.getByRole('navigation', { name: 'Thread list' });
+      await nav.getByRole('searchbox').fill('prototype');
+      await nav.getByRole('button', { name: 'Search older & archived' }).click();
+      await nav.getByRole('button', { name: 'Load more matches' }).click();
+      await nav.getByText('Searched inbox and archive').waitFor();
+      await capture('sidebar-archive');
+      await nav.getByRole('link', { name: /Old prototype/i }).click();
+      await page.locator('.thread-heading').filter({ hasText: 'Old prototype' }).waitFor();
+      assert.equal(await nav.locator('[aria-current=page]').count(), 1);
+    }
     await back.click();
     await page.locator('.thread-list').waitFor();
     await page.close();

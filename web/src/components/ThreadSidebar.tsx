@@ -1,13 +1,15 @@
 import { useWideLayout } from "../lib/useWideLayout";
+import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { ShortcutButton } from "./ShortcutGuide";
+import { highlightMatch } from "./highlightMatch";
 import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
-import { useDraftPreview, useStore } from "../lib/store";
+import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
 import { Link, Sheet } from "./Common";
-import { IconChevron, IconClose, IconInbox, IconPanel, IconSearch } from "./Icons";
+import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch } from "./Icons";
 
 const hiddenKey = "fc.thread-list-collapsed";
 
@@ -68,7 +70,7 @@ export function ThreadSidebar({ current }: { current: string }) {
 export function ThreadSwitcher({ current, onClose }: { current: string; onClose: () => void }) {
   const [query, setQuery] = useState("");
   return (
-    <Sheet className="thread-switcher" label="Switch threads" onClose={onClose}>
+    <Sheet className="thread-switcher" label="Switch threads" fitKeyboard onClose={onClose}>
       <div className="sheet-title">
         Switch threads
         <button type="button" className="icon-btn" aria-label="Close thread list" onClick={onClose}><IconClose /></button>
@@ -77,6 +79,40 @@ export function ThreadSwitcher({ current, onClose }: { current: string; onClose:
       <Link href="/" className="sidebar-inbox" onClick={onClose}><IconInbox aria-hidden />Open inbox<IconChevron aria-hidden /></Link>
     </Sheet>
   );
+}
+
+/** Typing filters the loaded list immediately. Only an explicit search
+ * asks the server, and paging continues both the active and archive cursors. */
+function useOlderMatches(term: string) {
+  const [page, setPage] = useState<Awaited<ReturnType<typeof searchThreads>>>();
+  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  const request = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    setPage(undefined);
+    setStatus("idle");
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [term]);
+
+  const load = async () => {
+    if (!term || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setStatus("loading");
+    try {
+      const result = await searchThreads(term, controller.signal, page);
+      if (controller.signal.aborted) return;
+      setPage(result);
+      setStatus("idle");
+    } catch {
+      if (!controller.signal.aborted) setStatus("error");
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  };
+  return { page, status, load };
 }
 
 function RecentThreads({ current, query, onQuery, onPick }: {
@@ -93,21 +129,27 @@ function RecentThreads({ current, query, onQuery, onPick }: {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const hold = useRef<OrderHold | null>(null);
-  const term = query.trim().toLowerCase();
+  const term = query.trim();
+  const pattern = useSearchPattern(term);
+  const { page, status, load } = useOlderMatches(term);
+  const more = !page || !!(page.active || page.archived);
   const latest = useMemo(() => Object.values(threads)
-    .filter(t => (!t.archived_at || t.id === current) && (!term || [threadTitle(t), t.agent, threadSummary(t), t.preview].some(s => s?.toLowerCase().includes(term))))
+    .filter(t => page?.ids.has(t.id) || ((!t.archived_at || t.id === current) &&
+      (!pattern || [threadTitle(t), t.agent, threadSummary(t), t.preview, t.external_id].some(s => s && pattern.test(s)))))
     .sort((a, b) => byAttentionThenActivity(a, b, now, live))
-    .map(t => t.id), [threads, current, term, now, live]);
+    .map(t => t.id), [threads, current, pattern, page, now, live]);
   const order = heldOrder(hold.current, term, latest, Date.now(), older);
   useLayoutEffect(() => { hold.current = order; });
   const touch = () => { if (hold.current) hold.current.touchedAt = Date.now(); };
   const waiting: Thread[] = [];
   const starred: Thread[] = [];
   const recent: Thread[] = [];
+  const archived: Thread[] = [];
   for (const id of order.ids) {
     const thread = threads[id]!;
-    if (needsUser(thread, now, live)) waiting.push(thread);
-    else if (thread.starred && !thread.archived_at) starred.push(thread);
+    if (thread.archived_at) archived.push(thread);
+    else if (needsUser(thread, now, live)) waiting.push(thread);
+    else if (thread.starred) starred.push(thread);
     else recent.push(thread);
   }
 
@@ -131,7 +173,7 @@ function RecentThreads({ current, query, onQuery, onPick }: {
     <>
       <h2>{title} <span>{group.length}</span></h2>
       {group.map(thread => (
-        <SidebarRow onPick={onPick} key={thread.id} thread={thread} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
+        <SidebarRow onPick={onPick} key={thread.id} thread={thread} pattern={pattern} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
       ))}
     </>
   );
@@ -144,23 +186,25 @@ function RecentThreads({ current, query, onQuery, onPick }: {
           ref={input}
           aria-label="Filter threads"
           placeholder="Filter threads"
+          enterKeyHint={order.ids.length === 1 ? "go" : "search"}
           autoComplete="off"
           value={query}
           onChange={e => onQuery(e.target.value)}
           onKeyDown={e => {
-            if (e.nativeEvent.isComposing) return;
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             if (e.key === "Escape" && query) {
               e.stopPropagation();
               e.preventDefault();
               onQuery("");
             }
-            if (e.key === "Enter" && term && order.ids.length === 1) {
+            if (e.key === "Enter" && term && status !== "loading") {
               e.preventDefault();
-              list.current?.querySelector("a")?.click();
+              if (order.ids.length === 1) list.current?.querySelector("a")?.click();
+              else if (more) void load();
             }
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              list.current?.querySelector("a")?.focus();
+              list.current?.querySelector<HTMLElement>("a, button")?.focus();
             }
           }}
         />
@@ -169,26 +213,43 @@ function RecentThreads({ current, query, onQuery, onPick }: {
       <div ref={list} className="sidebar-list" onPointerEnter={touch} onPointerDown={touch} onFocus={touch} onScroll={touch} onKeyDown={e => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        const links = Array.from(e.currentTarget.querySelectorAll("a"));
-        const at = links.indexOf(e.target as HTMLAnchorElement);
+        const links = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("a, button"));
+        const at = links.indexOf(e.target as HTMLElement);
         if (at === 0 && e.key === "ArrowUp") input.current?.focus();
         else links[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
         {rows("Needs you", waiting)}
         {rows("Starred", starred)}
         {rows(term ? "Filtered threads" : "Recent", recent)}
-        {!order.ids.length && <p role="status">{term ? "No matching threads" : loaded ? "No recent threads" : "Loading threads…"}</p>}
+        {rows("Archived", archived)}
+        {!order.ids.length && !term && <p role="status">{loaded ? "No recent threads" : "Loading threads…"}</p>}
+        {term && <div className={order.ids.length ? "older-matches" : "older-matches empty-filter"}>
+          {!order.ids.length && <>
+            <IconSearch aria-hidden />
+            <strong>{page ? "No matching threads" : "No recent matches"}</strong>
+          </>}
+          {status === "error" && <p role="alert">Couldn’t search older threads.</p>}
+          {more ? (
+            <button type="button" onClick={load} disabled={status === "loading"}>
+              <IconArchive aria-hidden />
+              {status === "loading" ? "Searching…" : status === "error" ? "Retry search" : page ? "Load more matches" : "Search older & archived"}
+            </button>
+          ) : <p role="status">Searched inbox and archive</p>}
+        </div>}
       </div>
     </>
   );
 }
 
-function SidebarRow({ thread, current, state, now, onPick }: { onPick?: () => void; thread: Thread; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
+function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?: () => void; thread: Thread; pattern: RegExp | null; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
   const draft = useDraftPreview(thread.id);
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const urgent = state === "needs-you";
   const preview = urgent ? pending?.prompt || thread.activity?.text || thread.preview :
     (state === "working" && thread.activity?.text) || thread.preview || threadSummary(thread) || thread.agent;
+  const title = threadTitle(thread);
+  const hit = pattern && !pattern.test(title) && [preview, threadSummary(thread), thread.preview, thread.agent, thread.external_id]
+    .find(s => s && pattern.test(s));
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   return (
     <Link href={path} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
@@ -197,11 +258,12 @@ function SidebarRow({ thread, current, state, now, onPick }: { onPick?: () => vo
       } : undefined}>
       <span className="sidebar-line">
         {thread.starred && <ThreadStar />}
-        <strong dir="auto">{threadTitle(thread)}</strong>
-        {thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
+        <strong dir="auto" title={title}>{highlightMatch(title, pattern, { before: 12, keepStart: 12 })}</strong>
+        {!thread.archived_at && thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
       </span>
-      {(urgent || !draft) && <span className="sidebar-detail">
+      {hit && <span className="sidebar-detail sidebar-match" dir="auto">{highlightMatch(hit, pattern, { before: 24 })}</span>}
+      {hit !== preview && (urgent || state === "working" || (!hit && !draft)) && <span className="sidebar-detail">
         {state === "working" && <i className="dot" aria-label="Working" />}
         {preview}
       </span>}

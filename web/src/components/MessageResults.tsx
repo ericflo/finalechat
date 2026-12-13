@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useSearchPattern } from "../lib/useSearchPattern";
 import { fullDateTime, relativeTime, useNow } from "../lib/time";
 import type { MessageHit, SavedMessage } from "../lib/types";
 import { BookmarkButton } from "./BookmarkButton";
@@ -10,7 +10,7 @@ import "./message-results.css";
 
 export function MessageResults({ messages, term }: { messages: SavedMessage[] | MessageHit[]; term: string }) {
   const now = useNow(60000);
-  const match = useMemo(() => term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : null, [term]);
+  const match = useSearchPattern(term);
   const highlight = (text: string, compact = false) => highlightMatch(text, match, compact ? { before: 10 } : undefined);
 
   return (
