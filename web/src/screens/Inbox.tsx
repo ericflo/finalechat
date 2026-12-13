@@ -17,7 +17,6 @@ import {
   IconEdit,
   IconActivity,
   IconInbox,
-  IconUnread,
   IconMore,
   IconPlus,
   IconQuestion,
@@ -30,8 +29,8 @@ import {
 import { useSessionStarters } from "../components/NewSession";
 import { PendingQuestions, focusQuestion } from "../components/PendingQuestions";
 import { QuestionCard } from "../components/QuestionCard";
-import { ThreadCopies } from "../components/ThreadCopies";
-import { StarAction, ThreadStar } from "../components/ThreadStar";
+import { InboxActions, ThreadEntry } from "../components/ThreadEntry";
+import { ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
 import { EmptyThreads } from "../components/EmptyThreads";
@@ -44,11 +43,9 @@ import {
   changeThreads,
   type BulkChange,
   deleteThread,
-  markUnread,
   toast,
   updatePreference,
   usePreference,
-  updateThread,
   useDraftPreview,
   useStore,
 } from "../lib/store";
@@ -1066,22 +1063,20 @@ function ThreadRow({
     );
   }
   return (
-    <div className="thread-entry">
-      <Link {...presses} href={`/t/${t.id}`} data-search-result="" data-scroll-anchor={`/t/${t.id}`} className={className}
+    <ThreadEntry thread={t}>
+      <Link {...presses} href={`/t/${t.id}`} aria-keyshortcuts="ArrowRight" data-search-result="" data-scroll-anchor={`/t/${t.id}`} className={className}
         onClick={() => { lastOpened = t.id; }}>
         {content}
       </Link>
       <button type="button" className="icon-btn thread-actions" aria-label={`Actions for ${title}`}
         title="Thread actions" aria-haspopup="dialog" onClick={onMenu}><IconMore aria-hidden /></button>
-    </div>
+    </ThreadEntry>
   );
 }
 
 /** Actions for one thread without opening it. */
 function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
   const [panel, setPanel] = useState<"actions" | "edit" | "delete">("actions");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const title = threadTitle(t);
   if (panel === "edit") return <RenameSheet thread={t} onClose={onClose} />;
   if (panel === "delete") {
@@ -1101,23 +1096,6 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
     );
   }
 
-  const run = async (action: () => Promise<unknown>, message: string, undo?: () => Promise<void>) => {
-    if (busy) return;
-    setError("");
-    setBusy(true);
-    try {
-      await action();
-      onClose();
-      toast(message, "success", undo ? {
-        label: "Undo",
-        onClick: () => void undo().catch(e => toast(e.message, "error")),
-      } : undefined);
-    } catch (e) {
-      setBusy(false);
-      setError(e instanceof Error ? e.message : "Couldn’t update this thread. Try again.");
-    }
-  };
-  const archived = !!t.archived_at;
   return (
     <Sheet onClose={onClose} label="Thread actions" className="row-actions thread-options">
       <div className="sheet-title">
@@ -1125,44 +1103,7 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
         <span dir="auto">{title}</span>
         <button type="button" className="icon-btn" aria-label="Close thread actions" onClick={onClose}><IconClose /></button>
       </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="thread-tools">
-        {t.unread_count > 0 ? (
-          <button type="button" className="item" disabled={busy}
-            onClick={() => void run(async () => {
-              const result = await changeThreads([t.id], { mark_read: true });
-              if (result.error) throw new Error(result.error);
-            }, "Marked as read")}>
-            <IconCheck /> Mark as read
-          </button>
-        ) : t.preview_sender && (
-          <button type="button" className="item" disabled={busy}
-            onClick={() => void run(() => markUnread(t.id), archived ? "Marked as unread in Archive" : "Marked as unread")}>
-            <IconUnread /> Mark as unread
-          </button>
-        )}
-        <StarAction thread={t} disabled={busy} onClose={onClose} />
-        <button type="button" className="item" disabled={busy} onClick={() => void run(
-          () => updateThread(t.id, { muted: !t.muted }), t.muted ? "Notifications on" : "Thread muted",
-          () => updateThread(t.id, { muted: t.muted }),
-        )}>
-          {t.muted ? <IconBell /> : <IconBellOff />} {t.muted ? "Unmute" : "Mute notifications"}
-        </button>
-        <button type="button" className="item" disabled={busy} onClick={() => void run(
-          () => updateThread(t.id, { archived: !archived }), archived ? "Thread restored" : "Thread archived",
-          () => updateThread(t.id, { archived }),
-        )}>
-          <IconArchive /> {archived ? "Unarchive" : "Archive"}
-        </button>
-        <button type="button" className="item" disabled={busy} onClick={() => setPanel("edit")}>
-          <IconEdit /> Edit title and summary
-        </button>
-        <ThreadCopies thread={t} />
-      </div>
-      <hr />
-      <button type="button" className="item danger" disabled={busy} onClick={() => setPanel("delete")}>
-        <IconTrash /> Delete thread
-      </button>
+      <InboxActions thread={t} onClose={onClose} onPanel={setPanel} />
     </Sheet>
   );
 }

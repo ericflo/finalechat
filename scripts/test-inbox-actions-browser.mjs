@@ -94,6 +94,48 @@ try {
       console.log(file);
     };
     await capture('inbox');
+    const entry = page.locator('.thread-entry').filter({hasText:'Release checklist'});
+    const link = entry.locator('.thread-row');
+    const quick = entry.getByRole('group', { name: 'Quick actions for Release checklist' });
+    const revealed = async () => page.waitForFunction(el => el.scrollLeft > 0 &&
+      Math.abs(el.scrollLeft + el.clientWidth - el.scrollWidth) < 2, await entry.elementHandle());
+    const frame = await entry.boundingBox();
+    if (engine === 'chromium' && width < 960) {
+      const session = await page.context().newCDPSession(page);
+      const slide = async (dx) => {
+        const point = (offset) => ({ x: frame.x + frame.width - 64 + offset, y: frame.y + 24 });
+        const touch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+        await touch('touchStart', [point(0)]);
+        for (let i = 1; i <= 10; i++) await touch('touchMove', [point(dx * i / 10)]);
+        await page.waitForTimeout(120);
+        await touch('touchEnd', []);
+        await page.waitForTimeout(380);
+      };
+      await slide(-58);
+      assert.equal(await entry.evaluate(el => el.scrollLeft), 0, 'a short drag cancels');
+      await slide(-170);
+      await revealed();
+      await capture('swipe');
+      assert.equal(await quick.getByRole('button').count(), 3);
+      assert.equal(subject.unread_count, 5);
+      await page.touchscreen.tap(frame.x + 40, frame.y + 22);
+      await quick.waitFor({state:'hidden'});
+      await session.detach();
+    }
+    await link.press('ArrowRight');
+    await revealed();
+    await page.waitForFunction(() => document.activeElement.getAttribute('aria-label')==='Mark as read');
+    assert.equal((await entry.boundingBox()).height,frame.height);
+    await capture('keys');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Star thread');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Mark as read');
+    await page.keyboard.press('Escape');
+    await quick.waitFor({state:'hidden'});
+    assert.ok(await link.evaluate(el=>document.activeElement===el));
+    assert.deepEqual(writes, []);
+
     if (width < 960) await menu.tap();
     else await menu.press('Enter');
     await action('Mark as read').waitFor();
@@ -141,8 +183,12 @@ try {
     assert.equal(await page.locator('.unread-count').textContent(), '1');
     await capture('unread');
     await menu.click();
-    await action('Mark as read').click();
-    await sheet.waitFor({ state: 'hidden' });
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
+    await link.press('ArrowRight');
+    await quick.getByRole('button', { name: 'Mark as read' }).press('Enter');
+    await quick.waitFor({ state: 'hidden' });
+    assert.ok(await link.evaluate(el => document.activeElement === el));
     await menu.click();
     fail = true;
     await action('Mute notifications').click();
@@ -166,9 +212,10 @@ try {
     }
     await page.locator('.toast').filter({ hasText: 'Thread muted' }).getByText('Undo').click();
     await page.locator('.thread-row').filter({ hasText: 'Release checklist' }).locator('.muted-icon').waitFor({ state: 'hidden' });
-    await menu.click();
-    await action('Archive').click();
+    await link.press('ArrowRight');
+    await quick.getByRole('button', { name: 'Archive' }).press('Enter');
     await menu.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('href') === '/t/two');
     await page.locator('.toast').filter({ hasText: 'Thread archived' }).getByText('Undo').click();
     await menu.click();
     await action('Delete thread').click();

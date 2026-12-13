@@ -11,7 +11,7 @@ export function ThreadStar({ filled = true }: { filled?: boolean }) {
   );
 }
 
-export function StarAction({ thread, disabled, onClose }: { thread: Thread; disabled?: boolean; onClose: () => void }) {
+export function StarAction({ thread, disabled, compact, onClose }: { thread: Thread; disabled?: boolean; compact?: boolean; onClose: () => void }) {
   const toggle = async () => {
     onClose();
     const starred = !thread.starred;
@@ -27,7 +27,7 @@ export function StarAction({ thread, disabled, onClose }: { thread: Thread; disa
   };
   return (
     <button type="button" className="item" aria-label={thread.starred ? "Remove star" : "Star thread"} disabled={disabled} onClick={toggle}>
-      <ThreadStar filled={!!thread.starred} />{thread.starred ? "Remove star" : "Star thread"}
+      <ThreadStar filled={!!thread.starred} />{compact ? (thread.starred ? "Unstar" : "Star") : thread.starred ? "Remove star" : "Star thread"}
     </button>
   );
 }
