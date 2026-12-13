@@ -25,6 +25,3 @@
   .linked-heading > svg { display: none; }
   .linked-heading .btn { padding: 5px 8px; font-size: 13px; }
 }
-@media (hover: hover) and (pointer: fine) {
-  .msg:not(:hover, :focus-within) .message-link { opacity: 0; }
-}

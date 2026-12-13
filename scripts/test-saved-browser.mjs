@@ -102,13 +102,38 @@ try {
     await page.getByText('App icon sketches').waitFor();
     await capture('inbox');
     await page.locator('.thread-row').filter({ hasText: 'App icon sketches' }).click();
+    const actions = page.getByRole('group', { name: 'Message actions' });
+    const save = button('Save message');
+    await actions.waitFor();
+    await page.mouse.move(width - 2, 2);
+    const position = await save.boundingBox();
+    const hover = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))').matches);
+    if (hover) {
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.message-link')).opacity === '0');
+      await page.locator('#message-m2 .bubble').hover();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.message-link')).opacity === '1');
+      await page.mouse.move(width - 2, 2);
+      await save.focus();
+      await page.keyboard.press('Tab');
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.message-link')).opacity === '1');
+      assert.ok(await actions.evaluate(el => el.contains(document.activeElement)), 'keyboard focus left the action group');
+      await capture('keyboard-actions');
+    } else {
+      assert.ok(await actions.locator('button').evaluateAll(buttons => buttons.length === 4 && buttons.every(button =>
+        button.offsetHeight >= 40 && button.offsetWidth >= 40 && getComputedStyle(button).opacity === '1')));
+      await capture('touch-actions');
+    }
     fail = true;
-    await button('Save message').click();
+    await save.click();
     await page.getByText('Couldn’t save this message.').waitFor();
     assert.equal(await button('Save message').getAttribute('aria-pressed'), 'false');
     fail = false;
     await button('Retry').click();
     await saved.waitFor();
+    assert.ok(Math.abs((await saved.boundingBox()).x - position.x) < 1, 'the bookmark moved when saved');
+    await page.mouse.move(width - 2, 2);
+    await page.waitForFunction(() =>
+      getComputedStyle(document.querySelector('.bookmark[aria-pressed=true]')).opacity === '1');
     await capture('bookmarked');
     await button('View').click();
     await rows.nth(4).waitFor();

@@ -668,6 +668,37 @@ type BubbleProps = {
   searchHit?: boolean;
 };
 
+// Keep the bookmark next to the time on both sides of the conversation.
+// The control stays in place when pressed, including in keyboard tab order.
+function MessageFooter({ m, showMeta, inspectThread, children, detail, receipt }: Pick<BubbleProps, "m" | "showMeta" | "inspectThread"> & {
+  children?: React.ReactNode;
+  detail?: React.ReactNode;
+  receipt?: React.ReactNode;
+}) {
+  const outgoing = m.sender === "user";
+  const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
+  const meta = (
+    <div className={`msg-meta${showMeta ? "" : " intermediate"}`} title={fullDateTime(m.created_at)}>
+      {showMeta && detail}
+      <time dateTime={m.created_at}>{shortTime(m.created_at)}</time>
+    </div>
+  );
+  return (
+    <div className="message-footer">
+      {receipt}
+      {!outgoing && meta}
+      <div role="group" aria-label="Message actions" className="message-actions">
+        {!outgoing && bookmark}
+        {children}
+        <MessageLink message={m} />
+        {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
+        {outgoing && bookmark}
+      </div>
+      {outgoing && meta}
+    </div>
+  );
+}
+
 const MessageBubble = memo(function MessageBubble(props: BubbleProps) {
   switch (relayKind(props.m)) {
     case "send":
@@ -723,20 +754,9 @@ function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: Bub
         </button>
         {open && <div dir="auto" className="relay-text" dangerouslySetInnerHTML={{ __html: html }} />}
       </div>
-      <div className="message-footer">
-        {showMeta && (
-          <div className="msg-meta" title={fullDateTime(m.created_at)}>
-            {via && <span>via {via}</span>}
-            <span>{shortTime(m.created_at)}</span>
-          </div>
-        )}
-        <div className="message-actions">
-          <CopyButton text={text} className="message-action" label="Copy message" />
-          <MessageLink message={m} />
-          <BookmarkButton id={m.id} saved={m.saved} />
-          {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
-        </div>
-      </div>
+      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread} detail={via && <span>via {via}</span>}>
+        <CopyButton text={text} className="message-action" label="Copy message" />
+      </MessageFooter>
     </div>
   );
 }
@@ -846,20 +866,10 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searc
           </button>
         )}
       </div>
-      <div className="message-footer">
-        {showMeta && (
-          <div className="msg-meta" title={fullDateTime(m.created_at)}>
-            <span>{shortTime(m.created_at)}</span>
-          </div>
-        )}
-        <div className="message-actions">
-          {onReply && line && <ReplyButton onReply={onReply} fallback={line} label={`Reply to ${who}'s report`} />}
-          <CopyButton text={text} className="message-action" label={part ? `Copy part ${part.part} of ${part.parts}` : "Copy report"} />
-          <MessageLink message={m} />
-          <BookmarkButton id={m.id} saved={m.saved} />
-          {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
-        </div>
-      </div>
+      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}>
+        {onReply && line && <ReplyButton onReply={onReply} fallback={line} label={`Reply to ${who}'s report`} />}
+        <CopyButton text={text} className="message-action" label={part ? `Copy part ${part.part} of ${part.parts}` : "Copy report"} />
+      </MessageFooter>
     </div>
   );
 }
@@ -888,18 +898,7 @@ function RelayScreenBubble({ m, grouped, showMeta, inspectThread }: BubbleProps)
           {text}
         </pre>
       </div>
-      <div className="message-footer">
-        {showMeta && (
-          <div className="msg-meta" title={fullDateTime(m.created_at)}>
-            <span>{shortTime(m.created_at)}</span>
-          </div>
-        )}
-        <div className="message-actions">
-          <MessageLink message={m} />
-          <BookmarkButton id={m.id} saved={m.saved} />
-          {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
-        </div>
-      </div>
+      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread} />
     </div>
   );
 }
@@ -975,26 +974,18 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
           </button>
         )}
       </div>
-      <div className="message-footer">
-      {m.sender === "user" && receipt && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}
-      {showMeta && (
-        <div className="msg-meta" title={fullDateTime(m.created_at)}>
+      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
+        receipt={m.sender === "user" && receipt && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}
+        detail={<>
           {kind === "notification" && <span>needs attention</span>}
           {mirrored && <span>from the terminal</span>}
           {!mirrored && via && <span>via {via}</span>}
-          <span>{shortTime(m.created_at)}</span>
-        </div>
-      )}
-      <div className="message-actions">
+        </>}>
         {onReply && m.sender === "agent" && (hasBody || attachments.length > 0) && (
           <ReplyButton onReply={onReply} fallback={hasBody ? m.body : attachments.map((a) => a.filename).join(", ")} label="Reply to message" />
         )}
         {hasBody && <CopyButton text={m.body} className="message-action" label="Copy message" />}
-        <MessageLink message={m} />
-        <BookmarkButton id={m.id} saved={m.saved} />
-        {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
-      </div>
-      </div>
+      </MessageFooter>
     </div>
   );
 }
