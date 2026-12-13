@@ -5,12 +5,13 @@ import { ThreadStar } from "./ThreadStar";
 import { ShortcutButton } from "./ShortcutGuide";
 import { SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
-import { byAttentionThenActivity, heldOrder, matchesThread, needsUser, replySource, rowState, sessionMatch, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
+import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, replySource, rowState, sessionMatch, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
+import { LiveProblem, useLiveStatus } from "./LiveInbox";
 import { Link, Sheet } from "./Common";
-import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch } from "./Icons";
+import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch, IconTerminal } from "./Icons";
 
 const hiddenKey = "fc.thread-list-collapsed";
 
@@ -116,6 +117,14 @@ function useOlderMatches(term: string) {
   return { page, status, load };
 }
 
+const filters = [
+  ["all", "All", "All recent threads"],
+  ["unread", "Unread", "Unread threads and pending questions"],
+  ["working", "Working", "Agents working now"],
+  ["live", "Active", "Threads with an active session"],
+] as const;
+type Filter = typeof filters[number][0];
+
 function RecentThreads({ current, query, onQuery, onPick }: {
   current: string;
   query: string;
@@ -130,6 +139,8 @@ function RecentThreads({ current, query, onQuery, onPick }: {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const hold = useRef<OrderHold | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const liveStatus = useLiveStatus(filter === "live");
   const term = query.trim();
   const pattern = useSearchPattern(term);
   const { page, status, load } = useOlderMatches(term);
@@ -146,20 +157,29 @@ function RecentThreads({ current, query, onQuery, onPick }: {
   const starred: Thread[] = [];
   const recent: Thread[] = [];
   const archived: Thread[] = [];
+  // Count before filtering so the other tabs stay useful. Text search
+  // narrows every count, including older results the user requested.
+  const counts = { all: order.ids.length, unread: 0, working: 0, live: 0 };
   for (const id of order.ids) {
     const thread = threads[id]!;
+    if (inView(thread, "unread", now, live)) counts.unread++;
+    if (inView(thread, "working", now, live)) counts.working++;
+    if (inView(thread, "live", now, live)) counts.live++;
+    if (filter !== "all" && !inView(thread, filter, now, live)) continue;
     if (thread.archived_at) archived.push(thread);
     else if (needsUser(thread, now, live)) waiting.push(thread);
     else if (thread.starred) starred.push(thread);
     else recent.push(thread);
   }
 
+  const firstResult = () => list.current?.querySelector<HTMLElement>("a, button:enabled")?.focus();
+  const shown = counts[filter];
   const inSheet = !!onPick;
   // Scroll only the sidebar. scrollIntoView would also move the transcript.
   useLayoutEffect(() => {
     const box = list.current;
     if (!box) return;
-    if (term || inSheet) {
+    if (term || inSheet || filter !== "all") {
       box.scrollTop = 0;
       return;
     }
@@ -168,7 +188,7 @@ function RecentThreads({ current, query, onQuery, onPick }: {
     const bounds = box.getBoundingClientRect();
     const item = row.getBoundingClientRect();
     if (item.top < bounds.top || item.bottom > bounds.bottom) box.scrollTop += item.top - bounds.top - bounds.height / 3;
-  }, [current, term, loaded, inSheet]);
+  }, [current, term, loaded, inSheet, filter]);
 
   const rows = (title: string, group: Thread[]) => group.length > 0 && (
     <>
@@ -187,44 +207,80 @@ function RecentThreads({ current, query, onQuery, onPick }: {
           ref={input}
           aria-label="Filter threads"
           placeholder="Filter threads"
-          enterKeyHint={order.ids.length === 1 ? "go" : "search"}
+          enterKeyHint={shown === 1 ? "go" : "search"}
           autoComplete="off"
           value={query}
           onChange={e => onQuery(e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-            if (e.key === "Escape" && query) {
+            if (e.key === "Escape" && (query || filter !== "all")) {
               e.stopPropagation();
               e.preventDefault();
-              onQuery("");
+              if (query) onQuery("");
+              else setFilter("all");
             }
             if (e.key === "Enter" && term && status !== "loading") {
               e.preventDefault();
-              if (order.ids.length === 1) list.current?.querySelector("a")?.click();
-              else if (more) void load();
+              if (shown === 1) list.current?.querySelector("a")?.click();
+              else if (more && filter === "all") void load();
             }
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              list.current?.querySelector<HTMLElement>("a, button")?.focus();
+              firstResult();
             }
           }}
         />
         {query && <button type="button" aria-label="Clear thread filter" onClick={() => { onQuery(""); input.current?.focus(); }}><IconClose /></button>}
       </div>
+      <div className="switch-filters" role="group" aria-label="Show threads">
+        {filters.map(([key, label, description], index) => (
+          <button type="button" key={key} aria-pressed={filter === key}
+            title={description} onClick={() => setFilter(key)} onKeyDown={e => {
+              if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                firstResult();
+              } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                e.preventDefault();
+                const next = (index + filters.length + (e.key === "ArrowLeft" ? -1 : 1)) % filters.length;
+                setFilter(filters[next]![0]);
+                e.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+              }
+            }}>
+            {label}{key !== "all" && <span>{counts[key] > 99 ? "99+" : counts[key]}</span>}
+          </button>
+        ))}
+      </div>
       <div ref={list} className="sidebar-list" onPointerEnter={touch} onPointerDown={touch} onFocus={touch} onScroll={touch} onKeyDown={e => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          input.current?.focus();
+          return;
+        }
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        const links = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("a, button"));
+        const links = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("a, button:enabled"));
         const at = links.indexOf(e.target as HTMLElement);
         if (at === 0 && e.key === "ArrowUp") input.current?.focus();
         else links[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
+        {(liveStatus === "unavailable" || liveStatus === "partial") &&
+          <LiveProblem partial={liveStatus === "partial"} hasRows={!!shown} />}
         {rows("Needs you", waiting)}
         {rows("Starred", starred)}
         {rows(term ? "Filtered threads" : "Recent", recent)}
         {rows("Archived", archived)}
-        {!order.ids.length && !term && <p role="status">{loaded ? "No recent threads" : "Loading threads…"}</p>}
-        {term && <div className={order.ids.length ? "older-matches" : "older-matches empty-filter"}>
+        {filter !== "all" && !shown && (liveStatus === "ready" || liveStatus === "loading") &&
+          <div className="older-matches">
+            <p role="status">{!loaded || liveStatus === "loading" ? "Checking threads…" : term ? "No matches in this view"
+              : filter === "unread" ? "No unread threads" : filter === "working" ? "No agents working" : "No active sessions"}</p>
+            <button type="button" onClick={() => { setFilter("all"); input.current?.focus(); }}>
+              {term ? "Search all threads" : "Show all threads"}
+            </button>
+          </div>}
+        {filter === "all" && !order.ids.length && !term && <p role="status">{loaded ? "No recent threads" : "Loading threads…"}</p>}
+        {filter === "all" && term && <div className={order.ids.length ? "older-matches" : "older-matches empty-filter"}>
           {!order.ids.length && <>
             <IconSearch aria-hidden />
             <strong>{page ? "No matching threads" : "No recent matches"}</strong>
@@ -244,6 +300,7 @@ function RecentThreads({ current, query, onQuery, onPick }: {
 
 function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?: () => void; thread: Thread; pattern: RegExp | null; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
   const draft = useDraftPreview(thread.id);
+  const active = useStore(s => !thread.archived_at && !s.liveProblem && !!s.live[thread.id]);
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const urgent = state === "needs-you";
   const status = urgent ? pending?.prompt || thread.activity?.text : state === "working" && thread.activity?.text;
@@ -264,6 +321,7 @@ function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?:
       <span className="sidebar-line">
         {thread.starred && <ThreadStar />}
         <strong dir="auto" title={title}>{highlightMatch(title, pattern, { before: 12, keepStart: 12 })}</strong>
+        {active && <span className="switch-session" title="Active session"><IconTerminal role="img" aria-label="Active session" /></span>}
         {!thread.archived_at && thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
       </span>

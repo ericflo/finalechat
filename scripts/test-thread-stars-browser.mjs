@@ -57,6 +57,9 @@ try {
       const json = (data, status = 200) => route.fulfill({ json: data, status });
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: { unread_threads: 1 }, features: [] });
+      if (p === '/live-sessions') return json({sessions: ['1', '6'].map(id => ({
+        thread_id: id, resource_id: 'resource-'+id, connector_id:'host', label:'Session '+id,
+      }))});
       if (p === '/threads') {
         if (url.searchParams.has('q')) {
           const q = url.searchParams.get('q');
@@ -155,9 +158,40 @@ try {
     assert.equal((await titles()).length, 7);
     await page.locator('.thread-row').filter({ hasText: 'App icon sketches' }).click();
     await page.locator('.thread-heading .thread-star').waitFor();
+    const checkViews = async (box, label) => {
+      const tabs = box.getByRole('group', {name:'Show threads'});
+      const choices = tabs.locator('button');
+      const visible = () => box.locator('.sidebar-line strong').allTextContents();
+      const search = box.getByRole('searchbox');
+      assert.ok(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await choices.filter({hasText:'Working'}).click();
+      assert.deepEqual(await visible(), ['Design review']);
+      await page.keyboard.press('ArrowRight');
+      assert.deepEqual(await visible(), ['Design review', 'Search ranking']);
+      assert.equal(await box.getByRole('img', {name:'Active session'}).count(), 2);
+      await page.keyboard.press('ArrowDown');
+      assert.ok(await box.locator('.sidebar-row:focus').count());
+      await page.keyboard.press('Escape');
+      assert.ok(await search.evaluate(el => el === document.activeElement));
+      await search.fill('ranking');
+      assert.deepEqual(await visible(), ['Search ranking']);
+      await capture(label + '-active');
+      await choices.filter({hasText:'Working'}).click();
+      await box.getByText('No matches in this view').waitFor();
+      await box.getByRole('button', {name:'Search all threads'}).click();
+      assert.equal(await search.inputValue(), 'ranking');
+      await search.press('Escape');
+      await choices.filter({hasText:'Unread'}).click();
+      assert.ok((await visible()).includes('Release checklist'));
+      assert.ok(!(await visible()).includes('Design review'));
+      await choices.first().click();
+      assert.equal((await visible()).length, 7);
+      assert.deepEqual(queries, [], 'switching filters does not issue a search');
+    };
     if (width >= 960) {
       await page.getByRole('heading', { name: 'Starred 2' }).waitFor();
       await capture('sidebar');
+      await checkViews(page.getByRole('navigation', {name:'Thread list'}), 'sidebar');
     }
     await button('Thread options').click();
     await button('Remove star').click();
@@ -182,6 +216,7 @@ try {
     await switcher.getByRole('heading', { name: 'Starred 2' }).waitFor();
     await switcher.getByText('Draft ·').waitFor();
     await capture('switcher');
+    await checkViews(switcher, 'switcher');
     await filter.fill('marketplace');
     await switcher.locator('.sidebar-match mark').first().waitFor();
     assert.equal(await switcher.locator('.sidebar-match mark').count(), 3);
