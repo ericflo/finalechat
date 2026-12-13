@@ -5,7 +5,7 @@
   font: inherit; letter-spacing: inherit; border-radius: 5px;
 }
 .thread-heading:hover { color: var(--accent-strong); }
-.thread-name, .thread-byline bdi, .meta-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thread-heading-name, .thread-byline bdi, .meta-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .thread-heading > svg { width: 14px; height: 14px; color: var(--text-3); }
 .thread-byline {
   grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; min-width: 0;
@@ -15,13 +15,13 @@
 .thread-byline > svg { flex: none; width: 13px; height: 13px; }
 .thread-byline .session-mark { min-width: 0; overflow: hidden; }
 @container (max-width: 365px) {
-  .thread-name {
+  .thread-heading-name {
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
     white-space: normal; overflow-wrap: anywhere; font-size: 16px; line-height: 18px;
   }
 }
 @container (max-width: 148px) {
-  .thread-name { font-size: 15px; }
+  .thread-heading-name { font-size: 15px; }
   .thread-byline { gap: 4px; font-size: 12px; }
   .thread-byline .session-mark:not(.stopping, .last-seen) { flex: none; width: 6px; }
 }

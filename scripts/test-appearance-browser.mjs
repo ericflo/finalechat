@@ -103,11 +103,60 @@ try {
     await page.emulateMedia({ colorScheme: 'dark' });
     await check(page, 'light');
     await capture('light');
+    const choose = color => page.locator(`label[data-accent="${color}"]`).click();
+    const accent = (tab, color) => tab.waitForFunction(value => document.documentElement.dataset.accent === value, color);
+    await radio('Violet').press('ArrowRight');
+    await accent(other, 'Blue');
+    const colors = ['Violet', 'Blue', 'Teal', 'Rose', 'Orange', 'Slate'];
+    for (const scheme of ['Light', 'Dark']) {
+      await page.getByText(scheme, { exact: true }).click();
+      const seen = new Set();
+      for (const color of colors) {
+        await choose(color);
+        await accent(other, color);
+        assert.ok(await radio(color).isChecked());
+        const palette = await page.evaluate(() => {
+          const root = getComputedStyle(document.documentElement);
+          const value = key => root.getPropertyValue('--' + key).trim();
+          const luminance = key => {
+            const [r, g, b] = value(key).slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255)
+              .map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const contrast = (a, b) => {
+            const x = luminance(a), y = luminance(b);
+            return (Math.max(x,y) + 0.05) / (Math.min(x,y) + 0.05);
+          };
+          return {
+            color: value('accent'),
+            ratios: ['bg', 'surface', 'surface-2', 'accent-text'].map(k => contrast('accent', k))
+              .concat(contrast('bubble-user', 'bubble-user-text')),
+            previews: [...document.querySelectorAll('.preview-sent')].map(el => getComputedStyle(el).backgroundColor),
+          };
+        });
+        seen.add(palette.color);
+        assert.ok(palette.ratios.every(n => n >= 4.5), JSON.stringify({ scheme, color, palette }));
+        assert.equal(new Set(palette.previews).size, 1);
+        if (scheme === 'Light' && color === 'Teal') await capture('teal');
+        if (scheme === 'Dark' && color === 'Rose') await capture('rose');
+      }
+      assert.equal(seen.size, colors.length);
+    }
+    await page.reload();
+    assert.ok(await radio('Slate').isChecked());
+    await choose('Teal');
+    await page.getByText('Light', { exact: true }).click();
     for (const w of [320, 375, 760, width]) {
       await page.setViewportSize({ width: w, height });
       assert.ok(await page.locator('.theme-choices').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         [...el.children].every(label => label.scrollWidth <= label.clientWidth + 1 && label.clientHeight >= 44)));
+      assert.ok(await page.locator('.accent-picker').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+        [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
+      if (w === 320 && name === 'phone') await capture('small-accent');
     }
+    await choose('Violet');
+    await accent(other, 'Violet');
+    assert.equal(await page.evaluate(() => localStorage.getItem('fc.accent')), null);
     await page.getByText('System', { exact: true }).click();
     await check(page, 'dark');
     await check(other, 'light');
@@ -117,15 +166,20 @@ try {
     await page.evaluate(() => {
       const save = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'fc.appearance') throw new DOMException('Storage disabled', 'QuotaExceededError');
+        if (key === 'fc.appearance' || key === 'fc.accent') throw new DOMException('Storage disabled', 'QuotaExceededError');
         return save.call(this, key, value);
       };
     });
     await page.getByText('Light', { exact: true }).click();
     await check(page, 'light');
     await page.getByText(/Appearance changed for this tab only/).waitFor();
+    await choose('Teal');
+    await page.getByText(/Accent changed for this tab only/).waitFor();
+    await accent(page, 'Teal');
+    await accent(other, 'Violet');
     await page.reload();
     await check(page, 'dark');
+    assert.ok(await radio('Violet').isChecked());
     assert.ok(await radio('System').isChecked());
     // The device default remains in effect until explicitly changed.
     // Use a separate conversation tab with an unsent reply.

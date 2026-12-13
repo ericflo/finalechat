@@ -112,7 +112,7 @@ try {
       for (const [w, h] of [[320, 640], [360, 800], [430, 900], [680, 320], [width, height]]) {
         await page.setViewportSize({width: w, height: h});
         await crowded();
-        const nameBox = await header.locator('.thread-name').boundingBox();
+        const nameBox = await header.locator('.thread-heading-name').boundingBox();
         if (w <= 390) assert.ok(nameBox.height > 30 && nameBox.width > 75, 'long title has two lines');
         if (w !== width) await capture('header-' + w);
       }

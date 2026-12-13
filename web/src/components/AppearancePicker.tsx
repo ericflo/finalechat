@@ -1,4 +1,4 @@
-import { setAppearance, useAppearance } from "../lib/appearance";
+import { accents, setAccent, setAppearance, useAccent, useAppearance } from "../lib/appearance";
 import { toast } from "../lib/store";
 import { IconCheck } from "./Icons";
 import "./appearance.css";
@@ -11,6 +11,7 @@ const choices = [
 
 export function AppearancePicker() {
   const current = useAppearance();
+  const accent = useAccent();
   return (
     <section aria-labelledby="appearance">
       <h2 className="section-title" id="appearance">Appearance <span>On this device</span></h2>
@@ -28,6 +29,20 @@ export function AppearancePicker() {
             {value === current && <span className="theme-selected"><IconCheck aria-hidden /></span>}
           </label>
         ))}
+      </div>
+      <div className="accent-picker">
+        <div>Accent <span>{accent}</span></div>
+        <div className="accent-choices" role="radiogroup" aria-label="Accent color">
+          {accents.map(color => (
+            <label key={color} data-accent={color} title={color}>
+              <input type="radio" name="accent" value={color} aria-label={color} checked={accent === color}
+                onChange={() => {
+                  if (!setAccent(color)) toast("Accent changed for this tab only. Browser storage is unavailable.");
+                }} />
+              <span>{accent === color && <IconCheck aria-hidden />}</span>
+            </label>
+          ))}
+        </div>
       </div>
     </section>
   );

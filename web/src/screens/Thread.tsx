@@ -476,7 +476,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         title={
           thread ? (
             <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
-              <span dir="auto" className="thread-name">{title}</span>
+              <span dir="auto" className="thread-heading-name">{title}</span>
               <IconChevron aria-hidden />
               {(who || session || thread.starred || thread.muted) && (
                 <small className="thread-byline">

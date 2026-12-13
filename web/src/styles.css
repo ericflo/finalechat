@@ -2,6 +2,15 @@
    to be installed to a phone's home screen, so everything respects safe
    areas and avoids layout that breaks under a soft keyboard. */
 
+/* The swatches and the page use the same palette. Sent bubbles keep a
+   dark fill for white text even when the controls use a lighter shade. */
+[data-accent="Blue"] { --accent-light: #1d61c5; --accent-dark: #72b1ff; }
+[data-accent="Teal"] { --accent-light: #04746b; --accent-dark: #57d5bc; }
+[data-accent="Rose"] { --accent-light: #b32e70; --accent-dark: #ff8ec0; }
+[data-accent="Orange"] { --accent-light: #a7480b; --accent-dark: #ffa872; }
+[data-accent="Slate"] { --accent-light: #47576e; --accent-dark: #adc0d9; }
+[data-accent="Violet"], :root:not([data-accent]) { --accent-light: #5b52e8; --accent-dark: #8b83ff; }
+
 :root, .theme-preview.light {
   color-scheme: light;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -16,9 +25,9 @@
   --text-3: #6f6f7c;
   --border: rgba(20, 20, 30, 0.09);
   --border-strong: rgba(20, 20, 30, 0.16);
-  --accent: #5b52e8;
-  --accent-strong: #4b42d6;
-  --accent-soft: rgba(91, 82, 232, 0.10);
+  --accent: var(--accent-light);
+  --accent-strong: color-mix(in srgb, var(--accent) 88%, black);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
   --accent-text: #ffffff;
   --amber: #d98a04;
   --amber-text: #9a5b00;
@@ -62,9 +71,9 @@
   --text-3: #8f8f9b;
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.16);
-  --accent: #8b83ff;
-  --accent-strong: #9d96ff;
-  --accent-soft: rgba(139, 131, 255, 0.16);
+  --accent: var(--accent-dark);
+  --accent-strong: color-mix(in srgb, var(--accent) 82%, white);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --accent-text: #0f0f1a;
   --amber: #ffb84d;
   --amber-text: #ffc36a;
@@ -75,7 +84,7 @@
   --red: #ff6b6b;
   --red-text: #ff9393;
   --red-soft: rgba(255, 107, 107, 0.14);
-  --bubble-user: #5b52e8;
+  --bubble-user: var(--accent-light);
   --bubble-user-text: #ffffff;
   --code-bg: #0e0e12;
   --code-text: #e8e8ef;
