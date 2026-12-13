@@ -128,9 +128,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .topbar {
   position: sticky; top: 0; z-index: 20;
   padding-top: var(--sat);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
-  backdrop-filter: saturate(180%) blur(18px);
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 .topbar-inner { height: var(--header-h); display: flex; align-items: center; gap: 8px; padding: 0 10px; max-width: 760px; margin: 0 auto; }
@@ -1330,7 +1328,6 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   .thread-page .topbar-inner { gap: 2px; padding-inline: 6px; }
   .thread-page .topbar-inner .icon-btn { height: 44px; }
 }
-.topbar:has(.thread-find) { background: var(--bg); }
 .thread-find { padding: 0 12px 2px; }
 .find-row, .find-info { display: flex; align-items: center; gap: 6px; }
 .find-row .icon-btn { height: 44px; width: 44px; background: var(--surface); border: 1px solid var(--border); }

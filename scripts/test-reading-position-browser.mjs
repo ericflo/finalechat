@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+// Keep a reading position through a visit to Saved and a history Back.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-reading';
+await mkdir(shots, { recursive: true });
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const thread = (id, title, over = {}) => ({
+  id, external_id: `demo:${id}`, title, agent: 'eagent', meta: {}, created_at: ago(600), updated_at: ago(1), last_activity_at: ago(1), last_read_at: ago(0),
+  archived_at: null, muted: false, preview: '', preview_sender: 'agent', unread_count: 0, pending_questions: 0, description: '', summary: '', title_pinned: false, description_pinned: false, activity: null, ...over,
+});
+const user = { id: 'u1', email: 'u@example.com', display_name: 'U', settings: { notify_all_messages: false, remote_mode: false }, created_at: ago(9000) };
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+const errors = [];
+try {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: name === 'tablet' ? 'dark' : 'light' });
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
+      localStorage.setItem('fc.setup.dismissed', '1');
+    });
+    const project = thread('a', 'Search ranking', { agent: 'Codex' });
+    const messages = Array.from({ length: 240 }, (_, i) => ({
+      id: 'm'+i, thread_id: 'a', sender: i % 2 ? 'user' : 'agent', origin: i % 2 ? 'session' : 'token',
+      format: 'markdown', body: 'Review search results for build ' + (i + 312) + '.', created_at: ago(240 - i), meta: {}, attachments: [],
+    }));
+    [
+      'What changed in the ranking?',
+      'Exact title matches come first. If two results have the same score, the newer one wins.',
+      'What happens with short queries?',
+      'Two-letter searches take **30 ms**, down from 85 ms. The index fits in memory.',
+      'Can we keep the current filters?',
+      'Yes. Search includes the archive, and you can narrow it by thread status.',
+      'Let’s check the phone layout.',
+      'The search box stays above the results, even with a pending question.',
+      'And on a tablet?',
+      'In landscape, the two columns stay visible.',
+    ].forEach((body, i) => { messages[77+i].body = body; });
+    messages[239].body = 'Ready for the final review.';
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      assert.equal(url.origin, base);
+      if (!url.pathname.startsWith('/api/v1')) return route.continue();
+      const p = url.pathname.slice(7);
+      const json = data => route.fulfill({ json: data });
+      if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
+      if (p === '/me') return json({ user, counts: { unread_threads: 0 }, features: [] });
+      if (p === '/threads') return json({ threads: [project] });
+      if (p === '/threads/a') return json({ thread: project });
+      if (p === '/saved-messages') return json({ messages: [{
+        ...messages[211], title: project.title, agent: project.agent, filenames: [], preview: messages[211].body, saved_at: ago(3),
+      }] });
+      if (p === '/messages/m211') return json({ message: messages[211] });
+      if (p === '/threads/a/messages') {
+        const after = url.searchParams.get('after');
+        if (after) return json({ messages: messages.slice(messages.findIndex(m => m.id === after) + 1), has_more: false });
+        const before = url.searchParams.get('before');
+        const end = before ? messages.findIndex(m => m.id === before) : messages.length;
+        return json({ messages: messages.slice(Math.max(0, end - 100), end), has_more: end > 100 });
+      }
+      return json({ questions: [], sessions: [], resources: [], connectors: [], artifacts: [], subscriptions: [], tokens: [] });
+    });
+    const capture = async state => {
+      const file = path.join(shots, name + '-' + state + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    const button = name => page.getByRole('button', { name, exact: true });
+    const anchor = page.locator('#message-m77');
+    const position = (row = anchor) => row.evaluate(el => el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom);
+    await page.goto(base + '/t/a');
+    await button('Load earlier messages').click();
+    await anchor.waitFor();
+    await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
+    await button('Jump to latest').waitFor();
+    const offset = await position();
+    await capture('reading');
+    const visitSaved = async () => {
+      await button('Thread options').click();
+      await button('Saved messages').click();
+      await page.locator('.saved-entry').waitFor();
+    };
+    const event = (type, data) => page.evaluate(([type, data]) => {
+      window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
+    }, [type, data]);
+    const next = { ...messages[238], id: 'm240', created_at: ago(0), body: 'The mobile review is ready.' };
+    await visitSaved();
+    // Visiting a bookmark in the very same conversation must place the
+    // linked message, then Back twice must get the original page back.
+    await page.locator('.saved-entry').click();
+    await page.locator('#message-m211:focus').waitFor();
+    await button('Back').click();
+    await page.locator('.saved-entry').waitFor();
+    if (name === 'tablet') await page.setViewportSize({ width: height, height: width });
+    messages.push(next);
+    if (name !== 'phone') await event('message.created', { message: next });
+    await button('Back').click();
+    const latest = button('1 new message, jump to latest');
+    await latest.waitFor();
+    await capture('returned');
+    assert.ok(Math.abs(offset - await position()) < 2, name + ' returns to the same line');
+    await latest.click();
+    await button('Back to reading').click();
+    await button('Jump to latest').waitFor();
+    assert.ok(Math.abs(offset - await position()) < 2, 'Latest and Back to reading still work');
+
+    // A deleted anchor can fall back to its surviving neighbor.
+    const neighbor = page.locator('#message-m78');
+    const neighborOffset = await position(neighbor);
+    await visitSaved();
+    await event('message.deleted', { thread: project, message_id: 'm77' });
+    await page.goBack();
+    await button('Jump to latest').waitFor();
+    assert.equal(await anchor.count(), 0);
+    assert.ok(Math.abs(neighborOffset - await position(neighbor)) < 2, 'neighbor held on browser Back');
+
+    // Opening the thread from the inbox starts a different history entry.
+    await button('Back').click();
+    await page.locator('a[href="/t/a"]').first().click();
+    await page.locator('#message-m240').waitFor();
+    await page.waitForFunction(() => document.documentElement.scrollHeight - innerHeight - scrollY < 5);
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log("PASS reading position, saved deep links, rotation, catch-up, deletions and fresh visits");
+} finally {
+  await browser.close();
+  await server.close();
+}

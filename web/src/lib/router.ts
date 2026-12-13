@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
+import { rememberReading } from "./threadPlace";
 import { rememberSearch } from "./searchMemory";
 
 export interface Route {
@@ -70,6 +71,7 @@ function scrollPosition(): number {
 /** `leaving` is where the reader is going: that thread's own row is not an
  * anchor, since new activity there is what moves it up the list. */
 function remember(leaving?: string) {
+  rememberReading(currentKey);
   const spot: Spot = { y: scrollPosition() };
   // A keyboard user returning to a result needs the same link under
   // focus, even after the list moves or a saved page has to be refetched.

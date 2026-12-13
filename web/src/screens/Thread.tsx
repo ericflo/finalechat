@@ -16,8 +16,9 @@ import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
-import { goBack, navigate } from "../lib/router";
-import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
+import { readingPosition, restorePlace } from "../lib/threadPlace";
+import { goBack, historyEntryKey, navigate } from "../lib/router";
+import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -100,6 +101,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const dividerRef = useRef<HTMLDivElement>(null);
+  // The thread is keyed by id. A fresh visit, including a notification or
+  // a link from Saved, has its own starting point.
+  const [{ reading, catchUp }] = useState(() => {
+    const linked = !!(highlightMessage || highlightQuestion);
+    const reading = loaded && !linked ? readingPosition(historyEntryKey(), id) : null;
+    return { reading, catchUp: !!reading || (loaded && linked) };
+  });
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState<ReadonlySet<string> | null>(null);
   // Live mirror of atBottom for layout effects whose deps cannot include it
@@ -142,6 +150,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
   useEffect(() => {
     setCurrentThread(id);
+    // Catch up from the cached tail. Replacing the transcript with just
+    // the newest page would throw away the reader's earlier pages, even
+    // while following a saved message in this same thread.
+    if (catchUp) {
+      void refreshThread(id);
+      return () => setCurrentThread(null);
+    }
     setLoad(null);
     initialised.current = null;
     previousItems.current = [];
@@ -151,7 +166,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     justSent.current = false;
     void loadThread(id).then(setLoad);
     return () => setCurrentThread(null);
-  }, [id]);
+  }, [id, catchUp]);
 
   const retry = useCallback(() => {
     setLoad(null);
@@ -228,6 +243,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     if (initialised.current !== id) {
       initialised.current = id;
       if (highlightQuestion || highlightMessage) return; // the selected item scrolls itself into view
+      if (reading && listRef.current && restorePlace(listRef.current, reading.place)) {
+        atBottomRef.current = false;
+        setAtBottom(false);
+        const end = items.findIndex(it => itemKey(it) === reading.end);
+        if (end >= 0 && end < items.length - 1) setUnseen(new Set(items.slice(end + 1).map(itemKey)));
+        return;
+      }
       if (newIndex >= 0 && dividerRef.current) dividerRef.current.scrollIntoView({ block: "start" });
       else scrollToBottom();
       return;
@@ -434,7 +456,9 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         ) : null}
       />
       {markdown.reader}
-      <div ref={listRef} className="messages" onClick={markdown.onClick}>
+      <div ref={listRef} className="messages" onClick={markdown.onClick}
+        data-reading-thread={loaded && !atBottom && !finding && !highlightMessage && !highlightQuestion ? id : undefined}
+        data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
         {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
             <LinkedMessage
               key={focusedMessage.id}
@@ -504,9 +528,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       </div>
       <SwipeReply key={`swipe-${id}`} list={listRef} />
       {!finding && loaded && items.length > 0 && (
-        <ThreadJump list={listRef} atBottom={atBottom} unseen={unseenCount} onLatest={() => {
-          scrollToBottom(matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
-        }} />
+        <ThreadJump list={listRef} atBottom={atBottom} unseen={unseenCount} onLatest={scrollToBottom} />
       )}
       <Composer
         key={id}
