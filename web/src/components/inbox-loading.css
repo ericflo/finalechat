@@ -1,0 +1,34 @@
+.loading-thread {
+  padding: 17px 16px;
+  display: grid;
+  grid-template-columns: 1fr 38px;
+  gap: 9px;
+}
+.loading-thread + .loading-thread { border-top: 1px solid var(--border); }
+.loading-thread .skeleton { height: 10px; }
+.loading-thread span:first-child { width: 42%; height: 14px; }
+.loading-thread span:nth-child(3) { width: 90%; grid-column: 1 / -1; }
+.loading-thread span:last-child { width: 62%; }
+.loading-thread:nth-child(2) span:first-child { width: 62%; }
+.loading-thread:nth-child(2) span:last-child { width: 36%; }
+.loading-thread:nth-child(3) span:first-child { width: 34%; }
+.inbox-loading .skeleton {
+  background-image: linear-gradient(100deg, var(--border) 25%, var(--surface-2) 50%, var(--border) 75%);
+}
+.inbox-recovery {
+  background: var(--surface);
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: clamp(18px, 4vh, 36px) 18px;
+}
+.inbox-recovery h2 { margin: 12px auto 4px; font-size: 19px; letter-spacing: -.02em; }
+.inbox-recovery p { margin: 0 auto 18px; color: var(--text-2); max-width: 40ch; font-size: 15px; text-wrap: balance; }
+@media (max-height: 460px) {
+  .inbox-recovery > svg { display: none; }
+  .inbox-recovery h2 { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox-loading .skeleton { animation: none; }
+}

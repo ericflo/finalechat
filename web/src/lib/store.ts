@@ -57,6 +57,8 @@ export interface State {
   /** A page requested by the reader should appear below the rows already shown. */
   olderThreadIds?: ReadonlySet<string>;
   inboxLoaded: boolean;
+  inboxProblem: "offline" | "unavailable" | null;
+  inboxRetrying: boolean;
   inboxCursor: string | null;
   /** The user paged to the end of the inbox; a refresh must not offer "Load older" again. */
   inboxExhausted: boolean;
@@ -133,6 +135,8 @@ function inboxState(snapshot?: Snapshot) {
     archivedLoaded: false,
     archivedCursor: null,
     inboxLoaded: !!snapshot,
+    inboxProblem: null,
+    inboxRetrying: false,
     inboxCursor: null,
     olderThreadIds: undefined,
     inboxExhausted: false,
@@ -525,12 +529,17 @@ async function loadStars(user: string, signal: AbortSignal) {
   if (changes.length) upsertThreads(changes, source, true);
 }
 
+// A foreground refresh, manual retry and reconnect can overlap. Only the
+// most recent result should determine the list and its recovery controls.
+let inboxRequest = 0;
 export async function loadInbox(): Promise<void> {
+  const request = ++inboxRequest;
+  if (state.inboxProblem) set({ inboxRetrying: true });
   const preferencesAtStart = settingsRevision;
   const source = rest();
   try {
     const [threads, pending, me] = await Promise.all([api.listThreads({ limit: 100 }), api.listPendingQuestions(), api.me()]);
-    if (source.session !== session || !state.user) return;
+    if (request !== inboxRequest || source.session !== session || !state.user) return;
     if (me.user.id !== state.user.id) {
       // Another tab changed the session cookie. The parallel requests
       // may span both accounts. Discard the whole batch and start fresh.
@@ -558,6 +567,8 @@ export async function loadInbox(): Promise<void> {
         threads: merged,
         activitySeen,
         inboxLoaded: true,
+        inboxProblem: null,
+        inboxRetrying: false,
         fromSnapshot: false,
         // A refresh keeps the cursor from the deepest page already loaded,
         // and offers nothing once the user has reached the end.
@@ -588,16 +599,17 @@ export async function loadInbox(): Promise<void> {
         .catch(() => {});
     }
   } catch (err) {
-    if (source.session !== session) return;
+    if (request !== inboxRequest || source.session !== session) return;
     if (err instanceof APIError && err.status === 401) {
       markSignedOut();
       return;
     }
-    if (isTransport(err)) {
-      set({ connection: "offline" });
-      return;
-    }
-    toast(errorText(err), "error");
+    const offline = isTransport(err);
+    set({
+      inboxProblem: offline ? "offline" : "unavailable",
+      inboxRetrying: false,
+      ...(offline && { connection: "offline" }),
+    });
   }
 }
 

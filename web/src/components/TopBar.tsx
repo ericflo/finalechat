@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { goBack } from "../lib/router";
-import { retryConnection, useStore } from "../lib/store";
+import { loadInbox, retryConnection, useStore } from "../lib/store";
 import { IconBack, IconRefresh } from "./Icons";
 
 function BackButton({ to, onHold }: { to: string; onHold?: () => void }) {
@@ -95,6 +95,9 @@ export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below 
 function ConnectionStrip() {
   const connection = useStore((s) => s.connection);
   const fromSnapshot = useStore((s) => s.fromSnapshot);
+  const inboxLoaded = useStore(s => s.inboxLoaded);
+  const problem = useStore(s => s.inboxProblem);
+  const retrying = useStore(s => s.inboxRetrying);
   const user = useStore((s) => s.user);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
   useEffect(() => {
@@ -106,8 +109,20 @@ function ConnectionStrip() {
       window.removeEventListener("offline", update);
     };
   }, []);
-  if (!user || (connection !== "offline" && !(fromSnapshot && connection === "connecting"))) return null;
-  const savedInbox = fromSnapshot && window.location.pathname === "/";
+  const inbox = window.location.pathname === "/";
+  // A cold load has its own full-size recovery action. Once there are
+  // rows, keep them visible and use one strip for both kinds of retry.
+  if (!user || (inbox && !inboxLoaded && problem)) return null;
+  if (inbox && problem === "unavailable") {
+    return (
+      <button type="button" className="status-strip" disabled={retrying} onClick={() => void loadInbox()}>
+        {fromSnapshot ? "Showing saved inbox" : "Couldn’t refresh inbox"}
+        <span><IconRefresh aria-hidden />{retrying ? "Retrying…" : "Retry"}</span>
+      </button>
+    );
+  }
+  if (connection !== "offline" && !(fromSnapshot && connection === "connecting")) return null;
+  const savedInbox = fromSnapshot && inbox;
   return (
     <button type="button" className="status-strip" onClick={retryConnection}>
       {savedInbox ? "Showing saved inbox" : online ? "Reconnecting…" : "No connection"}

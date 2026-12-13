@@ -28,6 +28,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
+import { InboxLoading, InboxRecovery } from "../components/InboxLoading";
 import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
 import { navigate } from "../lib/router";
 import {
@@ -77,6 +78,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const pending = useStore((s) => s.pending);
   const counts = useStore((s) => s.counts);
   const inboxLoaded = useStore((s) => s.inboxLoaded);
+  const inboxProblem = useStore(s => s.inboxProblem);
   const fromSnapshot = useStore((s) => s.fromSnapshot);
   const older = useStore(s => s.olderThreadIds);
   const remote = usePreference("remote_mode");
@@ -331,7 +333,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     // the field behind the sticky header on mobile browsers.
     window.scrollTo(0, 0);
   }, [finding, collapsedQuestions, searchInput]);
-  const showThreads = !needsYou || list.length > 0;
+  const showThreads = !needsYou || list.length > 0 || !inboxLoaded;
+  const waitingForInbox = !inboxLoaded && !searching && tab === "active";
   const visiblePending = showAllPending ? pending : pending.slice(0, 2);
 
   return (
@@ -593,12 +596,10 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   )}
                 </div>
               )}
-              {!inboxLoaded || (searching && !searchDone && !list.length) || (archivePending && !list.length) ? (
-                <div className="thread-list">
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="skeleton" style={{ height: 84 }} />
-                  ))}
-                </div>
+              {waitingForInbox && inboxProblem ? (
+                <InboxRecovery />
+              ) : waitingForInbox || (searching && !searchDone && !list.length) || (archivePending && !list.length) ? (
+                <InboxLoading label={searching ? "Searching threads" : tab === "archived" ? "Loading archive" : "Loading inbox"} />
               ) : view === "all" && !all.length && !pending.length && !searching && !fromSnapshot ? (
                 <InboxWelcome start={start} />
               ) : list.length === 0 ? (
@@ -633,7 +634,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   ))}
                 </div>
               )}
-              {inboxLoaded && (more || pageFailed || loadingPage) && (
+              {!waitingForInbox && (more || pageFailed || loadingPage) && (
                 <div className="inbox-pages">
                   {pageFailed && (
                     <p role="alert">Couldn’t load {searching ? "search results" : tab === "archived" ? "archived threads" : "older threads"}.</p>
