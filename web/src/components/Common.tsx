@@ -1,4 +1,5 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ErrorInfo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { fitToKeyboard } from "../lib/fitToKeyboard";
 import { linkSegments } from "../lib/links";
 import { onLinkClick } from "../lib/router";
 import { dismissToast, toast, useStore, type Toast } from "../lib/store";
@@ -278,26 +279,8 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
   onCloseRef.current = onClose;
   const [armed, setArmed] = useState(false);
 
-  // On touch devices the keyboard can resize only the visual viewport.
-  // Leave browser pinch zoom alone.
   useLayoutEffect(() => {
-    const backdrop = ref.current?.parentElement;
-    const viewport = window.visualViewport;
-    if (!fitKeyboard || !backdrop || !viewport) return;
-    const fit = () => {
-      if (viewport.scale !== 1) return;
-      backdrop.style.height = viewport.height + "px";
-      backdrop.style.top = viewport.offsetTop + "px";
-    };
-    fit();
-    viewport.addEventListener("resize", fit);
-    viewport.addEventListener("scroll", fit);
-    return () => {
-      viewport.removeEventListener("resize", fit);
-      viewport.removeEventListener("scroll", fit);
-      backdrop.style.removeProperty("height");
-      backdrop.style.removeProperty("top");
-    };
+    if (fitKeyboard) return fitToKeyboard(ref.current?.parentElement ?? null);
   }, [fitKeyboard]);
 
   useEffect(() => {

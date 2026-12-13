@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef } from "react";
 import { createPortal } from "react-dom";
+import { fitToKeyboard } from "../lib/fitToKeyboard";
 import type { Attachment } from "../lib/types";
 import { countLines, ReaderText } from "./CodeReader";
 import { CopyButton } from "./Common";
@@ -67,7 +68,8 @@ function TextPreview({ file, onClose }: { file: Attachment; onClose: () => void 
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    return () => el.close();
+    const reset = fitToKeyboard(el);
+    return () => { reset?.(); el.close(); };
   }, []);
   useEffect(() => {
     const controller = new AbortController();

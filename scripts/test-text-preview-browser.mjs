@@ -98,12 +98,36 @@ try {
     assert.deepEqual(requests, [0, 0]);
     assert.equal(await panel.getByRole('link', { name: 'Download original' }).getAttribute('download'), files[0].filename);
     await capture('preview');
+    await page.keyboard.press('Control+f');
+    const find = panel.getByRole('textbox', { name: 'Find text' });
+    await find.fill('open');
+    await panel.getByText('1 / 3').waitFor();
+    await button('Next match').click();
+    await panel.getByText('2 / 3').waitFor();
+    assert.equal(await code.textContent(), sample);
+    await capture('find');
+    if (name === 'phone') {
+      // Landscape phone with the keyboard occupying most of the screen.
+      await page.setViewportSize({ width: 812, height: 190 });
+      await find.focus();
+      await page.waitForFunction(() => document.querySelector('dialog[open]').clientHeight === 190);
+      await capture('landscape');
+      assert.ok(await code.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const hit = el.querySelector('mark[aria-current]').getBoundingClientRect();
+        return rect.height >= 105 && hit.top >= rect.top && hit.bottom <= rect.bottom;
+      }), 'keyboard obscured the result');
+      await page.setViewportSize({ width, height });
+    }
     await button('Copy file contents').click();
     assert.equal(await page.evaluate(() => window.copied), sample);
     await button('Wrap lines').click();
     assert.equal(await button('Wrap lines').getAttribute('aria-pressed'), 'false');
     await button('Larger text').click();
     assert.equal(await code.evaluate(el => getComputedStyle(el).fontSize), '16px');
+    await page.keyboard.press('Escape');
+    await find.waitFor({ state: 'detached' });
+    assert.ok(await panel.isVisible());
     await close();
     assert.ok(await open(0).evaluate(el => el === document.activeElement));
     await open(2).click();

@@ -60,3 +60,33 @@
   .reader-heading, .reader-tools { padding: 6px 10px; gap: 5px; }
   .code-reader pre { padding: 14px 10px; }
 }
+
+.reader-tools .reader-wrap { margin-right: auto; }
+.reader-tools .reader-search[aria-expanded="true"] { background: #484469; color: #e1dfff; }
+.reader-find { display: flex; align-items: center; flex: none; padding: 6px 12px; background: #272733; gap: 4px; }
+.reader-find input {
+  flex: 1; width: 0; min-width: 0; height: 40px; border-radius: 9px; border: 1px solid #606073;
+  background: #14141b; color: #efeff6; font-size: 16px; padding: 0 10px;
+}
+.reader-find input::placeholder { color: #acacbd; }
+.reader-find input:focus { outline: 2px solid #aca7ff; outline-offset: -2px; }
+.reader-find span { font-variant-numeric: tabular-nums; color: #d6d6e3; font-size: 13px; margin: 0 8px; }
+.reader-find button:first-of-type svg { transform: rotate(180deg); }
+.code-reader mark { color: inherit; background: #5b507b; border-radius: 2px; }
+.code-reader mark[aria-current] { background: #ffd080; color: #271d19; }
+@media (max-width: 439px) {
+  .reader-find { padding: 6px; gap: 0; }
+  .reader-find span { font-size: 12px; margin: 0 5px; }
+  .reader-search span { display: none; }
+  .reader-tools button { padding: 0 6px; }
+}
+
+/* The on-screen keyboard may leave less room than the layout viewport. */
+.code-reader { container: reader / size; }
+@container reader (max-height: 300px) {
+  .reader-find ~ .reader-tools { display: none; }
+  .code-reader .sheet { padding-bottom: 0; }
+}
+@container reader (max-height: 230px) {
+  .reader-heading:has(~ .reader-find) { display: none; }
+}
