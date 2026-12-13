@@ -134,13 +134,28 @@ try {
     await retry.waitFor();
     await page.locator('.route-pip').click();
     await page.getByRole('menuitemradio', { name: /^eagent/ }).click();
-    await retry.click();
-    await page.getByText('Your draft changed. Review it before sending.').waitFor();
+    const review = page.getByRole('button', { name: 'Review', exact: true });
+    const failed = page.getByRole('dialog', { name: 'Failed message' });
+    const retryOriginal = failed.getByRole('button', { name: 'Retry original' });
+    await review.click();
+    await failed.getByText(/The recipient changed/).waitFor();
+    assert.equal(await retryOriginal.count(), 0);
+    assert.match(await failed.locator('.failed-recipient').innerText(), /Claude/);
+    await page.screenshot({ path: path.join(shots, name + '-retry-recipient.png'), animations: 'disabled' });
+    await failed.getByRole('button', { name: 'Restore recipient' }).click();
+    await retry.waitFor();
+    assert.match(await page.locator('.route-pip').innerText(), /Claude/);
     assert.equal(sent.length, 3);
+    await page.locator('.route-pip').click();
+    await page.getByRole('menuitemradio', { name: /^eagent/ }).click();
     await send.click();
     await retry.waitFor();
     await input.fill('Edited text');
-    await retry.click();
+    await review.click();
+    await retryOriginal.waitFor();
+    assert.equal(await failed.locator('.delivery-preview p').innerText(), 'Retry me');
+    await page.keyboard.press('Escape');
+    await failed.waitFor({ state: 'detached' });
     assert.equal(sent.length, 4);
     await send.click();
     await retry.waitFor();
@@ -434,6 +449,53 @@ try {
     await page.locator('#message-sent13').waitFor();
     assert.equal(sent[11].client_key, sent[12].client_key);
     assert.equal(await input.inputValue(), 'A new follow-up');
+
+    // Failure after the next edit. Retry only the original contents,
+    // leaving the newer text and file available as a separate draft.
+    fail = true;
+    holdSend = new Promise(resolve => { finishSend = resolve; });
+    const original = 'Please compare the new ranking against last week’s results.';
+    await input.fill(original);
+    await add('baseline.csv');
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    await options.click();
+    await sheet.getByRole('button', { name: /^Send after this turn/ }).click();
+    await page.getByText(/Sending to Claude/).waitFor();
+    const newer = 'And here are the results for multilingual search.';
+    await input.fill(newer);
+    await add('multilingual.csv');
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    finishSend();
+    await review.waitFor();
+    await captureUpload('retry-edited');
+    await review.click();
+    await retryOriginal.waitFor();
+    assert.equal(await failed.locator('.delivery-preview p').innerText(), original);
+    assert.deepEqual(await failed.locator('.delivery-preview bdi').allTextContents(), ['baseline.csv']);
+    assert.match(await failed.locator('.failed-recipient').innerText(), /After this turn/);
+    await captureUpload('retry-review');
+    fail = false;
+    await retryOriginal.click();
+    await page.locator('#message-sent15').waitFor();
+    assert.deepEqual(sent[14], sent[13]);
+    assert.equal(await input.inputValue(), newer);
+    assert.deepEqual(await page.locator('.upload-name').allTextContents(), ['multilingual.csv']);
+    await captureUpload('retry-recovered');
+
+    // Even reselecting the same file name doesn't revive an old ID.
+    fail = true;
+    await send.click();
+    await retry.waitFor();
+    await page.getByRole('button', { name: 'Remove multilingual.csv' }).click();
+    await add('multilingual.csv');
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    await review.click();
+    await failed.getByText(/no longer attached/).waitFor();
+    assert.equal(await retryOriginal.count(), 0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Dismiss send error' }).click();
+    assert.equal(await input.inputValue(), newer);
+    assert.equal(sent.length, 16);
     await page.close();
   }
   assert.deepEqual(errors, []);

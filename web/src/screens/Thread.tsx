@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useMarkdownActions } from "../components/MarkdownActions";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { BookmarkButton } from "../components/BookmarkButton";
+import { ReplyFailure } from "../components/ReplyFailure";
+import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib/reply";
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
@@ -14,7 +16,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { goBack, navigate } from "../lib/router";
-import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, quotePrefix, replySummary, saveReplyText, sendMessage, setCurrentThread, toast, updateThread, useStore, type ReplyAttempt, type ThreadLoad } from "../lib/store";
+import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, saveReplyText, sendMessage, setCurrentThread, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -1217,32 +1219,24 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const offline = connection === "offline";
   const canSend = !busy && ready.length === uploads.length && (replyText.trim().length > 0 || ready.length > 0);
 
-  const send = async (delivery?: EagentDelivery, retryKey?: string) => {
-    const body = text.trim();
-    if (!canSend || (getState().drafts[threadId] ?? emptyReply) !== draft) return;
-    const ids = ready.map((u) => (u.attachment as Attachment).id);
-    // Only what the user chose goes along; a timed send is for the agent.
-    const routing: MessageRouting | undefined = live ? { route: delivery ? "agent" : route, delivery: delivery ?? null } : undefined;
-    const recipient = toAgent ? relay?.target || agent : host;
-    const payload = JSON.stringify([body, ids, recipient, routing?.route ?? null, routing?.delivery ?? null]);
-    // Retry only the same message and routing instructions. A later
-    // gesture with edited text or different files gets a fresh key.
-    if ((delivery && !toAgent) || (retryKey && (attempt?.key !== retryKey || attempt.payload !== payload))) {
-      toast("Your draft changed. Review it before sending.");
-      return;
-    }
-    const request: ReplyAttempt = {
-      key: attempt?.payload === payload ? attempt.key : newKey(),
-      payload, recipient: toAgent ? agent : host, delivery,
-      summary: replySummary(replyText, ready),
-    };
+  const agentTarget = relay?.target || agent;
+  const target = toAgent ? agentTarget : host;
+  const canRestoreRecipient = live && attempt?.routing &&
+    attempt.target === (attempt.routing.route === "eagent" ? host : agentTarget);
+  const routingFor = (delivery?: EagentDelivery | null): MessageRouting | undefined =>
+    live && (!delivery || toAgent) ? { route: delivery ? "agent" : route, delivery: delivery ?? null } : undefined;
+  const retry = attempt?.error ? retryState(attempt, target, routingFor(attempt.routing?.delivery), text, uploads) : null;
+
+  const deliver = async (request: ReplyAttempt) => {
+    // Reject a stale action or double tap before issuing another request.
+    if (busy || (getState().drafts[threadId] ?? emptyReply) !== draft) return;
     flushDraft();
     editReply(threadId, { attempt: request });
     onSending(true);
     try {
-      await sendMessage(threadId, body, ids, request.key, routing);
+      await sendMessage(threadId, request.body, request.files.map(f => f.id), request.key, request.routing);
       confirmReply(threadId, request, draft);
-      removeUploads(threadId, new Set(ready.map(u => u.key)));
+      removeUploads(threadId, new Set(request.files.map(f => f.key)));
     } catch (e) {
       if (getState().drafts[threadId]?.attempt !== request) return;
       if (e instanceof AlreadyPostedError) {
@@ -1256,6 +1250,18 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     } finally {
       if (document.activeElement === document.body) ref.current?.focus();
     }
+  };
+
+  const send = (delivery?: EagentDelivery) => {
+    if (!canSend || (delivery && !toAgent)) return;
+    const routing = routingFor(delivery);
+    const same = attempt && retryState(attempt, target, routing, text, uploads) === "same";
+    return deliver({
+      key: same ? attempt.key : newKey(),
+      body: text.trim(), target, recipient: toAgent ? agent : host, routing,
+      files: ready.map(u => ({ key: u.key, id: u.attachment!.id, name: u.file.name })),
+      summary: replySummary(replyText, ready),
+    });
   };
 
   const openEditor = () => {
@@ -1299,13 +1305,13 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
       }}
     >
       {busy && <SendingStatus recipient={attempt.recipient} />}
-      {attempt?.error && !attempt.dismissed && (
-        <div className="reply-delivery failed">
-          <span role="alert">{attempt.error}</span>
-          <button type="button" className="retry" disabled={!canSend} onClick={() => void send(attempt.delivery, attempt.key)}>Retry</button>
-          <button type="button" className="icon-btn" aria-label="Dismiss send error"
-            onClick={() => editReply(threadId, { attempt: { ...attempt, dismissed: true } })}><IconClose aria-hidden /></button>
-        </div>
+      {attempt && retry && !attempt.dismissed && (
+        <ReplyFailure attempt={attempt} state={retry}
+          onDismiss={() => editReply(threadId, { attempt: { ...attempt, dismissed: true } })}
+          onRestore={canRestoreRecipient ? () => editReply(threadId, { route: attempt.routing?.route ?? null }) : undefined}
+          onRetry={() => {
+            if (retry === "same" || retry === "edited") void deliver({ ...attempt, error: undefined });
+          }} />
       )}
       {ended && <div className="composer-note">This session has ended. Your reply is kept here for the next one.</div>}
       <div className="composer-tools">

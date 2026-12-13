@@ -554,6 +554,16 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .delivery-preview p + small { margin-top: 6px; }
 .delivery-preview small svg { width: 16px; height: 16px; flex: none; }
 .delivery-sheet .sheet button.interrupt > svg { color: var(--amber-text); }
+.failed-message .sheet-title { color: var(--text); font-size: 17px; }
+.failed-recipient { display: flex; align-items: center; gap: 9px; margin: 14px 12px 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; }
+.failed-recipient small { display: block; color: var(--text-2); font-weight: 500; }
+.failed-message .delivery-preview p { max-height: 30dvh; user-select: text; }
+.failed-message .delivery-preview small { margin-top: 4px; }
+.failed-message .failure-reason, .retry-guidance { margin: 6px 12px; font-size: 14px; overflow-wrap: anywhere; }
+.failed-message .failure-reason { color: var(--red-text); font-weight: 600; }
+.retry-guidance { color: var(--text-2); }
+.retry-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 6px 0; }
+.retry-actions .btn { flex: 1 1 auto; padding-inline: 10px; font-size: 14px; }
 /* Stops the agent's current step. Small, inside the field, out of the way of typing. */
 .composer-field.with-stop textarea { padding-right: 44px; }
 .stop-btn { position: absolute; right: 8px; bottom: 8px; z-index: 1; width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--red-soft); color: var(--red); transition: transform 0.12s var(--ease), opacity 0.15s, background 0.15s; }

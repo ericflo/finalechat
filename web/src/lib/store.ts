@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from "react";
+import { quotePrefix, replySummary, type ReplyAttempt } from "./reply";
 import { forgetSearches } from "./searchMemory";
-import { forgetUploads, useDraftUploads, type PendingUpload } from "./uploads";
+import { forgetUploads, useDraftUploads } from "./uploads";
 import { api, APIError } from "./api";
 import type { MessageRouting } from "./clientCaps";
 import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push";
 import { saveStartDraft } from "./startDraft";
 import { sessionStarters } from "./sessionStarters";
 import { serverNow, syncServerTime } from "./time";
-import type { Activity, Counts, EagentDelivery, EagentRoute, LiveSession, Message, Question, Settings, SignupMode, Thread, User } from "./types";
+import type { Activity, Counts, EagentRoute, LiveSession, Message, Question, Settings, SignupMode, Thread, User } from "./types";
 
 export type Connection = "idle" | "connecting" | "online" | "offline";
 
@@ -19,16 +20,6 @@ export interface Toast {
 }
 
 export type ThreadLoad = "ok" | "missing" | "error";
-
-export interface ReplyAttempt {
-  key: string;
-  payload: string;
-  recipient: string;
-  summary: string;
-  delivery?: EagentDelivery;
-  error?: string;
-  dismissed?: boolean;
-}
 
 export interface ReplyDraft {
   text: string;
@@ -998,16 +989,6 @@ export interface DraftPreview {
   text: string;
 }
 
-export function quotePrefix(quote: string) {
-  return quote ? `> ${quote}\n\n` : "";
-}
-
-export function replySummary(text: string, uploads: PendingUpload[]) {
-  const files = uploads.length === 1 ? uploads[0]!.file.name : uploads.length ? `${uploads.length} files` : "";
-  const excerpt = Array.from(text.trim().slice(0, 640)).slice(0, 320).join("");
-  return [files, excerpt].filter(Boolean).join(" · ");
-}
-
 export function useDraftPreview(thread: string): DraftPreview | null {
   const draft = useStore(s => s.drafts[thread]);
   const uploads = useDraftUploads(thread);
@@ -1064,7 +1045,7 @@ export function editReply(threadId: string, patch: Partial<Omit<ReplyDraft, "rev
 export function confirmReply(threadId: string, attempt: ReplyAttempt, sent: ReplyDraft) {
   const current = state.drafts[threadId];
   if (current?.attempt !== attempt) return;
-  if (current.revision === sent.revision) {
+  if (current.revision === sent.revision && current.text.trim() === attempt.body) {
     editReply(threadId, { text: "", quote: "", route: current.route === sent.route ? null : current.route, attempt: undefined });
     saveReplyText(threadId);
   } else {
