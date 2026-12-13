@@ -32,6 +32,7 @@ type Thread struct {
 	Starred           bool       `json:"starred"`
 	Preview           string     `json:"preview"`
 	PreviewSender     string     `json:"preview_sender"`
+	PreviewOrigin     string     `json:"preview_origin,omitempty"`
 	UnreadCount       int        `json:"unread_count"`
 	PendingQuestions  int        `json:"pending_questions"`
 	// Activity is what the agent says it is doing right now, or nil when it
@@ -80,7 +81,7 @@ const (
 func (t *Thread) Archived() bool { return t.ArchivedAt != nil }
 
 const threadColumns = `t.id, t.user_id, t.external_id, t.title, t.agent, t.description, t.title_pinned, t.description_pinned, t.meta, t.created_at, t.updated_at,
-	t.last_activity_at, t.last_read_at, t.archived_at, t.muted, t.starred, t.preview, t.preview_sender,
+	t.last_activity_at, t.last_read_at, t.archived_at, t.muted, t.starred, t.preview, t.preview_sender, t.preview_origin,
 	(SELECT count(*) FROM messages m WHERE m.thread_id = t.id AND m.sender <> 'user' AND m.deleted_at IS NULL AND m.created_at > t.last_read_at)::int,
 	(SELECT count(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'pending')::int,
 	t.activity_text, t.activity_kind, t.activity_at, t.activity_since, t.activity_expires_at,
@@ -111,7 +112,7 @@ func scanThread(row pgx.Row) (*Thread, error) {
 	var at, since, expires *time.Time
 	var live bool
 	if err := row.Scan(&t.ID, &t.UserID, &t.ExternalID, &t.Title, &t.Agent, &t.Description, &t.TitlePinned, &t.DescriptionPinned, &meta, &t.CreatedAt, &t.UpdatedAt,
-		&t.LastActivityAt, &t.LastReadAt, &t.ArchivedAt, &t.Muted, &t.Starred, &t.Preview, &t.PreviewSender,
+		&t.LastActivityAt, &t.LastReadAt, &t.ArchivedAt, &t.Muted, &t.Starred, &t.Preview, &t.PreviewSender, &t.PreviewOrigin,
 		&t.UnreadCount, &t.PendingQuestions,
 		&a.Text, &a.Kind, &at, &since, &expires, &live); err != nil {
 		return nil, translate(err)

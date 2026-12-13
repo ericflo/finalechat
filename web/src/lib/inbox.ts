@@ -58,6 +58,12 @@ export function threadSummary(t: Thread): string {
   return (t.description || t.summary || "").trim();
 }
 
+// A token may mirror a terminal prompt with sender=user. Older cached
+// previews have no origin, so avoid attributing those to either source.
+export function replySource(origin: Thread["preview_origin"]): string {
+  return origin === "session" ? "You" : origin === "token" ? "Terminal" : "Reply";
+}
+
 export function threadTitle(t: Thread): string {
   return t.title || t.agent || "Untitled thread";
 }

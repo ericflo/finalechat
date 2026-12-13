@@ -186,19 +186,19 @@ func createMessageTx(ctx context.Context, tx pgx.Tx, userID, threadID uuid.UUID,
 	// status goes with it unless the post carries the next one; the user's
 	// reply leaves it alone.
 	var activity string
-	args := []any{threadID, userID, msg.CreatedAt, previewFor(in.Body, len(in.AttachmentIDs)), in.Sender}
+	args := []any{threadID, userID, msg.CreatedAt, previewFor(in.Body, len(in.AttachmentIDs)), in.Sender, in.Origin}
 	switch {
 	case in.Activity != nil:
 		args = append(args, in.Activity.Text, in.Activity.Kind, in.Activity.TTL, in.Activity.Seq)
-		activity = activitySet("$6", "$7", "$8", "$9")
+		activity = activitySet("$7", "$8", "$9", "$10")
 	case in.Sender == SenderUser:
 		activity = "activity_text = t.activity_text"
 	default:
 		args = append(args, in.ClearSeq)
-		activity = activityCleared("$6")
+		activity = activityCleared("$7")
 	}
 	thread, err = scanThread(tx.QueryRow(ctx, `WITH m AS (SELECT $3::timestamptz AS created_at)
-		UPDATE threads t SET preview = $4, preview_sender = $5, last_activity_at = m.created_at, updated_at = now(),
+		UPDATE threads t SET preview = $4, preview_sender = $5, preview_origin = $6, last_activity_at = m.created_at, updated_at = now(),
 			last_read_at = `+lastRead+`,
 			archived_at = `+archived+`, `+activity+`
 		FROM m WHERE t.id = $1 AND t.user_id = $2 RETURNING `+threadColumns, args...))
@@ -284,14 +284,14 @@ func (s *Store) DeleteMessage(ctx context.Context, userID, id uuid.UUID) (msg *M
 			return err
 		}
 		// The preview follows the newest remaining message or question.
-		var text, sender string
+		var text, sender, origin string
 		var attachmentCount int
-		err = tx.QueryRow(ctx, `SELECT text, sender, n FROM (
-				SELECT m.body AS text, m.sender, m.created_at, (SELECT count(*) FROM attachments a WHERE a.message_id = m.id)::int AS n
+		err = tx.QueryRow(ctx, `SELECT text, sender, origin, n FROM (
+				SELECT m.body AS text, m.sender, m.origin, m.created_at, (SELECT count(*) FROM attachments a WHERE a.message_id = m.id)::int AS n
 					FROM messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL
 				UNION ALL
-				SELECT q.prompt, 'question', q.created_at, 0 FROM questions q WHERE q.thread_id = $1
-			) latest ORDER BY created_at DESC LIMIT 1`, msg.ThreadID).Scan(&text, &sender, &attachmentCount)
+				SELECT q.prompt, 'question', '', q.created_at, 0 FROM questions q WHERE q.thread_id = $1
+			) latest ORDER BY created_at DESC LIMIT 1`, msg.ThreadID).Scan(&text, &sender, &origin, &attachmentCount)
 		if err != nil && err != pgx.ErrNoRows {
 			return err
 		}
@@ -299,8 +299,8 @@ func (s *Store) DeleteMessage(ctx context.Context, userID, id uuid.UUID) (msg *M
 		if err == nil {
 			preview = previewFor(text, attachmentCount)
 		}
-		thread, err = scanThread(tx.QueryRow(ctx, `UPDATE threads t SET preview = $3, preview_sender = $4, updated_at = now()
-			WHERE t.id = $1 AND t.user_id = $2 RETURNING `+threadColumns, msg.ThreadID, userID, preview, sender))
+		thread, err = scanThread(tx.QueryRow(ctx, `UPDATE threads t SET preview = $3, preview_sender = $4, preview_origin = $5, updated_at = now()
+			WHERE t.id = $1 AND t.user_id = $2 RETURNING `+threadColumns, msg.ThreadID, userID, preview, sender, origin))
 		return err
 	})
 	if err != nil {

@@ -48,6 +48,7 @@ export interface Thread {
   starred?: boolean;
   preview: string;
   preview_sender: string;
+  preview_origin?: Message["origin"];
   /** One-to-two sentence summary of the thread (max 2000 chars). `summary` is an alias with identical value. */
   description: string;
   /** Alias of `description`; identical value. Prefer `description`. */
@@ -145,6 +146,7 @@ export interface MessageExcerpt {
   title: string;
   agent: string;
   sender: Sender;
+  origin?: Message["origin"];
   preview: string;
   filenames: string[];
   created_at: string;

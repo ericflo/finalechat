@@ -391,11 +391,12 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 /* Two short sentences: what the thread is for, then where it stands. Three
    lines hold both on a phone; a wide screen needs fewer. */
 .thread-summary { overflow-wrap: anywhere; font-size: 14px; color: var(--text-2); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.38; }
-.thread-summary .who { color: var(--text-3); }
+.thread-row .who { color: var(--accent-strong); font-weight: 600; }
 .thread-summary .asked, .thread-foot .asked { color: var(--amber-text); font-weight: 600; }
 .thread-row.unread .thread-summary.is-preview { color: var(--text); }
 .thread-foot { display: flex; align-items: baseline; gap: 8px; margin-top: 5px; font-size: 13px; line-height: 1.35; min-width: 0; }
 .foot-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.foot-text.outgoing { color: var(--text); }
 .foot-text.new { color: var(--text); font-weight: 500; }
 .foot-text.needs { color: var(--text); }
 .foot-text.live { display: flex; align-items: center; gap: 7px; color: var(--green-text); font-weight: 550; overflow: visible; }

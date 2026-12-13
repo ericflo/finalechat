@@ -29,8 +29,8 @@ const makeThreads = () => [
     activity: { text: 'Running the test suite', kind: 'tool', at: ago(0.1), since: ago(12.2), expires_at: new Date(Date.now() + 600000).toISOString() } }),
   thread('b', 'Release 1.2', { ...describe('Shipping 1.2 to production. Staging is green; waiting on approval.'), last_activity_at: ago(5), pending_questions: 1, preview: 'Promote to production?', preview_sender: 'question' }),
   thread('c', 'Docs site search', { ...describe('Search for the docs site, built on the static index. Indexing is done.'), last_activity_at: ago(10), last_read_at: ago(30), unread_count: 2, preview: 'Indexed 412 pages.' }),
-  thread('d', 'Billing export', { last_activity_at: ago(20), preview: 'go ahead', preview_sender: 'user' }),
-  thread('g', 'Search ranking', { ...describe('Claude Code is reworking the ranking weights; first pass is in review.'), last_activity_at: ago(30),
+  thread('d', 'Billing export', { last_activity_at: ago(20), preview: 'go ahead', preview_sender: 'user', preview_origin: 'session' }),
+  thread('g', 'Search ranking', { ...describe('Claude Code is reworking the ranking weights; first pass is in review.'), last_activity_at: ago(30), preview: 'Check the tablet layout too.', preview_sender: 'user', preview_origin: 'token',
     meta: { relay: { name: 'claude', agent: 'claude', label: 'Claude Code · Opus', state: 'idle' } } }),
   thread('h', 'Flaky upload test', { ...describe('Codex chased a flaky upload test; it stopped after the fix landed.'), last_activity_at: ago(40),
     meta: { relay: { name: 'codex', agent: 'codex', label: 'Codex', state: 'working' } } }),
@@ -150,7 +150,8 @@ try {
     assert.match(await unread.locator('.thread-foot').textContent(), /Indexed 412 pages\./);
     assert.equal((await unread.locator('.unread-count').textContent()).trim(), '2');
     // With no summary yet, the latest message stands in for it.
-    assert.match(await row('Billing export').locator('.thread-summary.is-preview').textContent(), /^You:\s*go ahead/);
+    assert.match(await row('Billing export').locator('.thread-summary.is-preview').textContent(), /^You · go ahead/);
+    assert.equal(await row('Search ranking').locator('.thread-foot').textContent(), 'Terminal · Check the tablet layout too.');
     // Running sessions are marked beside the time; a relay names its agent.
     await row('Billing export').locator('.session-mark').waitFor();
     assert.equal((await row('Billing export').locator('.session-mark').textContent()).trim(), 'Active');

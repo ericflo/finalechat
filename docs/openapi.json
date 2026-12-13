@@ -7944,6 +7944,14 @@
               "question"
             ]
           },
+          "preview_origin": {
+            "type": "string",
+            "enum": [
+              "session",
+              "token"
+            ],
+            "description": "Origin of the message shown in the preview. Omitted for questions and previews of unknown origin."
+          },
           "unread_count": {
             "type": "integer",
             "description": "Non-user messages since last_read_at."
@@ -8030,6 +8038,15 @@
           "sender": {
             "type": "string"
           },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "",
+              "session",
+              "token"
+            ],
+            "description": "Source of the message. Empty for legacy rows with no recorded origin."
+          },
           "preview": {
             "type": "string",
             "maxLength": 320
@@ -8054,6 +8071,7 @@
           "title",
           "agent",
           "sender",
+          "origin",
           "preview",
           "filenames",
           "created_at",
@@ -8080,6 +8098,15 @@
           "sender": {
             "type": "string"
           },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "",
+              "session",
+              "token"
+            ],
+            "description": "Source of the message. Empty for legacy rows with no recorded origin."
+          },
           "preview": {
             "type": "string",
             "maxLength": 320
@@ -8105,6 +8132,7 @@
           "title",
           "agent",
           "sender",
+          "origin",
           "preview",
           "filenames",
           "created_at",

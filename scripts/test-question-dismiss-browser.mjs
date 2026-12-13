@@ -62,8 +62,8 @@ try {
         const answer = req.postDataJSON();
         question = { ...question, status: 'answered', answer, answered_at: new Date().toISOString() };
         const body = answer.text || answer.selected.join(', ');
-        thread = { ...thread, pending_questions: 0, preview_sender: 'user', preview: body };
-        return json({ question, thread, message: { ...messages[0], id: 'response', sender: 'user', body, meta: { kind: 'answer', question_id: question.id } } });
+        thread = { ...thread, pending_questions: 0, preview_sender: 'user', preview_origin: 'session', preview: body };
+        return json({ question, thread, message: { ...messages[0], id: 'response', sender: 'user', origin: 'session', body, meta: { kind: 'answer', question_id: question.id } } });
       }
       if (p === '/questions/q1/dismiss' && req.method() === 'POST') {
         question = { ...question, status: 'dismissed', answered_at: new Date().toISOString() };
@@ -210,6 +210,7 @@ try {
     const receipt = page.locator('.toast.success', { hasText: 'Answer sent' });
     const view = receipt.getByRole('button', { name: 'View answer' });
     await view.waitFor();
+    assert.equal(await page.locator('.thread-row .foot-text.outgoing').textContent(), 'You · Hold');
     assert.equal(await receipt.locator('.toast-detail').textContent(), thread.title);
     assert.doesNotMatch(await receipt.textContent(), /Hold/);
     assert.equal(await receipt.evaluate(el => el.scrollWidth > el.clientWidth), false);

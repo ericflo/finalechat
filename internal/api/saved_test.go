@@ -108,3 +108,49 @@ func TestSavedMessages(t *testing.T) {
 	b.must(404, "PUT", path+msg.ID.String()+"/saved", map[string]any{"saved": false})
 	check("")
 }
+
+func TestReplyAttribution(t *testing.T) {
+	b, a := setup(t)
+	thread := str(sub(a.must(201, "POST", "/api/v1/threads", map[string]any{"title": "Reply sources"}), "thread"), "id")
+	base := "/api/v1/threads/" + thread
+	t.Cleanup(func() { b.must(200, "DELETE", base, nil) })
+	preview := func(result map[string]any, origin string) {
+		t.Helper()
+		if th := sub(result, "thread"); str(th, "preview_origin") != origin {
+			t.Fatalf("expected preview origin %q, got %v", origin, th)
+		}
+	}
+	body := "Attribution check " + thread
+	mirror := a.must(201, "POST", base+"/messages", map[string]any{"body": body, "sender": "user"})
+	preview(mirror, "token")
+	reply := b.must(201, "POST", base+"/messages", map[string]any{"body": body})
+	preview(reply, "session")
+	ids := map[string]string{
+		str(sub(mirror, "message"), "id"): "token",
+		str(sub(reply, "message"), "id"):  "session",
+	}
+	for id := range ids {
+		b.must(200, "PUT", "/api/v1/messages/"+id+"/saved", map[string]any{"saved": true})
+	}
+	for _, page := range []map[string]any{
+		b.must(200, "GET", "/api/v1/saved-messages?thread_id="+thread, nil),
+		b.must(200, "POST", "/api/v1/messages/search", map[string]any{"q": body}),
+	} {
+		rows := page["messages"].([]any)
+		if len(rows) != 2 {
+			t.Fatalf("expected both replies, got %v", rows)
+		}
+		for _, row := range rows {
+			m := row.(map[string]any)
+			if str(m, "sender") != "user" || str(m, "origin") != ids[str(m, "id")] {
+				t.Fatalf("incorrect excerpt attribution: %v", m)
+			}
+		}
+	}
+	preview(b.must(200, "DELETE", "/api/v1/messages/"+str(sub(reply, "message"), "id"), nil), "token")
+	preview(b.must(200, "GET", base, nil), "token")
+	question := a.must(201, "POST", base+"/questions", map[string]any{"prompt": "When?", "allow_freeform": true})
+	preview(question, "")
+	id := str(sub(question, "question"), "id")
+	preview(b.must(200, "POST", "/api/v1/questions/"+id+"/answer", map[string]any{"text": "Now"}), "session")
+}

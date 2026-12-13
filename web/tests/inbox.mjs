@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, needsUser, orderHoldMs, parseInboxView, relayBlocked, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, needsUser, orderHoldMs, parseInboxView, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -210,4 +210,11 @@ describe("row details", () => {
     assert.equal(busyFor(since(27 * 3600000), now), "1d 3h");
     assert.equal(busyFor(since(-5000), now), "now");
   });
+});
+
+it("labels replies only when their source is known", () => {
+  assert.equal(replySource("session"), "You");
+  assert.equal(replySource("token"), "Terminal");
+  assert.equal(replySource(""), "Reply");
+  assert.equal(replySource(undefined), "Reply");
 });

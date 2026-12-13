@@ -220,10 +220,14 @@ ignored: the request succeeds, the other fields apply, and the response
 carries the user's text. The pin lifts when the user clears the field in
 the app.
 
-`preview` is a plain-text excerpt of the latest message or question;
-`preview_sender` is `agent`, `user`, `system` or `question`. `unread_count`
-counts non-user messages since `last_read_at`. A muted thread never sends
-push notifications.
+`preview` is a plain-text excerpt of the latest message or question.
+`preview_sender` is `agent`, `user`, `system` or `question`. When the message
+origin is known, `preview_origin` is `session` or `token`. A `user` preview
+from a token can be a mirrored terminal prompt. Older previews and questions
+can omit the origin. Read the full message to verify who sent it.
+
+`unread_count` counts non-user messages since `last_read_at`. A muted thread
+never sends push notifications.
 
 `meta` is yours to fill, and the app renders a few reserved keys as chips
 under the thread title: `host` (or `hostname`), `cwd` (whose hover text names `project`, the directory the session started in, when they differ), `branch`, `model`,
@@ -866,7 +870,7 @@ Search is literal and case-insensitive. The trimmed query must be 1 to 200
 characters long. Searching leaves unread counts unchanged.
 
 The response contains `messages` in reverse chronological order. Each hit
-includes `id`, `thread_id`, thread `title`, `agent`, `sender`, `created_at`,
+includes `id`, `thread_id`, thread `title`, `agent`, `sender`, `origin`, `created_at`,
 `saved`, `filenames` and a `preview` of up to 320 characters around the match.
 The optional `limit` defaults to 40 hits and accepts 1 to 100.
 
@@ -879,7 +883,7 @@ continue. The search is complete when `next_cursor` is absent.
 
 A browser session gets `messages` ordered by save time, newest first,
 including messages in archived threads. Each entry has the message `id`,
-`thread_id`, thread `title`, `agent`, `sender`, a 320-character `preview` at
+`thread_id`, thread `title`, `agent`, `sender`, `origin`, a 320-character `preview` at
 most, `filenames`, `created_at` and `saved_at`. Use `thread_id` to restrict
 the list to one conversation. The optional `q` searches the entire body,
 filenames, thread title and agent for literal text, up to 200 characters.

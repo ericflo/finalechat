@@ -1,3 +1,4 @@
+import { replySource } from "../lib/inbox";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { fullDateTime, relativeTime, useNow } from "../lib/time";
 import type { MessageHit, SavedMessage } from "../lib/types";
@@ -16,7 +17,7 @@ export function MessageResults({ messages, term }: { messages: SavedMessage[] | 
   return (
     <ul className="saved-list">
       {messages.map(m => {
-        const from = m.sender === "user" ? "You" : m.agent || "Agent";
+        const from = m.sender === "user" ? replySource(m.origin) : m.agent || "Agent";
         const savedList = "saved_at" in m;
         const source = savedList ? "saved" : "search";
         const href = messagePath(m.thread_id, m.id) + "&from=" + source;

@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { ShortcutButton } from "./ShortcutGuide";
 import { highlightMatch } from "./highlightMatch";
-import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
+import { byAttentionThenActivity, heldOrder, needsUser, replySource, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
@@ -245,8 +245,9 @@ function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?:
   const draft = useDraftPreview(thread.id);
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const urgent = state === "needs-you";
-  const preview = urgent ? pending?.prompt || thread.activity?.text || thread.preview :
-    (state === "working" && thread.activity?.text) || thread.preview || threadSummary(thread) || thread.agent;
+  const status = urgent ? pending?.prompt || thread.activity?.text : state === "working" && thread.activity?.text;
+  const preview = status || thread.preview || threadSummary(thread) || thread.agent;
+  const reply = thread.preview_sender === "user" && thread.preview ? replySource(thread.preview_origin) : null;
   const title = threadTitle(thread);
   const hit = pattern && !pattern.test(title) && [preview, threadSummary(thread), thread.preview, thread.agent, thread.external_id]
     .find(s => s && pattern.test(s));
@@ -262,10 +263,14 @@ function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?:
         {!thread.archived_at && thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
       </span>
-      {hit && <span className="sidebar-detail sidebar-match" dir="auto">{highlightMatch(hit, pattern, { before: 24 })}</span>}
+      {hit && <span className="sidebar-detail sidebar-match" dir="auto">
+        {reply && hit === thread.preview && <b>{reply} · </b>}
+        <bdi>{highlightMatch(hit, pattern, { before: 24 })}</bdi>
+      </span>}
       {hit !== preview && (urgent || state === "working" || (!hit && !draft)) && <span className="sidebar-detail">
         {state === "working" && <i className="dot" aria-label="Working" />}
-        {preview}
+        {reply && !status && <b>{reply} · </b>}
+        <bdi>{preview}</bdi>
       </span>}
       {draft && <span className="sidebar-detail" data-kind={draft.kind}>
         <b>{draft.label} · </b><bdi>{draft.text}</bdi>

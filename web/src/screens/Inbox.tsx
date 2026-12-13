@@ -60,6 +60,7 @@ import {
   isWorking,
   needsUser,
   relayBlocked,
+  replySource,
   threadSummary,
   threadTitle,
   type InboxView,
@@ -867,15 +868,19 @@ function ThreadRow({
   };
 
   const highlight = (text: string) => highlightMatch(text, match, { before: 46, wide: 104 });
+  const reply = t.preview_sender === "user" && t.preview ? replySource(t.preview_origin) : null;
   const preview = (
     <>
-      {t.preview_sender === "user" && <span dir="ltr" className="who">You: </span>}
+      {reply && <span dir="ltr" className="who">{reply} · </span>}
       {t.preview_sender === "question" && <span dir="ltr" className="asked">Asked: </span>}
-      {highlight(t.preview)}
+      <bdi>{highlight(t.preview)}</bdi>
     </>
   );
   // The line for what is happening now. With no summary the newest message
   // stands in for it above, so it is not repeated here.
+  // A summary can keep saying "waiting" after the user has replied.
+  // Keep the reply visible until the next update takes its place.
+  const previewFoot = !!(summary && t.preview && !needs && !activity && (unread || reply));
   let foot: React.ReactNode = null;
   if (needs && summary) {
     foot = (
@@ -899,8 +904,8 @@ function ThreadRow({
         </span>
       </>
     );
-  } else if (unread && summary && t.preview) {
-    foot = <span className="foot-text new">{preview}</span>;
+  } else if (previewFoot) {
+    foot = <span className={`foot-text ${reply ? "outgoing" : "new"}`}>{preview}</span>;
   }
 
   const title = threadTitle(t);
@@ -908,7 +913,7 @@ function ThreadRow({
   const archivedMatch = match && archived;
   // Live status or a pending question can occupy the line that would
   // otherwise explain the hit. Show that excerpt once, alongside the status.
-  const showsPreview = !summary || (needs ? t.preview_sender === "question" : unread && !activity);
+  const showsPreview = !summary || previewFoot || (needs && t.preview_sender === "question");
   let extra: React.ReactNode = null;
   if (match && !match.test(title) && !match.test(summary) && !match.test(t.agent)) {
     if (match.test(t.preview)) {

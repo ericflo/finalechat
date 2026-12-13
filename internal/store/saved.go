@@ -33,6 +33,7 @@ type MessageExcerpt struct {
 	Title     string    `json:"title"`
 	Agent     string    `json:"agent"`
 	Sender    string    `json:"sender"`
+	Origin    string    `json:"origin"`
 	Preview   string    `json:"preview"`
 	Filenames []string  `json:"filenames"`
 	CreatedAt time.Time `json:"created_at"`
@@ -79,7 +80,7 @@ func (s *Store) SavedMessages(ctx context.Context, userID uuid.UUID, f SavedFilt
 		where += " AND (" + body + ">0 OR " + position("t.title") + ">0 OR " + position("t.agent") +
 			">0 OR EXISTS (SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.user_id=m.user_id AND " + position("a.filename") + ">0))"
 	}
-	rows, err := s.pool.Query(ctx, `SELECT m.id, m.thread_id, t.title, t.agent, m.sender, `+preview+`,
+	rows, err := s.pool.Query(ctx, `SELECT m.id, m.thread_id, t.title, t.agent, m.sender, m.origin, `+preview+`,
 		ARRAY(SELECT a.filename FROM attachments a WHERE a.message_id=m.id AND a.user_id=m.user_id ORDER BY a.created_at, a.id),
 		m.created_at, m.saved_at
 		FROM messages m JOIN threads t ON t.id=m.thread_id AND t.user_id=m.user_id
@@ -91,7 +92,7 @@ func (s *Store) SavedMessages(ctx context.Context, userID uuid.UUID, f SavedFilt
 	out := []SavedMessage{}
 	for rows.Next() {
 		var m SavedMessage
-		if err := rows.Scan(&m.ID, &m.ThreadID, &m.Title, &m.Agent, &m.Sender, &m.Preview, &m.Filenames, &m.CreatedAt, &m.SavedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.ThreadID, &m.Title, &m.Agent, &m.Sender, &m.Origin, &m.Preview, &m.Filenames, &m.CreatedAt, &m.SavedAt); err != nil {
 			return nil, nil, err
 		}
 		out = append(out, m)

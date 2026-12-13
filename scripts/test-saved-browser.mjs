@@ -47,6 +47,7 @@ try {
     ];
     const originals = entries.map((t, i) => ({ id: 'm'+i, thread_id: t.id, sender: i === 3 ? 'user' : 'agent',
       format: 'text', body: bodies[i], created_at: ago(90 + i * 400), meta: {}, saved: i !== 2 }));
+    originals[3].origin = 'session';
     const savedRows = () => originals.filter(m => m.saved).map(m => ({
       ...m, title: entries[m.thread_id].title, agent: ['Codex', 'Claude Code', 'Codex', 'eagent'][Number(m.thread_id) % 4],
       saved_at: ago(5 + Number(m.thread_id) * 321), preview: m.body, filenames:
@@ -144,6 +145,7 @@ try {
       getComputedStyle(document.querySelector('.bookmark[aria-pressed=true]')).opacity === '1');
     await capture('bookmarked');
     await button('View').click();
+    assert.match(await rows.filter({ hasText: 'Welcome page' }).locator('.saved-from').textContent(), /^You/);
     await rows.nth(4).waitFor();
     await capture('saved');
     failPage = true;

@@ -48,6 +48,7 @@ try {
     const originals = entries.map((t, i) => ({ id: 'm'+i, thread_id: t.id, sender: i === 3 ? 'user' : 'agent',
       format: 'text', body: bodies[i], created_at: ago(90 + i * 400), meta: {}, saved: i !== 2 }));
     originals[2].saved = false;
+    originals[3].origin = 'token';
     originals[3].body = 'I updated the installation steps for local builds. Please keep the old guide in the archive.';
     originals[4].body = 'The new installation steps worked on my tablet.';
     const hits = () => originals.map(m => ({
@@ -115,6 +116,7 @@ try {
     if (name === 'desktop') await threads.press('Enter');
     else await button('Search all messages').tap();
     await rows.nth(2).waitFor();
+    assert.match(await rows.filter({ hasText: 'Welcome page' }).locator('.saved-from').textContent(), /^Terminal/);
     assert.equal(await field.inputValue(), 'installation steps');
     assert.ok(!page.url().includes('installation'));
     assert.equal(await rows.locator('mark').count(), 3);
