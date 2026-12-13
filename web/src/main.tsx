@@ -6,7 +6,7 @@ import { parseInboxView } from "./lib/inbox";
 import { isStandalone } from "./lib/push";
 import { match, navigate, useRoute } from "./lib/router";
 import { bootstrap, toast, useStore } from "./lib/store";
-import { AuthScreen } from "./screens/Auth";
+import { AuthScreen, AuthRedirect, authDestination } from "./screens/Auth";
 import { DocsScreen } from "./screens/Docs";
 import { HomeScreen } from "./screens/Home";
 import { Inbox } from "./screens/Inbox";
@@ -57,34 +57,16 @@ function App() {
   if (path === "/homepage" || path === "/homepage/") return <HomeScreen />;
 
   if (user === false) {
-    if (path === "/register") return <AuthScreen mode="register" />;
     // A visitor to a server that takes sign-ups lands on the homepage. A
     // private server (registration closed, or not yet claimed) and the
     // installed app go straight to the form.
     if (path === "/" && (signup === "open" || signup === "invite") && !isStandalone()) return <HomeScreen />;
-    if (path !== "/login") {
-      // Remember where the user wanted to go.
-      try {
-        sessionStorage.setItem("fc.next", path + route.search.toString().replace(/^(.)/, "?$1"));
-      } catch {
-        // ignore
-      }
-    }
-    return <AuthScreen mode="login" />;
+    return <AuthScreen mode={path === "/register" ? "register" : "login"} destination={authDestination(route)} />;
   }
 
-  // Signed in: honour a stored destination once.
-  if (path === "/login" || path === "/register") {
-    let next = "/";
-    try {
-      next = sessionStorage.getItem("fc.next") || "/";
-      sessionStorage.removeItem("fc.next");
-    } catch {
-      // ignore
-    }
-    navigate(next, { replace: true });
-    return null;
-  }
+  // Protected links keep their original URL throughout sign-in. Only the
+  // standalone forms need to move when the account becomes available.
+  if (path === "/login" || path === "/register") return <AuthRedirect destination={authDestination(route)} />;
 
   const artifact = match("/t/:thread/artifacts/:id", path);
   if (artifact) return <ErrorBoundary key={artifact.id}><ArtifactScreen id={artifact.id!} thread={artifact.thread!} selectedRevision={route.search.get("revision")} selectedViewer={route.search.get("viewer")} initialAnchor={route.search.get("anchor")} surface={route.search.get("surface")} /></ErrorBoundary>;
