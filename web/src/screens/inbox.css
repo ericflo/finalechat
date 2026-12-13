@@ -51,6 +51,28 @@
 .inbox-questions .q-foot { justify-content: flex-end; }
 
 
+/* In Compact, shorten the subject and update before shrinking the hit
+   areas. Keep a second update when a draft or a decision needs attention. */
+.thread-row.compact { padding-block: 3px; }
+.compact .thread-labels { flex-wrap: nowrap; gap: 6px; }
+/* A live relay already identifies the current agent. Keep its full
+   name before spending space on the integration behind it. */
+.compact .thread-agent:has(+ .session-mark) { display: none; }
+.compact .thread-context .session-mark { overflow: hidden; }
+.compact .thread-context { flex: none; max-width: 42%; gap: 4px; }
+.compact :is(.thread-title, .thread-summary) { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.compact .thread-title { font-size: 15px; }
+.compact .thread-updates > * { margin-top: 0; line-height: 1.35; }
+.compact .thread-summary { font-size: 13px; }
+@container threads (width < 680px) {
+  .inbox .thread-entry .compact .thread-updates { margin-right: 28px; }
+  .inbox .thread-entry .compact .thread-summary { margin-right: 0; }
+}
+@container inbox-row (max-width: 280px) {
+  .compact .thread-head { display: flex; }
+  .compact .thread-labels { display: flex; }
+}
+
 /* Let the viewport and the presence of a question determine whether
    the subject and its latest updates sit beside or above one another. */
 @container threads (min-width: 680px) {
@@ -69,6 +91,7 @@
   .inbox .thread-entry .thread-actions { top: calc(50% - 22px); }
   @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
     .thread-row { min-height: 38px; }
+    .thread-row.compact { min-height: 36px; }
     .inbox .thread-entry .thread-actions { height: 36px; top: calc(50% - 18px); }
   }
 }

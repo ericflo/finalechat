@@ -7,7 +7,7 @@
   border-radius: var(--radius); color: var(--text-2); font-size: 14px; font-weight: 600; cursor: pointer;
 }
 .theme-choices label:hover { border-color: var(--border-strong); }
-.theme-choices input, .accent-choices input, .chat-sizes input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.theme-choices input, .accent-choices input, .appearance-options input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .theme-choices label:has(:checked) { border-color: var(--accent); color: var(--accent-strong); box-shadow: inset 0 0 0 1px var(--accent); }
 .theme-choices label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .theme-selected {
@@ -34,12 +34,12 @@
 }
 .preview-received::after { width: 40%; margin-top: 3px; }
 .preview-sent::before { background: var(--bubble-user-text); opacity: .85; width: 60%; margin-left: 20%; }
-.accent-picker, .chat-size-picker {
+.appearance-row {
   display: flex; align-items: center; justify-content: space-between; gap: 4px;
   margin-top: 10px; padding: 6px 7px 6px 15px; border-radius: var(--radius);
   border: 1px solid var(--border); background: var(--surface); font-size: 14px; font-weight: 600;
 }
-.accent-picker > div:first-child span, .chat-size-picker > div:first-child span { display: block; font-size: 13px; color: var(--text-2); font-weight: 450; }
+.appearance-row > div:first-child span { display: block; font-size: 13px; color: var(--text-2); font-weight: 450; }
 .accent-choices { display: flex; align-items: center; gap: clamp(0px, 3vw - 12px, 10px); }
 .accent-choices label { position: relative; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
 .accent-choices label > span {
@@ -49,15 +49,22 @@
 [data-theme="dark"] .accent-choices label > span { background: var(--accent-dark); }
 .accent-choices svg { width: 17px; height: 17px; stroke-width: 3; }
 .accent-choices :checked + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-.accent-choices label:has(:focus-visible), .chat-sizes label:has(:focus-visible) { outline: 2px solid var(--text); border-radius: 12px; }
-.chat-sizes { display: flex; gap: clamp(0px, 2vw - 6px, 5px); }
-.chat-sizes label {
+.accent-choices label:has(:focus-visible), .appearance-options label:has(:focus-visible) { outline: 2px solid var(--text); border-radius: 12px; }
+.appearance-options { display: flex; gap: clamp(0px, 2vw - 6px, 5px); }
+.appearance-options label {
   display: grid; position: relative; place-items: center; cursor: pointer;
   width: clamp(44px, 13vw, 54px); height: 44px; border-radius: 11px; color: var(--text-2);
 }
-.chat-sizes label:has(:checked) { color: var(--accent-text); background: var(--accent); }
+.appearance-options label:has(:checked) { color: var(--accent-text); background: var(--accent); }
+.inbox-density .appearance-options label { display: flex; justify-content: center; gap: 6px; width: auto; padding-inline: 10px; }
+@media (max-width: 365px) {
+  .inbox-density { flex-wrap: wrap; padding: 10px 8px 6px; }
+  .inbox-density > div:first-child { margin-left: 6px; }
+  .inbox-density .appearance-options { width: 100%; }
+  .inbox-density .appearance-options label { flex: 1; }
+}
 @media (hover: hover) {
-  .chat-sizes label:not(:has(:checked)):hover { background: var(--accent-soft); color: var(--accent-strong); }
+  .appearance-options label:not(:has(:checked)):hover { background: var(--accent-soft); color: var(--accent-strong); }
   .accent-choices label:hover span { box-shadow: 0 0 0 4px var(--border); }
 }
 @media (max-width: 365px) {
@@ -67,6 +74,6 @@
 }
 @media (forced-colors: active) {
   .accent-choices label > span { forced-color-adjust: none; }
-  .theme-choices label:has(:checked), .chat-sizes label:has(:checked) { outline: 2px solid Highlight; }
+  .theme-choices label:has(:checked), .appearance-options label:has(:checked) { outline: 2px solid Highlight; }
   .theme-choices label:has(:focus-visible) { outline: 3px dashed Highlight; }
 }

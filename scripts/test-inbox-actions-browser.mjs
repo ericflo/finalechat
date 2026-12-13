@@ -34,6 +34,11 @@ try {
       window.EventSource = class extends EventTarget { close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
     });
+    // Exercise the shortest touch and mouse targets as well as the
+    // detailed rows. Revealing actions must not shift the next thread.
+    if (name === 'narrow' || name === 'desktop') {
+      await page.addInitScript(() => localStorage.setItem('fc.inboxDensity', 'Compact'));
+    }
     const subject = thread('first', 'Release checklist', {
       external_id: 'eagent:1794096000123',
       unread_count: 5, description: 'The tablet and phone checks are complete. Desktop testing is next.',

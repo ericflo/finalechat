@@ -132,12 +132,34 @@ try {
     await page.goto(base + '/');
     await page.locator('.session-mark').first().waitFor();
     await page.locator('.q-free textarea').waitFor();
-    const count = await page.locator('.thread-row').evaluateAll(rows => rows.filter(row => {
+    const visibleRows = () => page.locator('.thread-row').evaluateAll(rows => rows.filter(row => {
       const rect = row.getBoundingClientRect();
       return rect.top >= 0 && rect.bottom <= innerHeight;
     }).length);
+    const count = await visibleRows();
     assert.ok(count >= ({ phone: 6, tablet: 17, desktop: 15 })[name], name + ' fits only ' + count + ' rows');
     await page.screenshot({ path: path.join(shots, name + '-busy.png'), animations: 'disabled' });
+    await page.evaluate(() => localStorage.setItem('fc.inboxDensity', 'Compact'));
+    await page.reload();
+    await page.locator('.compact .session-mark').first().waitFor();
+    await page.locator('.q-free textarea').waitFor();
+    const compactCount = await visibleRows();
+    console.log(name, 'full rows:', count, 'detailed,', compactCount, 'compact');
+    assert.ok(compactCount >= count && compactCount >= ({ phone: 10, tablet: 18, desktop: 15 })[name]);
+    for (const selector of ['.live-text', '.foot-time', '.thread-foot .asked', '.unread-count', '.foot-text.new', '.foot-text.outgoing']) {
+      await page.locator('.compact ' + selector).first().waitFor();
+    }
+    assert.ok(await page.locator('.thread-entry').evaluateAll(entries => entries.every(entry => {
+      const action = entry.querySelector('.thread-actions').getBoundingClientRect();
+      const row = entry.querySelector('.thread-row').getBoundingClientRect();
+      const updates = entry.querySelector('.thread-updates').getBoundingClientRect();
+      return updates.right <= action.left && action.bottom <= row.bottom + 1 &&
+        (!matchMedia('(pointer: coarse)').matches || (action.height >= 44 && row.height >= 44));
+    })), 'compact actions overlap an update or the next row');
+    await page.screenshot({ path: path.join(shots, name + '-compact.png'), animations: 'disabled' });
+    await page.locator('.inbox-tools input').fill('coupon');
+    await page.locator('.thread-summary mark').filter({ hasText: 'coupon' }).first().waitFor();
+    await page.evaluate(() => localStorage.removeItem('fc.inboxDensity'));
     threads = initial;
     await page.reload();
     const rows = page.locator('.thread-row');

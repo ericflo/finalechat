@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useInboxDensity } from "../lib/appearance";
 import { Avatar, ConfirmSheet, Link, Sheet } from "../components/Common";
 import { ProjectShortcuts } from "../components/ProjectShortcuts";
 import { SessionMatch } from "../components/SessionMatch";
@@ -375,10 +376,11 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   const sessionProblem = liveStatus === "unavailable" || liveStatus === "partial";
   const findingSessions = liveStatus === "loading" && !list.length;
 
+  const compact = useInboxDensity() === "Compact" && !match;
   const offset = folded ? 0 : stars.length;
   const previewRows = preview ? Math.ceil(innerHeight / 40) : Infinity;
   const renderRow = (t: Thread, index: number) => index >= previewRows ? null : (
-    <ThreadRow key={t.id} t={t} activeView={view === "live"} match={match} showAgent={showAgent} returned={returned === t.id}
+    <ThreadRow key={t.id} t={t} compact={compact} activeView={view === "live"} match={match} showAgent={showAgent} returned={returned === t.id}
       onMenu={preview ? undefined : () => setRowMenuId(t.id)} selectMode={selectMode} disabled={bulkBusy} selected={selected.has(t.id)}
       onToggleSelect={event => toggleSelectRange(t.id, index, !!event?.shiftKey, list.map(x => x.id))}
       onEnterSelect={() => enterSelect(t.id)}
@@ -865,6 +867,7 @@ function InboxSummary({ questions, unread, working, onReturn, preview }: {
  */
 function ThreadRow({
   t,
+  compact,
   activeView,
   match,
   showAgent,
@@ -877,6 +880,7 @@ function ThreadRow({
   onEnterSelect,
 }: {
   t: Thread;
+  compact: boolean;
   activeView: boolean;
   match: RegExp | null;
   showAgent: boolean;
@@ -1013,7 +1017,10 @@ function ThreadRow({
       if (field) extra = <SessionMatch field={field} pattern={match} />;
     }
   }
-  const className = `thread-row ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
+  // A question may have been followed by a different message. Keep the
+  // summary when the question line is just a count, with no prompt.
+  const hideSummary = compact && !!(foot || draft) && !(needs && (t.preview_sender !== "question" || !t.preview));
+  const className = `thread-row ${compact ? "compact" : ""} ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
   const content = (
     <div className="thread-main">
       <div className="thread-head">
@@ -1021,14 +1028,14 @@ function ThreadRow({
           <div className="thread-name">
             {t.starred && <ThreadStar />}
             <span dir="auto" className="thread-title" title={title}>{highlightMatch(title, match, { before: 16, wide: 94, keepStart: 20 })}</span>
+            {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
           </div>
-          {(agent || session || archivedMatch || t.muted) && (
+          {(agent || session || archivedMatch) && (
             <span className="thread-context">
               {agent && <bdi className="thread-agent" title={agent}>{highlightMatch(agent, match, { before: 7 })}</bdi>}
               {session && <SessionMark relay={relayed} stopping={stopping}
                 status={activeView ? sessionStatus(needs || blocked, liveActivity, relayed) : undefined} />}
               {archivedMatch && <span className="pill muted">Archived</span>}
-              {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
             </span>
           )}
         </div>
@@ -1046,16 +1053,12 @@ function ThreadRow({
           </span>
         </span>
       </div>
-      <div className="thread-updates">
-        <div dir="auto" title={summary || t.preview} className={`thread-summary ${summary ? "" : "is-preview"}`}>
-          {summary ? (
-            highlight(summary)
-          ) : t.preview ? (
-            preview
-          ) : (
-            <em>No messages yet</em>
-          )}
-        </div>
+      <div className="thread-updates" title={hideSummary ? summary || t.preview : undefined}>
+        {!hideSummary && (
+          <div dir="auto" title={summary || t.preview} className={`thread-summary ${summary ? "" : "is-preview"}`}>
+            {summary ? highlight(summary) : t.preview ? preview : <em>No messages yet</em>}
+          </div>
+        )}
         {activeView && !match && <SessionLocation thread={t} />}
         {extra && <div className="thread-match" dir="auto">{extra}</div>}
         {foot && <div className="thread-foot">{foot}</div>}

@@ -10,6 +10,9 @@ export const chatSizes = [
   { label: "Extra large", pixels: 21 },
 ] as const;
 type ChatSize = typeof chatSizes[number];
+export const inboxDensities = ["Detailed", "Compact"] as const;
+type InboxDensity = typeof inboxDensities[number];
+const densityKey = "fc.inboxDensity";
 const key = "fc.appearance";
 const sizeKey = "fc.chatSize";
 const accentKey = "fc.accent";
@@ -44,6 +47,16 @@ function readSize(): ChatSize {
   }
 }
 
+function readDensity(): InboxDensity {
+  try {
+    if (localStorage.getItem(densityKey) === "Compact") return "Compact";
+  } catch {
+    // Fall back to the full inbox when storage is blocked.
+  }
+  return "Detailed";
+}
+
+let density = readDensity();
 let size = readSize();
 let preference = read();
 let accent = readAccent();
@@ -62,8 +75,14 @@ function apply() {
   }
 }
 
-function update(next: Appearance, color: Accent, text: ChatSize = size) {
-  if (preference === next && accent === color && size === text) return;
+function update({ next = preference, color = accent, text = size, rows = density }: {
+  next?: Appearance;
+  color?: Accent;
+  text?: ChatSize;
+  rows?: InboxDensity;
+}) {
+  if (preference === next && accent === color && size === text && density === rows) return;
+  density = rows;
   if (size !== text) window.dispatchEvent(new Event("finalechat:chat-resize"));
   size = text;
   preference = next;
@@ -83,18 +102,23 @@ function save(key: string, value: string | null): boolean {
 }
 
 export function setAppearance(next: Appearance): boolean {
-  update(next, accent);
+  update({ next });
   return save(key, next === "system" ? null : next);
 }
 
 export function setAccent(color: Accent): boolean {
-  update(preference, color);
+  update({ color });
   return save(accentKey, color === "Violet" ? null : color);
 }
 
 export function setChatSize(next: ChatSize): boolean {
-  update(preference, accent, next);
+  update({ text: next });
   return save(sizeKey, next === chatSizes[1] ? null : next.label);
+}
+
+export function setInboxDensity(rows: InboxDensity): boolean {
+  update({ rows });
+  return save(densityKey, rows === "Detailed" ? null : rows);
 }
 
 function subscribe(notify: () => void) {
@@ -114,12 +138,17 @@ export function useChatSize() {
   return useSyncExternalStore(subscribe, () => size);
 }
 
+export function useInboxDensity() {
+  return useSyncExternalStore(subscribe, () => density);
+}
+
 // Apply before React renders, even if the first screen is a direct link.
 apply();
 system.addEventListener("change", () => { if (preference === "system") apply(); });
 window.addEventListener("storage", e => {
-  if (e.key === key) update(read(), accent);
-  else if (e.key === accentKey) update(preference, readAccent());
-  else if (e.key === sizeKey) update(preference, accent, readSize());
-  else if (e.key === null) update(read(), readAccent(), readSize());
+  if (e.key === key) update({ next: read() });
+  else if (e.key === accentKey) update({ color: readAccent() });
+  else if (e.key === sizeKey) update({ text: readSize() });
+  else if (e.key === densityKey) update({ rows: readDensity() });
+  else if (e.key === null) update({ next: read(), color: readAccent(), text: readSize(), rows: readDensity() });
 });

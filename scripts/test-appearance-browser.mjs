@@ -33,14 +33,17 @@ try {
     const now = new Date().toISOString();
     const thread = { id: 'work', title: 'Inbox redesign', agent: 'Codex', meta: {}, unread_count: 0, pending_questions: 0,
       last_activity_at: now, last_read_at: now, created_at: now };
-    const messages = Array.from({ length: 40 }, (_, i) => ({
+    // Even at the smallest type, leave more than a tablet viewport
+    // after m28 so the reading position can be tested away from Latest.
+    const total = 72;
+    const messages = Array.from({ length: total }, (_, i) => ({
       id: 'm'+i, thread_id: 'work', sender: i % 2 ? 'agent' : 'user', origin: i % 2 ? 'token' : 'session',
       body: [
         'Can we jump directly to the chapter about notifications?',
         'The chapter list now shows a title and a start time for each section.',
         'Will the video start playing when I pick a chapter?',
         'Yes. You can also press **Space** to pause and resume.',
-      ][i % 4], format: 'markdown', meta: {}, attachments: [], created_at: new Date(Date.now() - (40 - i) * 120000).toISOString(),
+      ][i % 4], format: 'markdown', meta: {}, attachments: [], created_at: new Date(Date.now() - (total - i) * 120000).toISOString(),
     }));
     await context.route('**/*', route => {
       const req = route.request();
@@ -163,13 +166,29 @@ try {
         [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
       assert.ok(await page.locator('.chat-size-picker').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
+      assert.ok(await page.locator('.inbox-density').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+        [...el.querySelectorAll('label')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44)));
       if (w === 320 && name === 'phone') await capture('small-accent');
     }
+    assert.ok(await radio('Detailed').isChecked());
+    await other.goto(base + '/settings');
+    const rowChoice = label => other.getByRole('radio', { name: label, checked: true }).waitFor({ state: 'attached' });
+    await rowChoice('Detailed');
+    await page.getByText('Compact', { exact: true }).click();
+    await rowChoice('Compact');
+    await capture('compact');
+    await page.reload();
+    assert.ok(await radio('Compact').isChecked());
+    await radio('Compact').press('ArrowLeft');
+    await rowChoice('Detailed');
+    assert.equal(await page.evaluate(() => localStorage.getItem('fc.inboxDensity')), null);
     assert.ok(await radio('Default').isChecked());
     if (name === 'phone') await other.setViewportSize({ width: 320, height: 680 });
     await other.goto(base + '/t/work');
     const draft = other.locator('.composer textarea');
-    const sample = other.locator('#message-m28 .bubble');
+    // The message row is the reading anchor. Its bubble is vertically
+    // centered beside a fixed tap target, and moves inside the row.
+    const sample = other.locator('#message-m28');
     const chooseSize = name => page.locator('.chat-sizes label').filter({ has: radio(name) }).click();
     const checkSize = async pixels => {
       await other.waitForFunction(pixels => {
@@ -203,7 +222,7 @@ try {
     await capture('size');
     await page.reload();
     assert.ok(await radio('Extra large').isChecked());
-    await sample.evaluate(el => el.parentElement.scrollIntoView({ block: 'start' }));
+    await sample.evaluate(el => el.scrollIntoView({ block: 'start' }));
     await other.getByRole('button', { name: 'Jump to latest' }).waitFor();
     const before = await position();
     await radio('Extra large').press('ArrowLeft');
@@ -230,10 +249,13 @@ try {
     await page.evaluate(() => {
       const save = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'fc.appearance' || key === 'fc.accent' || key === 'fc.chatSize') throw new DOMException('Storage disabled', 'QuotaExceededError');
+        if (key === 'fc.appearance' || key === 'fc.accent' || key === 'fc.chatSize' || key === 'fc.inboxDensity') throw new DOMException('Storage disabled', 'QuotaExceededError');
         return save.call(this, key, value);
       };
     });
+    await page.getByText('Compact', { exact: true }).click();
+    await page.getByText(/Inbox rows changed for this tab only/).waitFor();
+    assert.ok(await radio('Compact').isChecked());
     await chooseSize('Large');
     await page.getByText(/Chat text changed for this tab only/).waitFor();
     assert.ok(await radio('Large').isChecked());
@@ -248,6 +270,7 @@ try {
     await check(page, 'dark');
     assert.ok(await radio('Violet').isChecked());
     assert.ok(await radio('System').isChecked());
+    assert.ok(await radio('Detailed').isChecked());
     // The device default remains in effect until explicitly changed.
     // Use a separate conversation tab with an unsent reply.
     const enter = page.getByRole('switch', { name: 'Enter sends replies' });
