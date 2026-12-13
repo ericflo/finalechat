@@ -200,6 +200,61 @@ func (s *Store) ListAttachmentsForMessages(ctx context.Context, userID uuid.UUID
 	return out, rows.Err()
 }
 
+// AttachmentFilter limits the files that have been shared in a thread.
+type AttachmentFilter struct {
+	Kind   string
+	Query  string
+	Cursor *Cursor
+	Limit  int
+}
+
+// SharedAttachments pages visible files by upload time. Keep the separate
+// ListThreadAttachments cleanup query inclusive of pending uploads.
+func (s *Store) SharedAttachments(ctx context.Context, userID, threadID uuid.UUID, f AttachmentFilter) ([]*Attachment, *Cursor, error) {
+	if f.Limit <= 0 || f.Limit > 100 {
+		f.Limit = 48
+	}
+	args := []any{userID, threadID, f.Limit + 1}
+	where := "a.user_id=$1 AND a.thread_id=$2 AND m.deleted_at IS NULL"
+	if f.Cursor != nil {
+		args = append(args, f.Cursor.At, f.Cursor.ID)
+		where += " AND (a.created_at, a.id) < ($4, $5)"
+	}
+	if f.Kind != "" {
+		args = append(args, f.Kind)
+		where += " AND a.kind=$" + itoa(len(args))
+	}
+	if f.Query != "" {
+		args = append(args, "%"+escapeLike(f.Query)+"%")
+		where += " AND a.filename ILIKE $" + itoa(len(args)) + " ESCAPE '\\'"
+	}
+	rows, err := s.pool.Query(ctx, "SELECT "+attachmentColumns+
+		" FROM attachments a JOIN messages m ON m.id=a.message_id AND m.user_id=a.user_id AND m.thread_id=a.thread_id WHERE "+
+		where+" ORDER BY a.created_at DESC, a.id DESC LIMIT $3", args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	out := []*Attachment{}
+	for rows.Next() {
+		a, err := scanAttachment(rows)
+		if err != nil {
+			return nil, nil, err
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	var next *Cursor
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+		last := out[len(out)-1]
+		next = &Cursor{At: last.CreatedAt, ID: last.ID}
+	}
+	return out, next, nil
+}
+
 // ListThreadAttachments returns every attachment in a thread.
 func (s *Store) ListThreadAttachments(ctx context.Context, userID, threadID uuid.UUID) ([]*Attachment, error) {
 	rows, err := s.pool.Query(ctx, "SELECT "+attachmentColumns+" FROM attachments a WHERE a.user_id = $1 AND a.thread_id = $2", userID, threadID)

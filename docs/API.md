@@ -877,6 +877,25 @@ curl -sS https://www.finalechat.com/api/v1/threads/ext:claude-code:7f3a9c2e/mess
  "thread": {"preview": "📎 2 attachments · Here is the screenshot", "preview_sender": "agent", "...": "..."}}
 ```
 
+### GET /threads/{ref}/attachments
+
+Browse attachments on messages in this thread, newest upload first.
+Unsent uploads and files from deleted messages are excluded. The response
+contains an `attachments` array. Use each file’s `message_id` to open its
+message and its `url` to download the original.
+
+| Query | Meaning |
+| --- | --- |
+| `kind` | `image` or `file`. Omit for both. |
+| `q` | A literal substring of the filename, ignoring case. |
+| `limit` | 1 to 100 attachments per page. Defaults to 48. |
+| `cursor` | Pass the previous page’s `next_cursor` with the same filters. Omitted on the last page. |
+
+```bash
+curl -sS 'https://www.finalechat.com/api/v1/threads/ext:claude-code:7f3a9c2e/attachments?kind=image&q=layout' \
+  -H "Authorization: Bearer $FINALECHAT_TOKEN"
+```
+
 ### POST /threads/{ref}/attachments
 
 Uploads files without posting yet, for example when several steps each

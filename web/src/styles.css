@@ -782,8 +782,8 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .viewer-fit { color: #c9c6ff; height: 44px; border-radius: 10px; }
 .viewer-picker { display: none; }
 @container (min-width: 700px) {
-  .viewer-picker { display: flex; gap: 6px; }
-  .viewer-picker button { width: 44px; height: 44px; padding: 2px; border-radius: 9px; border: 2px solid transparent; }
+  .viewer-picker { position: relative; display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .viewer-picker button { flex: none; width: 44px; height: 44px; padding: 2px; border-radius: 9px; border: 2px solid transparent; }
   .viewer-picker img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 5px; }
   .viewer-picker button[aria-current="true"] { border-color: #a49cff; }
   .viewer-picker button:not([aria-current="true"]):not(:hover):not(:focus-visible) { opacity: .64; }

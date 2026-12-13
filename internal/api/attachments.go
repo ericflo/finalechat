@@ -456,6 +456,50 @@ func scratchWritable() bool {
 	return true
 }
 
+// GET /api/v1/threads/{thread}/attachments
+func (s *Server) handleSharedAttachments(w http.ResponseWriter, r *http.Request) {
+	thread, _, err := s.resolveThread(r, false)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	q := r.URL.Query()
+	f := store.AttachmentFilter{Kind: q.Get("kind"), Query: strings.TrimSpace(q.Get("q"))}
+	if f.Kind != "" && f.Kind != store.AttachmentImage && f.Kind != store.AttachmentFile {
+		writeError(w, errValidation("kind must be image or file."))
+		return
+	}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100 {
+			writeError(w, errValidation("limit must be between 1 and 100."))
+			return
+		}
+		f.Limit = n
+	}
+	if v := q.Get("cursor"); v != "" {
+		c, err := store.DecodeCursor(v)
+		if err != nil {
+			writeError(w, errValidation("cursor is invalid."))
+			return
+		}
+		f.Cursor = &c
+	}
+	files, next, err := s.store.SharedAttachments(r.Context(), principalFrom(r.Context()).user.ID, thread.ID, f)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	for _, a := range files {
+		decorateAttachment(a)
+	}
+	resp := map[string]any{"attachments": files}
+	if next != nil {
+		resp["next_cursor"] = next.Encode()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // POST /api/v1/threads/{thread}/attachments
 //
 // Accepts multipart/form-data with one or more file parts, or a raw body

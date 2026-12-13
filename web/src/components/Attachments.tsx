@@ -233,6 +233,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
   const further = here && (!neighbour || settled.has(neighbour.id)) ? items[i + 2 * ahead] : undefined;
   useEffect(() => warm(further), [further]);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -262,6 +263,15 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
       document.body.style.overflow = overflow;
     };
   }, []);
+
+  // A thread gallery can contain many more than one message's eight images.
+  useLayoutEffect(() => {
+    const picker = pickerRef.current;
+    const active = picker?.children[i] as HTMLElement | undefined;
+    if (picker && active && picker.scrollWidth > picker.clientWidth) {
+      picker.scrollLeft = active.offsetLeft - (picker.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [i]);
 
   /** How image `item` sits in the viewer: `fill` is the zoom at which it is
    * as wide as the viewer (more than 1 only for an image much taller than
@@ -526,7 +536,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
                 <IconBack />
               </button>
             </div>
-            <div className="viewer-picker" role="group" aria-label="Choose image">
+            <div ref={pickerRef} className="viewer-picker" role="group" aria-label="Choose image">
               {items.map((image, n) => (
                 <button type="button" key={image.id} aria-label={`Show ${image.filename}`} title={image.filename}
                   aria-current={n === i} onClick={() => jump(n)}>

@@ -104,6 +104,13 @@ export const api = {
     qs.set("limit", String(params.limit ?? 100));
     return request<{ messages: Message[]; has_more: boolean }>("GET", `${base}/threads/${threadId}/messages?${qs}`);
   },
+  sharedAttachments: (threadId: string, params: { kind: "" | Attachment["kind"]; query: string; cursor?: string }, signal: AbortSignal) => {
+    const qs = new URLSearchParams();
+    if (params.kind) qs.set("kind", params.kind);
+    if (params.query) qs.set("q", params.query);
+    if (params.cursor) qs.set("cursor", params.cursor);
+    return request<{ attachments: Attachment[]; next_cursor?: string }>("GET", `${base}/threads/${threadId}/attachments?${qs}`, undefined, { signal });
+  },
   sendMessage: (threadId: string, body: string, attachments: string[] = [], clientKey?: string, routing?: MessageRouting) => {
     // Declares the eagent capability handshake (v1), and in a relay thread
     // who the message is for and when, if the user chose; omitted entirely

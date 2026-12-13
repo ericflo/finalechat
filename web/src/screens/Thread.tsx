@@ -20,6 +20,7 @@ import { ThreadArtifacts } from "./Artifacts";
 import { InspectMessage } from "../components/InspectMessage";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { relayBlocked } from "../lib/inbox";
+import { ThreadFiles } from "../components/ThreadFiles";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
 const itemKey = (it: Item) => (it.kind === "message" ? it.m.id : it.q.id);
@@ -42,6 +43,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const unreadMarker = useStore((s) => s.unreadMarker[id]);
   const [load, setLoad] = useState<ThreadLoad | null>(null);
   const [menu, setMenu] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const hasFiles = useStore(s => s.attachmentsEnabled) || messages?.some(m => m.attachments?.length);
   const [relayMenu, setRelayMenu] = useState(false);
   const [stopOpen, setStopOpen] = useState<false | "stop" | "archive">(false);
   const [renaming, setRenaming] = useState(false);
@@ -312,6 +315,23 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const quoteReply = useCallback((line: string) => composer.current?.quote(line), []);
   const openViewer = useCallback((items: Attachment[], index: number) => setViewing({ items, index }), []);
 
+  const goToFileMessage = (message: string) => {
+    setFilesOpen(false);
+    if (finding) closeFind();
+    // A visible message is already available offline. Older messages use
+    // the same standalone view as a deep link from a notification.
+    const node = document.getElementById(`message-${message}`);
+    if (!node) {
+      navigate(`/t/${id}?m=${encodeURIComponent(message)}`);
+      return;
+    }
+    requestAnimationFrame(() => {
+      node.tabIndex = -1;
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ block: "center" });
+    });
+  };
+
   const loadOlder = async () => {
     const el = document.scrollingElement;
     if (!el || loadingOlder) return;
@@ -374,6 +394,11 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         right={
           <>
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
+            {hasFiles && (
+              <button type="button" className="icon-btn thread-files-link" title="Files and images" aria-label="Files and images" onClick={() => setFilesOpen(true)}>
+                <IconFolder aria-hidden />
+              </button>
+            )}
             <button
               ref={findButton}
               type="button"
@@ -479,8 +504,15 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       {stopOpen && stoppable && <StopSessionSheet session={stoppable} archive={stopOpen === "archive"} onClose={() => setStopOpen(false)} onArchived={() => { if (window.location.pathname === `/t/${id}`) goBack("/"); }} />}
       {viewing && <ImageViewer items={viewing.items} index={viewing.index} onClose={() => setViewing(null)} />}
 
+      {filesOpen && <ThreadFiles thread={id} title={title} onClose={() => setFilesOpen(false)} onMessage={goToFileMessage} />}
+
       {menu && thread && (
         <Sheet onClose={() => setMenu(false)} label="Thread options">
+          {hasFiles && (
+            <button type="button" className="item" onClick={() => { setMenu(false); setFilesOpen(true); }}>
+              <IconFolder /> Files and images
+            </button>
+          )}
           {relay && (
             <button type="button" className="item" onClick={() => { setMenu(false); setRelayMenu(true); }}>
               <IconTerminal /> {relayAgent(relay)} controls

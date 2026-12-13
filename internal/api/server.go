@@ -216,6 +216,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /api/v1/messages/{id}", s.handleGetMessage)
 	authed.HandleFunc("DELETE /api/v1/messages/{id}", s.handleDeleteMessage)
 
+	authed.HandleFunc("GET /api/v1/threads/{thread}/attachments", s.handleSharedAttachments)
 	authed.HandleFunc("POST /api/v1/threads/{thread}/attachments", s.handleUpload)
 	authed.HandleFunc("GET /api/v1/attachments/{id}", s.serveAttachment(""))
 	authed.HandleFunc("HEAD /api/v1/attachments/{id}", s.serveAttachment(""))
