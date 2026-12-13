@@ -240,7 +240,8 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
           </button>
         )}
       </div>
-      <div ref={gallery} className="files-scroll" data-layout={layout} role="region" aria-label="Shared files" tabIndex={0}>
+      <div ref={gallery} className="files-scroll" data-layout={layout} data-search-grid={layout === "grid" ? "" : undefined}
+        role="region" aria-label="Shared files" tabIndex={0}>
         {!cursor && error}
         {!failure && !loading && !files.length && (
           <div className="empty" role="status">

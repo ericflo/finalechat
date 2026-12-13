@@ -90,6 +90,11 @@ function Keyboard() {
       ["Newer match", "Shift", "Enter"],
       ["Close search", "Esc"],
     ] },
+    { title: "Files and images", Icon: IconMaximize, rows: [
+      ["Move between tiles", "Arrows"],
+      ["Preview a focused image", "Hold Space"],
+      ["Browse while holding Space", "←", "→"],
+    ] },
     { title: "Image viewer", Icon: IconMaximize, rows: [
       ["Previous or next image", "←", "→"],
       ["Zoom in or out", "+", "−"],

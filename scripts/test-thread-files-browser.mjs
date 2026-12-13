@@ -222,6 +222,56 @@ try {
     await opened.waitFor();
     await page.keyboard.press('Escape');
     await opened.waitFor({ state: 'hidden' });
+    // Grid arrows follow actual columns and clamp to the nearest tile
+    // in an incomplete row. In a list, arrows still move one file at a time.
+    const focusedFile = () => page.evaluate(() => document.activeElement.closest('article')?.dataset.fileId);
+    await panel.getByRole('searchbox').press('ArrowDown');
+    assert.equal(await focusedFile(), '0');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await focusedFile(), '1');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focusedFile(), {phone:'4', tablet:'5', desktop:'7'}[name]);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focusedFile(), {phone:'7', tablet:'6', desktop:'13'}[name]);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowUp');
+    assert.ok(await panel.getByRole('searchbox').evaluate(el => el === document.activeElement));
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.down('Space');
+    await peek.waitFor();
+    await page.keyboard.press('ArrowRight');
+    await peek.getByText('2 / 12').waitFor();
+    await page.keyboard.press('ArrowRight');
+    await peek.getByText('3 / 12').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await peek.getByText('2 / 12').waitFor();
+    await peek.locator('.peek-image').evaluate(img => img.decode());
+    await capture('peek-keys');
+    await page.keyboard.up('Space');
+    await peek.waitFor({ state: 'detached' });
+    assert.equal(await opened.count(), 0);
+    assert.equal(await focusedFile(), '0', 'hold preview preserves the starting tile');
+    await page.keyboard.down('Space');
+    await peek.waitFor();
+    await page.keyboard.press('Escape');
+    await peek.waitFor({ state: 'detached' });
+    await page.keyboard.up('Space');
+    assert.equal(await opened.count(), 0, 'Escape cancels the hold');
+    assert.equal(await focusedFile(), '0');
+    // A quick Space + Right can start browsing before the hold delay.
+    await page.keyboard.down('Space');
+    await page.keyboard.press('ArrowRight');
+    await peek.getByText('2 / 12').waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.up('Space');
+    await opened.getByText('2 / 12').waitFor();
+    await page.keyboard.press('Escape');
+    await opened.waitFor({ state: 'hidden' });
+    assert.equal(await focusedFile(), '0');
+    await page.keyboard.press('Space');
+    await opened.waitFor();
+    await page.keyboard.press('Escape');
+    await opened.waitFor({ state: 'hidden' });
     // Select two files across searches and layouts. Closing the comparison
     // returns to the pair, and removal elsewhere clears only the affected slot.
     const pairSearch = panel.getByRole('searchbox');
@@ -329,6 +379,8 @@ try {
       assert.ok(await focused(field));
       await field.press('ArrowDown');
       assert.ok(await focused(button('Open Design review.png')));
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focusedFile(), '1');
       await page.keyboard.press('End');
       assert.ok(await focused(grid.last().locator('.file-tile')));
       await page.keyboard.press('Escape');

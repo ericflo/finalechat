@@ -17,6 +17,7 @@
   display: flex; align-items: center; gap: 14px; max-width: 100%; font-size: 14px; font-weight: 600;
 }
 .peek-caption > span { flex: none; font-variant-numeric: tabular-nums; font-size: 13px; color: #ffffffbf; }
+@media (max-width: 600px) { .peek-tip { display: none; } }
 .peek-strip { position: absolute; display: flex; transform: translateY(-50%); }
 .peek-strip span { flex: none; display: grid; place-items: center; opacity: .65; }
 .peek-strip img { height: 42px; width: 47px; object-fit: cover; border-radius: 7px; }

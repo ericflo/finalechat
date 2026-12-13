@@ -5,7 +5,8 @@ import { FileName } from "./FileName";
 import "./file-peek.css";
 
 const step = 54;
-type Preview = { index: number; start: number; x: number; y: number; width: number; height: number };
+const holdMs = 350;
+type Preview = { index: number; start: number; x: number; y: number; width: number; height: number; keyboard?: boolean };
 
 // Skimming past a tile should only cost its thumbnail. Upgrade once the
 // reader pauses, keeping that thumbnail if the display copy is offline.
@@ -23,19 +24,23 @@ function PreviewImage({ file }: { file: Attachment }) {
 
 export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElement | null>; images: Attachment[] }) {
   const suppress = useRef(false);
+  const heldSpace = useRef<HTMLButtonElement | null>(null);
   const [peek, setPeek] = useState<Preview | null>(null);
   useLayoutEffect(() => {
     const list = gallery.current!;
     const panel = list.closest("dialog")!;
     let stop: (() => void) | undefined;
+    let keyboard: { tile: HTMLButtonElement; index: number } | null = null;
     const cancel = () => {
       if (!stop) return;
       stop();
       stop = undefined;
+      keyboard = null;
       setPeek(null);
     };
     const press = (e: PointerEvent) => {
       if (!e.isPrimary) return;
+      cancel();
       suppress.current = false;
       if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const tile = dragOrigin(e)?.closest<HTMLButtonElement>("button[data-peek]");
@@ -48,7 +53,7 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
         const x = e.clientX - box.left;
         const y = e.clientY - box.top;
         setPeek({ start, index: start, x, y, width: box.width, height: box.height });
-      }, 350);
+      }, holdMs);
       const detach = listenForDrag(e, move => {
         const dx = move.clientX - e.clientX;
         if (!suppress.current) {
@@ -69,12 +74,49 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
         suppress.current = false;
       }
     };
-    const menu = (e: MouseEvent) => { if (stop) e.preventDefault(); };
+    const menu = (e: MouseEvent) => { if (stop && !keyboard) e.preventDefault(); };
+    const showKeyboard = () => {
+      if (!keyboard) return;
+      const { tile, index } = keyboard;
+      heldSpace.current = tile;
+      const { width, height } = panel.getBoundingClientRect();
+      setPeek({ start: index, index, x: width / 2, y: height - 42, width, height, keyboard: true });
+    };
     const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
       if (e.key === "Escape" && stop) {
         e.preventDefault();
-        cancel();
+        return cancel();
       }
+      if (e.shiftKey || e.metaKey || e.altKey || e.ctrlKey) return;
+      if (keyboard && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        const next = keyboard.index + (e.key === "ArrowRight" ? 1 : -1);
+        if (images[next]) keyboard.index = next;
+        return showKeyboard();
+      }
+      if (keyboard && e.key === "Enter") {
+        // Keep focus on the starting tile when the full viewer closes.
+        e.preventDefault();
+        const tile = list.querySelector<HTMLButtonElement>(`button[data-peek="${keyboard.index}"]`);
+        cancel();
+        tile?.click();
+        return;
+      }
+      if (e.key !== " " || e.repeat || stop || !(e.target instanceof HTMLButtonElement) ||
+          !list.contains(e.target) || !e.target.hasAttribute("data-peek")) return;
+      keyboard = { tile: e.target, index: Number(e.target.dataset.peek) };
+      heldSpace.current = null;
+      const timer = window.setTimeout(showKeyboard, holdMs);
+      stop = () => window.clearTimeout(timer);
+    };
+    // A short Space keeps the button's normal activation. A preview
+    // consumes the release even if Escape already dismissed it.
+    const release = (e: KeyboardEvent) => {
+      if (e.key !== " ") return;
+      if (heldSpace.current === e.target) e.preventDefault();
+      heldSpace.current = null;
+      if (keyboard) cancel();
     };
     const controller = new AbortController();
     const { signal } = controller;
@@ -82,7 +124,11 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
     list.addEventListener("click", click, { capture: true, signal });
     list.addEventListener("contextmenu", menu, { signal });
     list.addEventListener("scroll", cancel, { signal });
+    list.addEventListener("focusout", () => { if (keyboard) cancel(); }, { signal });
+    window.addEventListener("blur", cancel, { signal });
+    window.addEventListener("resize", cancel, { signal });
     window.addEventListener("keydown", key, { capture: true, signal });
+    window.addEventListener("keyup", release, { capture: true, signal });
     return () => { controller.abort(); cancel(); };
   }, [gallery, images]);
 
@@ -91,12 +137,13 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
   const { start, index, x, y, width, height } = peek;
   const first = Math.max(0, start - Math.ceil(x / step));
   return (
-    <div className="file-peek" aria-hidden="true">
+    <div className="file-peek" aria-hidden={!peek.keyboard}>
       <div className="peek-frame" style={y > height / 2 ? { bottom: height - y + 42 } : { top: y + 42 }}>
         <PreviewImage key={file.id} file={file} />
-        <div className="peek-caption">
+        <div className="peek-caption" role="status">
           <FileName name={file.filename} compact match={null} />
           <span>{index + 1} / {images.length}</span>
+          {peek.keyboard && <span className="peek-tip" aria-hidden>← → Browse · ↵ Open</span>}
         </div>
       </div>
       <div className="peek-strip" style={{ top: y, left: x + (first - start - .5) * step }}>
