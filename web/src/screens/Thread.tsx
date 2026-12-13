@@ -465,16 +465,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   }
 
   const title = thread?.title || thread?.agent || "Thread";
-  const who = thread?.title && thread.agent ? thread.agent : thread?.external_id ? <span style={{ fontFamily: "var(--mono)" }}>{thread.external_id}</span> : undefined;
-  // The relay badge below names a relayed agent; this says the session runs.
-  const subtitle = session ? (
-    <span className="sub-session">
-      {who}
-      <SessionMark relay={null} stopping={stopping} />
-    </span>
-  ) : (
-    who
-  );
+  const agent = thread?.title && thread.agent;
+  const who = agent || thread?.external_id;
 
   return (
     <div className="page thread-page">
@@ -483,14 +475,19 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         title={
           thread ? (
             <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
-              {thread.starred && <ThreadStar />}
-              <span dir="auto">{title}</span>
-              {thread.muted && <IconBellOff aria-label="Muted" />}
+              <span dir="auto" className="thread-name">{title}</span>
               <IconChevron aria-hidden />
+              {(who || session || thread.starred || thread.muted) && (
+                <small className="thread-byline">
+                  {who && <bdi className={agent ? undefined : "thread-external"}>{who}</bdi>}
+                  {thread.starred && <ThreadStar />}
+                  {thread.muted && <IconBellOff aria-label="Muted" />}
+                  {session && <SessionMark relay={null} stopping={stopping} />}
+                </small>
+              )}
             </button>
           ) : title
         }
-        subtitle={subtitle}
         backTo={backTo}
         onBackHold={() => setSwitching(true)}
         right={

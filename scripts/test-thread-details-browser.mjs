@@ -47,7 +47,7 @@ try {
       };
     });
     let fail = false;
-    let thread = { ...original };
+    let thread = { ...original, muted: true, starred: true };
     const writes = [];
     let release;
     const update = async patch => {
@@ -65,6 +65,10 @@ try {
       const p = url.pathname.slice('/api/v1'.length);
       if (p === '/auth/status') return json({ authenticated: true, user: account, attachments_enabled: true });
       if (p === '/me') return json({ user: account, counts: {}, attachments_enabled: true });
+      if (p === '/threads/thread/artifacts') return json({ artifacts: [
+        { id: 'archive', key: 'session', thread_id: thread.id, title: 'Review', current_revision_id: 'revision' },
+      ] });
+      if (p === '/live-sessions') return json({ sessions: [{ thread_id: thread.id, resource_id: 'session', label: 'Codex' }] });
       if (p === '/threads') return json({ threads: [thread] });
       if (p === '/threads/thread' && req.method() === 'PATCH') {
         const patch = req.postDataJSON();
@@ -88,12 +92,36 @@ try {
     };
     await page.goto(base + '/t/thread');
     await page.locator('#message-m0').waitFor();
+    await page.getByRole('button', { name: 'Session explorer' }).waitFor();
+    const header = page.locator('.topbar-inner');
+    await header.locator('.session-mark').waitFor();
     await capture('header');
+    const crowded = async () => {
+      assert.ok(await header.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const title = el.querySelector('.thread-heading');
+        return box.height === 56 && el.scrollWidth <= el.clientWidth && title.clientHeight >= 44 &&
+          [...el.querySelectorAll('button')].every(node => {
+            const b = node.getBoundingClientRect();
+            return !b.width || (b.top >= box.top && b.bottom <= box.bottom && b.left >= box.left && b.right <= box.right);
+          });
+      }), 'all controls stay in one row');
+    };
+    await crowded();
+    if (name === 'phone') {
+      for (const [w, h] of [[320, 640], [360, 800], [430, 900], [680, 320], [width, height]]) {
+        await page.setViewportSize({width: w, height: h});
+        await crowded();
+        const nameBox = await header.locator('.thread-name').boundingBox();
+        if (w <= 390) assert.ok(nameBox.height > 30 && nameBox.width > 75, 'long title has two lines');
+        if (w !== width) await capture('header-' + w);
+      }
+    }
     const details = page.getByRole('dialog', { name: 'Thread details' });
     const detail = name => details.getByRole('button', { name, exact: true });
     const titleButton = page.getByTitle('Thread details', { exact: true });
     const noOverflow = async el => assert.ok(await el.evaluate(n => n.scrollWidth <= n.clientWidth + 1), 'horizontal overflow');
-    await titleButton.click();
+    await header.locator('.thread-byline').click();
     await details.waitFor();
     await noOverflow(details);
     await capture('details');
