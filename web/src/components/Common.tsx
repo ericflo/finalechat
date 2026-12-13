@@ -1,4 +1,4 @@
-import { Component, useEffect, useRef, useState, type ErrorInfo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useState, type ErrorInfo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { linkSegments } from "../lib/links";
 import { onLinkClick } from "../lib/router";
 import { dismissToast, toast, useStore } from "../lib/store";
@@ -228,11 +228,33 @@ function sheetControls(root: HTMLElement) {
 /** Bottom sheet: locks the page behind it, traps focus, restores it on close.
  * A sheet opened by a long press ignores the click that the finger's lift
  * produces, so the gesture can neither dismiss it nor pick an item. */
-export function Sheet({ onClose, children, label, className = "" }: { onClose: () => void; children: ReactNode; label?: string; className?: string }) {
+export function Sheet({ onClose, children, label, className = "", fitKeyboard = false }: { onClose: () => void; children: ReactNode; label?: string; className?: string; fitKeyboard?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [armed, setArmed] = useState(false);
+
+  // On touch devices the keyboard can resize only the visual viewport.
+  // Leave browser pinch zoom alone.
+  useLayoutEffect(() => {
+    const backdrop = ref.current?.parentElement;
+    const viewport = window.visualViewport;
+    if (!fitKeyboard || !backdrop || !viewport) return;
+    const fit = () => {
+      if (viewport.scale !== 1) return;
+      backdrop.style.height = viewport.height + "px";
+      backdrop.style.top = viewport.offsetTop + "px";
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+      backdrop.style.removeProperty("height");
+      backdrop.style.removeProperty("top");
+    };
+  }, [fitKeyboard]);
 
   useEffect(() => {
     if (armed) return;

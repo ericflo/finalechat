@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { useCodeActions } from "../components/CodeReader";
+import { useMarkdownActions } from "../components/MarkdownActions";
 import { CopyButton, Sheet } from "../components/Common";
 import { IconBook, IconClose, IconSearch } from "../components/Icons";
 import { TopBar } from "../components/TopBar";
@@ -145,14 +145,14 @@ function Reader({ path, title }: { path: string; title: string }) {
 
 // Don't replace the document (or lose a selection) when the reader scrolls.
 const DocumentBody = memo(function DocumentBody({ html }: { html: string }) {
-  const code = useCodeActions();
-  return <>{code.reader}<div className="md" onClick={e => {
+  const markdown = useMarkdownActions();
+  return <>{markdown.reader}<div className="md" onClick={e => {
     const anchor = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]:not([target])');
     if (anchor) {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       jump(anchor.hash);
-    } else code.onClick(e);
+    } else markdown.onClick(e);
   }} dangerouslySetInnerHTML={{ __html: html }} /></>;
 });
 

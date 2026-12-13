@@ -1,5 +1,5 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useCodeActions } from "./CodeReader";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useMarkdownActions } from "./MarkdownActions";
 import { formatMarkdown, type Format } from "../lib/formatting";
 import { renderMarkdown } from "../lib/markdown";
 import { Avatar, Sheet } from "./Common";
@@ -38,11 +38,11 @@ type Props = {
 };
 
 function DraftPreview({ text }: { text: string }) {
-  const code = useCodeActions();
+  const markdown = useMarkdownActions();
   const source = useDeferredValue(text.trim());
   const html = useMemo(() => renderMarkdown(source, "draft"), [source]);
   return source ? (
-    <>{code.reader}<div className="md" onClick={code.onClick} dangerouslySetInnerHTML={{ __html: html }} /></>
+    <>{markdown.reader}<div className="md" onClick={markdown.onClick} dangerouslySetInnerHTML={{ __html: html }} /></>
   ) : <p className="preview-empty">Your formatted reply will appear here.</p>;
 }
 
@@ -88,28 +88,8 @@ export function ReplyEditor({ recipient, text, files, selection, onChange, onClo
     el.setSelectionRange(selection.start, selection.end);
   }, [selection]);
 
-  // On touch devices the keyboard can resize only the visual viewport.
-  // Leave browser pinch zoom alone.
-  useLayoutEffect(() => {
-    const backdrop = input.current?.closest<HTMLElement>(".sheet-backdrop");
-    const viewport = window.visualViewport;
-    if (!backdrop || !viewport) return;
-    const fit = () => {
-      if (viewport.scale !== 1) return;
-      backdrop.style.height = viewport.height + "px";
-      backdrop.style.top = viewport.offsetTop + "px";
-    };
-    fit();
-    viewport.addEventListener("resize", fit);
-    viewport.addEventListener("scroll", fit);
-    return () => {
-      viewport.removeEventListener("resize", fit);
-      viewport.removeEventListener("scroll", fit);
-    };
-  }, []);
-
   return (
-    <Sheet label="Edit reply" className="reply-editor" onClose={close}>
+    <Sheet fitKeyboard label="Edit reply" className="reply-editor" onClose={close}>
       <div className="editor-heading">
         <Avatar name={recipient} small />
         <div className="editor-title">

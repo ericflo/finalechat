@@ -34,7 +34,7 @@ function reveal(id: string, question: boolean, pattern: RegExp) {
   const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
   let range: Range | undefined;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.parentElement?.closest(".message-footer, .code-head, .q-actions")) continue;
+    if (node.parentElement?.closest(".message-footer, .code-head, .table-head, .q-actions")) continue;
     const found = pattern.exec(node.textContent ?? "");
     if (!found) continue;
     range = document.createRange();
@@ -44,11 +44,19 @@ function reveal(id: string, question: boolean, pattern: RegExp) {
   }
   if (range && typeof Highlight !== "undefined" && CSS.highlights) CSS.highlights.set("thread-hit", new Highlight(range));
   if (range) {
-    const scroller = range.startContainer.parentElement?.closest("pre, .screen-text");
+    const match = range.startContainer.parentElement;
+    const scroller = match?.closest("pre, .screen-text, .table-scroll");
     if (scroller) {
       const rect = range.getBoundingClientRect();
       const bounds = scroller.getBoundingClientRect();
-      scroller.scrollLeft += rect.left - bounds.left - bounds.width / 3;
+      // A table's sticky first column covers the left side of the viewport.
+      const cell = match?.closest("td, th");
+      const first = cell?.parentElement?.firstElementChild;
+      if (first && first === cell) scroller.scrollLeft = 0;
+      else {
+        const inset = first?.getBoundingClientRect().width ?? 0;
+        scroller.scrollLeft += rect.left - bounds.left - inset - (bounds.width - inset) / 3;
+      }
       scroller.scrollTop += rect.top - bounds.top - bounds.height / 2;
     }
   }

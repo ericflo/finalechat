@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useCodeActions } from "../components/CodeReader";
+import { useMarkdownActions } from "../components/MarkdownActions";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { BookmarkButton } from "../components/BookmarkButton";
 import { ReplyExtras } from "../components/ReplyExtras";
@@ -88,7 +88,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     return () => window.removeEventListener("keydown", shortcut);
   }, [id, finding]);
   const [hasArtifacts, setHasArtifacts] = useState(false);
-  const code = useCodeActions();
+  const markdown = useMarkdownActions();
   const focusedMessage = useLinkedMessage(id, highlightMessage);
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -426,8 +426,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             ) : null} />
         ) : null}
       />
-      {code.reader}
-      <div ref={listRef} className="messages" onClick={code.onClick}>
+      {markdown.reader}
+      <div ref={listRef} className="messages" onClick={markdown.onClick}>
         {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
             <LinkedMessage
               key={focusedMessage.id}
@@ -764,9 +764,9 @@ function ReplyButton({ onReply, fallback, label }: { onReply: (quote: string) =>
     const selected = body && selection && body.contains(selection.anchorNode) && body.contains(selection.focusNode)
       ? selection.toString().trim()
       : "";
-    // A code block's header contains its language and a Copy control.
+    // Keep the block toolbar out of a quote.
     const first = body?.firstElementChild;
-    const rendered = first?.matches(".code-block") ? first.querySelector("pre")?.innerText : body?.innerText;
+    const rendered = first?.matches(".code-block, .table-block") ? first.querySelector<HTMLElement>("pre, table")?.innerText : body?.innerText;
     const source = selected || rendered?.trim().split("\n", 1)[0] || fallback;
     const chars = Array.from(source.replace(/\s+/g, " ").trim());
     if (!chars.length) return;

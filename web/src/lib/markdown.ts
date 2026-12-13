@@ -46,18 +46,45 @@ function remember(key: string, value: string): string {
   return value;
 }
 
+const expandIcon = '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3h5v5m0-5-5.5 5.5M8 17H3v-5m0 5 5.5-5.5"/></svg>';
+
 /** The controls stay put while a wide snippet scrolls. */
 function decorateCode(html: string, documentMode: boolean): string {
   if (!html.includes("<pre>")) return html;
   // The docs already wrap on narrow screens.
   const wrap = documentMode ? "" : '<button type="button" class="code-wrap" aria-pressed="false" aria-label="Wrap lines" title="Wrap lines">Wrap</button>';
-  const expand = '<button type="button" class="code-expand" aria-label="Expand code" title="Expand code" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3h5v5m0-5-5.5 5.5M8 17H3v-5m0 5 5.5-5.5"/></svg></button>';
+  const expand = `<button type="button" class="code-expand" aria-label="Expand code" title="Expand code" aria-haspopup="dialog">${expandIcon}</button>`;
   return html
     .replace(/<pre>(?:<code(?: class="language-([\w+.#-]+)")?>)?/g, (m, lang: string | undefined) => {
       const chip = lang ? `<span class="code-lang">${escapeHTML(lang)}</span>` : "<span></span>";
       return `<div class="code-block" dir="ltr"><div class="code-head">${chip}${wrap}<button type="button" class="code-copy" aria-label="Copy code">Copy</button>${expand}</div>${m}`;
     })
     .replace(/<\/pre>/g, "</pre></div>");
+}
+
+/** Keep complex HTML tables intact. Only a rectangular table with one
+ * header row can be read unambiguously as a list of labeled records. */
+function decorateTables(fragment: DocumentFragment | null): string {
+  if (!fragment) return "";
+  const template = document.createElement("template");
+  template.content.append(fragment);
+  for (const table of template.content.querySelectorAll("table")) {
+    const columns = table.tHead?.rows[0]?.cells.length;
+    const rows = table.rows.length - 1;
+    if (!columns || !rows || table.tHead?.rows.length !== 1 || table.tFoot || table.caption ||
+        table.querySelector("table, [colspan], [rowspan], pre") || table.parentElement?.closest("table") ||
+        Array.from(table.rows).some(row => row.cells.length !== columns)) continue;
+    const block = document.createElement("div");
+    block.className = "table-block";
+    block.dir = "ltr";
+    block.innerHTML = `<div class="table-head">
+      <span>${rows} ${rows === 1 ? "row" : "rows"} · ${columns} ${columns === 1 ? "column" : "columns"}</span>
+      <button type="button" aria-label="Expand table" aria-haspopup="dialog">${expandIcon} Expand</button>
+    </div><div class="table-scroll" role="region" aria-label="Table" tabindex="0"></div>`;
+    table.replaceWith(block);
+    block.lastElementChild!.append(table);
+  }
+  return template.innerHTML;
 }
 
 // marked labels fenced code with class="language-…", which decorateCode and
@@ -76,7 +103,7 @@ export function renderMarkdown(source: string, mode: "message" | "document" | "d
   } catch {
     html = escapeHTML(source);
   }
-  const clean = DOMPurify.sanitize(html, {
+  const config = {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ["style", "form", "input", "button", "iframe", "object", "embed"],
     // An inline style could paint over the whole app (a fake login, say), and
@@ -86,7 +113,10 @@ export function renderMarkdown(source: string, mode: "message" | "document" | "d
     // Previewing an unsent draft must not load a remote resource.
     FORBID_ATTR: ["style", "class", "id", ...(mode === "draft" ? ["src", "srcset", "poster", "background"] : [])],
     ADD_ATTR: ["target"],
-  });
+  };
+  const clean = mode !== "document" && html.includes("<table>")
+    ? decorateTables(DOMPurify.sanitize(html, { ...config, RETURN_DOM_FRAGMENT: true }))
+    : DOMPurify.sanitize(html, config);
   // Avoid keeping a copy of every keystroke in the rendered message cache.
   const result = decorateCode(clean, mode === "document");
   return mode === "draft" ? result : remember(key, result);

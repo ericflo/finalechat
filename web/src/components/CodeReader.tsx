@@ -1,45 +1,9 @@
-import { memo, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import { onMessageRemoved } from "../lib/store";
-import { CopyButton, Sheet, copyCode } from "./Common";
+import { memo, useMemo, useState } from "react";
+import { CopyButton, Sheet } from "./Common";
 import { IconClose, IconMinus, IconPlus, IconTerminal } from "./Icons";
 import "./code-reader.css";
 
-type Snippet = { language: string; text: string; source?: string };
-
-// Markdown is sanitized before the toolbar is added. Read only plain
-// text from the rendered block, never move HTML into a separate surface.
-export function useCodeActions() {
-  const [snippet, setSnippet] = useState<Snippet | null>(null);
-  useEffect(() => {
-    if (!snippet?.source) return;
-    return onMessageRemoved((_thread, id) => {
-      if (snippet.source === `message-${id}`) setSnippet(null);
-    });
-  }, [snippet]);
-  const onClick = (e: React.MouseEvent) => {
-    const button = (e.target as Element).closest<HTMLButtonElement>(".code-head button");
-    const block = button?.closest(".code-block");
-    const pre = block?.querySelector("pre");
-    if (!button || !pre || !block) return;
-    if (button.classList.contains("code-wrap")) {
-      const wrap = button.getAttribute("aria-pressed") !== "true";
-      button.setAttribute("aria-pressed", String(wrap));
-      if (wrap) pre.scrollLeft = 0;
-    } else if (button.classList.contains("code-expand")) {
-      button.focus({ preventScroll: true });
-      setSnippet({
-        language: block.querySelector(".code-lang")?.textContent || "Code",
-        text: pre.textContent ?? "",
-        source: block.closest(".msg")?.id,
-      });
-    } else void copyCode(e);
-  };
-  const reader = snippet && createPortal(
-    <CodeReader snippet={snippet} onClose={() => setSnippet(null)} />, document.body,
-  );
-  return { onClick, reader };
-}
+type Snippet = { language: string; text: string };
 
 // Number the original lines, including empty ones. Pseudo-elements keep
 // the numbers out of selections. Avoid thousands of nodes for a large log.
@@ -52,7 +16,7 @@ const Lines = memo(function Lines({ text, count }: { text: string; count: number
   )}</code>;
 });
 
-function CodeReader({ snippet, onClose }: { snippet: Snippet; onClose: () => void }) {
+export function CodeReader({ snippet, onClose }: { snippet: Snippet; onClose: () => void }) {
   const { language, text } = snippet;
   const [size, setSize] = useState(15);
   const [wrap, setWrap] = useState(true);
