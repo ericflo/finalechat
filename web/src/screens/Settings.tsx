@@ -5,6 +5,7 @@ import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconLogout, Icon
 import { PasswordField } from "../components/PasswordField";
 import { NotificationDevices } from "../components/NotificationDevices";
 import { AppearancePicker } from "../components/AppearancePicker";
+import { ShortcutButton } from "../components/ShortcutGuide";
 import { TopBar } from "../components/TopBar";
 import { getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
 import { navigate } from "../lib/router";
@@ -112,6 +113,7 @@ function HelpSettings() {
     <>
       <h2 className="section-title">Getting started</h2>
       <div className="card settings-list">
+        <ShortcutButton />
         <Link href="/homepage#sample" className="setting link">
           <div className="label"><IconInbox aria-hidden />Try the sample inbox</div>
           <IconChevron className="chev" />

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { IconClose, IconSearch } from "../components/Icons";
 import { MessageResults } from "../components/MessageResults";
 import { TopBar } from "../components/TopBar";
@@ -24,17 +25,7 @@ export function MessageSearchScreen() {
   const load = useRef<() => void>(() => {});
   const count = result.messages.length;
 
-  useEffect(() => {
-    const shortcut = (e: KeyboardEvent) => {
-      if (!e.isComposing && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        field.current?.focus();
-        field.current?.select();
-      }
-    };
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  useSearchShortcut(field);
 
   useLayoutEffect(() => {
     setResult(empty);

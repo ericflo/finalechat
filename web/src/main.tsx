@@ -16,6 +16,7 @@ import { Inbox } from "./screens/Inbox";
 import { AgentsScreen } from "./screens/Agents";
 import { SettingsScreen } from "./screens/Settings";
 import { ThreadSidebar } from "./components/ThreadSidebar";
+import { ShortcutGuide } from "./components/ShortcutGuide";
 import { ThreadScreen } from "./screens/Thread";
 import { ArtifactScreen } from "./screens/Artifacts";
 import { ResourceSettingsScreen } from "./screens/Connectors";
@@ -72,6 +73,11 @@ function App() {
   // standalone forms need to move when the account becomes available.
   if (path === "/login" || path === "/register") return <AuthRedirect destination={authDestination(route)} />;
 
+  return <ShortcutGuide route={route}><SignedIn route={route} /></ShortcutGuide>;
+}
+
+function SignedIn({ route }: { route: ReturnType<typeof useRoute> }) {
+  const path = route.path;
   const artifact = match("/t/:thread/artifacts/:id", path);
   if (artifact) return <ErrorBoundary key={artifact.id}><ArtifactScreen id={artifact.id!} thread={artifact.thread!} selectedRevision={route.search.get("revision")} selectedViewer={route.search.get("viewer")} initialAnchor={route.search.get("anchor")} surface={route.search.get("surface")} /></ErrorBoundary>;
   const resource = match("/settings/resources/:id", path);

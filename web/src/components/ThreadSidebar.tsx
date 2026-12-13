@@ -1,6 +1,7 @@
 import { useWideLayout } from "../lib/useWideLayout";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
+import { ShortcutButton } from "./ShortcutGuide";
 import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
@@ -56,7 +57,10 @@ export function ThreadSidebar({ current }: { current: string }) {
         {button}
       </div>
       <RecentThreads current={current} query={query} onQuery={setQuery} />
-      <Link href="/" className="sidebar-inbox"><IconInbox aria-hidden="true" /> Open inbox <IconChevron aria-hidden="true" /></Link>
+      <div className="sidebar-footer">
+        <Link href="/" className="sidebar-inbox"><IconInbox aria-hidden="true" /> Open inbox <IconChevron aria-hidden="true" /></Link>
+        <ShortcutButton compact />
+      </div>
     </nav>
   );
 }

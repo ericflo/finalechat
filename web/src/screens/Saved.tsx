@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { MessageResults } from "../components/MessageResults";
 import { Link } from "../components/Common";
 import { IconBookmark, IconClose, IconSearch } from "../components/Icons";
@@ -32,16 +33,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
       rememberSearch(key, query, previous.query.trim() === term ? previous.count : 0);
     }
   }, [key, query, term]);
-  useEffect(() => {
-    const shortcut = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "k") return;
-      e.preventDefault();
-      search.current?.focus();
-      search.current?.select();
-    };
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  useSearchShortcut(search);
 
   useLayoutEffect(() => {
     const controller = new AbortController();

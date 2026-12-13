@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchShortcut } from "./useSearchShortcut";
 import { threadSummary, type InboxView } from "./inbox";
 import { historyEntryKey } from "./router";
 import { loadMoreThreads, searchThreads, useStore } from "./store";
@@ -75,18 +76,7 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
     }
   };
 
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
-      if (!searchInput.current || document.querySelector('[role="dialog"]')) return;
-      event.preventDefault();
-      searchInput.current.focus();
-      searchInput.current.select();
-    };
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  useSearchShortcut(searchInput);
 
   // A literal pattern for both filtering and marking visible text. The server
   // can also match text using the database's case folding rules.

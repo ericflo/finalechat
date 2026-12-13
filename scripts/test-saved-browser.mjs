@@ -105,6 +105,14 @@ try {
     const actions = page.getByRole('group', { name: 'Message actions' });
     const save = button('Save message');
     await actions.waitFor();
+    if (name === 'desktop') {
+      await button('Shortcuts and gestures').click();
+      const dialog = page.getByRole('dialog', { name: 'Shortcuts and gestures' });
+      await dialog.waitFor();
+      await capture('shortcuts');
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
+    }
     await page.mouse.move(width - 2, 2);
     const position = await save.boundingBox();
     const hover = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))').matches);
@@ -166,6 +174,13 @@ try {
     assert.equal(await rows.count(), 7);
     await page.locator('main[aria-busy="false"]').waitFor();
     assert.equal(await rows.count(), 7);
+    await page.keyboard.press('?');
+    const guide = page.getByRole('dialog', { name: 'Shortcuts and gestures' });
+    await guide.waitFor();
+    await page.keyboard.press('Control+k');
+    assert.ok(await guide.evaluate(el => el.contains(document.activeElement)), 'search cannot take focus from a dialog');
+    await page.keyboard.press('Escape');
+    await guide.waitFor({ state: 'detached' });
     await page.keyboard.press('Control+k');
     assert.ok(await field.evaluate(el => document.activeElement === el));
     await field.fill('tablet.png');

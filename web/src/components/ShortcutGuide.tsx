@@ -1,0 +1,156 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Route } from "../lib/router";
+import { Sheet } from "./Common";
+import { IconBack, IconBookmark, IconCheck, IconChevron, IconClose, IconInbox, IconKeyboard, IconMaximize, IconPhone, IconReply, IconSearch, IconSelect, IconSend } from "./Icons";
+import { SwipeReply } from "./SwipeReply";
+import "./shortcuts.css";
+
+type Mode = "keyboard" | "touch";
+const OpenGuide = createContext<() => void>(() => {});
+
+export function ShortcutGuide({ route, children }: { route: Route; children: ReactNode }) {
+  const [mode, setMode] = useState<Mode | null>(null);
+  useEffect(() => setMode(null), [route]);
+  useEffect(() => {
+    const open = (e: KeyboardEvent) => {
+      if (e.key !== "?" || e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role=textbox]"))) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return;
+      e.preventDefault();
+      setMode("keyboard");
+    };
+    window.addEventListener("keydown", open);
+    return () => window.removeEventListener("keydown", open);
+  }, []);
+  const close = () => setMode(null);
+  return (
+    <OpenGuide.Provider value={() => setMode(matchMedia("(any-pointer: coarse)").matches ? "touch" : "keyboard")}>
+      {children}
+      {mode && (
+        <Sheet label="Shortcuts and gestures" className="shortcut-guide" onClose={close}>
+          <header>
+            <h2>Shortcuts &amp; gestures</h2>
+            <button type="button" className="icon-btn" aria-label="Close guide" onClick={close}><IconClose /></button>
+          </header>
+          <div className="guide-toggle segmented" role="group" aria-label="Input method">
+            <button type="button" aria-pressed={mode === "keyboard"} className={mode === "keyboard" ? "active" : ""} onClick={() => setMode("keyboard")}>
+              <IconKeyboard aria-hidden />Keyboard
+            </button>
+            <button type="button" aria-pressed={mode === "touch"} className={mode === "touch" ? "active" : ""} onClick={() => setMode("touch")}>
+              <IconPhone aria-hidden />Touch
+            </button>
+          </div>
+          <div className="guide-body" key={mode} tabIndex={0}>
+            {mode === "keyboard" ? <Keyboard /> : <Gestures />}
+          </div>
+        </Sheet>
+      )}
+    </OpenGuide.Provider>
+  );
+}
+
+export function ShortcutButton({ compact = false }: { compact?: boolean }) {
+  const open = useContext(OpenGuide);
+  return (
+    <button type="button" className={compact ? "icon-btn" : "setting link"} title="Shortcuts and gestures (?)"
+      aria-haspopup="dialog" aria-label="Shortcuts and gestures" aria-keyshortcuts="Shift+/" onClick={open}>
+      {compact ? <IconKeyboard aria-hidden /> : <>
+        <span className="label"><IconKeyboard aria-hidden />Shortcuts and gestures</span><IconChevron className="chev" />
+      </>}
+    </button>
+  );
+}
+
+function Keyboard() {
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+  const groups = [
+    { title: "Navigation", Icon: IconInbox, rows: [
+      ["Open this guide", "?"],
+      ["Focus search", mod, "K"],
+      ["Search messages from inbox search", "Enter"],
+      ["Switch threads with Back focused", "Alt", "↓"],
+      ["Close a dialog", "Esc"],
+    ] },
+    { title: "In a conversation", Icon: IconReply, rows: [
+      ["Send a reply", mod, "Enter"],
+      ["Start a new line", "Shift", "Enter"],
+      ["Expand your draft", mod, "Shift", "Enter"],
+      ["Bold in the expanded editor", mod, "B"],
+      ["Italic in the expanded editor", mod, "I"],
+    ] },
+    { title: "Thread search", Icon: IconSearch, rows: [
+      ["Older match", "Enter"],
+      ["Newer match", "Shift", "Enter"],
+      ["Close search", "Esc"],
+    ] },
+    { title: "Image viewer", Icon: IconMaximize, rows: [
+      ["Previous or next image", "←", "→"],
+      ["Zoom in or out", "+", "−"],
+      ["Pan while zoomed", "Shift", "Arrows"],
+      ["Fit image", "0"],
+    ] },
+  ];
+  return <div className="key-groups">
+    {groups.map(({ title, rows, Icon }) => (
+      <section key={title}>
+        <h3><Icon aria-hidden />{title}</h3>
+        <dl>{rows.map(([label, ...keys]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{keys.map(key => <kbd key={key}>{key}</kbd>)}</dd>
+          </div>
+        ))}</dl>
+      </section>
+    ))}
+  </div>;
+}
+
+const tips = [
+  { Icon: IconBack, title: "Switch threads", detail: "Hold the back arrow for recent threads." },
+  { Icon: IconSelect, title: "Select several threads", detail: "Hold an inbox row, then tap more rows." },
+  { Icon: IconReply, title: "Quote just a passage", detail: "Select part of the text, then tap Reply." },
+  { Icon: IconBookmark, title: "Save a message", detail: "Tap its bookmark to find it later in Saved." },
+  { Icon: IconSend, title: "Choose when to send", detail: "In a live agent chat, hold Send for delivery options." },
+  { Icon: IconMaximize, title: "Inspect a screenshot", detail: "Double-tap to zoom. Swipe down to close when zoomed out." },
+];
+
+function Gestures() {
+  const list = useRef<HTMLDivElement>(null);
+  const [quoted, setQuoted] = useState(false);
+  const sample = "Your preview is ready.";
+  return <>
+    <section className="practice" ref={list}>
+      <div className="practice-copy">
+        <h3>Swipe right to reply</h3>
+        <p>Try it here. Nothing will be sent.</p>
+      </div>
+      <div className="msg agent">
+        <div className="bubble"><div className="body">{sample}</div></div>
+        <svg className="swipe-hint" aria-hidden viewBox="0 0 74 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round">
+          <path d="M9 12H69" strokeDasharray="1 5" />
+          <path d="M62 5l7 7-7 7" />
+          <circle cx="9" cy="12" r="6" fill="currentColor" />
+        </svg>
+        <button type="button" className="practice-button" data-reply onClick={() => setQuoted(true)}>
+          <IconReply aria-hidden />Reply
+        </button>
+      </div>
+      <SwipeReply list={list} />
+      <div className="practice-result" role="status">
+        {quoted && <>
+          <IconCheck aria-hidden /><span>Quote added</span>
+          <button type="button" onClick={() => setQuoted(false)}>Try again</button>
+        </>}
+      </div>
+    </section>
+    <ul className="gesture-tips">
+      {tips.map(({ Icon, title, detail }) => (
+        <li key={title}>
+          <Icon aria-hidden />
+          <div><h3>{title}</h3><p>{detail}</p></div>
+        </li>
+      ))}
+    </ul>
+  </>;
+}

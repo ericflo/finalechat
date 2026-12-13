@@ -163,10 +163,44 @@ try {
     await page.reload();
     await page.locator('#display-name').waitFor();
     assert.equal(await section('Account').getAttribute('aria-current'), 'page');
+    const guide = page.getByRole('dialog', { name: 'Shortcuts and gestures' });
+    await page.locator('#display-name').press('?');
+    assert.equal(await guide.count(), 0, 'a question mark inside a field is text');
+    await page.locator('#display-name').fill(user.display_name);
     await section('Help').click();
     await page.getByText('Install Finalechat').waitFor();
     await checkWidth();
     await capture('help');
+    const showGuide = page.getByRole('button', { name: 'Shortcuts and gestures' });
+    await showGuide.focus();
+    await page.keyboard.press('?');
+    await guide.locator('.key-groups').waitFor();
+    await page.keyboard.press('Escape');
+    await guide.waitFor({ state: 'detached' });
+    assert.ok(await showGuide.evaluate(el => el === document.activeElement));
+    await showGuide.click();
+    const practice = guide.locator('.practice');
+    await guide.locator(name === 'desktop' ? '.key-groups' : '.practice').waitFor();
+    await capture('guide');
+    if (name === 'desktop') await guide.getByRole('button', { name: 'Touch' }).click();
+    const example = practice.locator('.body');
+    for (const [type, clientX] of [['pointerdown', 68], ['pointermove', 150], ['pointerup', 150]]) {
+      await example.dispatchEvent(type, { pointerType: 'touch', isPrimary: true, pointerId: 5, clientX, clientY: 300 });
+    }
+    await practice.getByText('Quote added').waitFor();
+    await capture('practice');
+    await practice.getByRole('button', { name: 'Try again' }).click();
+    await practice.getByRole('button', { name: 'Reply', exact: true }).click();
+    await practice.getByText('Quote added').waitFor();
+    await guide.getByRole('button', { name: 'Keyboard' }).click();
+    await guide.locator('.key-groups').waitFor();
+    for (const w of [320, 390, 740, 760, 820, width]) {
+      await page.setViewportSize({ width: w, height });
+      assert.ok(await guide.locator('.guide-body').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    }
+    await capture('keyboard');
+    await guide.getByRole('button', { name: 'Close guide' }).click();
+    await guide.waitFor({ state: 'detached' });
     laptop.expires_at = '2000-01-01T00:00:00Z';
     await page.goto(base + '/settings?connector=laptop');
     await page.getByText(/Pairing expired/).waitFor();

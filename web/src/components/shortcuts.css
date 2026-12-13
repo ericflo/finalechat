@@ -1,0 +1,87 @@
+.sidebar-footer { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--border); }
+.sidebar-footer .sidebar-inbox { border-top: 0; flex: 1; }
+.sidebar-footer .icon-btn svg { width: 21px; height: 21px; }
+
+.shortcut-guide .sheet { overflow: hidden; display: flex; flex-direction: column; padding-inline: 0; }
+.shortcut-guide header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 12px 10px 20px;
+}
+.shortcut-guide h2 { font-size: 20px; letter-spacing: -.025em; }
+.shortcut-guide .guide-toggle { flex: none; display: flex; margin: 0 18px 8px; }
+.shortcut-guide .guide-toggle button {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  min-height: 40px; padding: 4px 6px; gap: 7px; font-size: 14px;
+}
+.shortcut-guide .guide-toggle button.active { color: var(--accent-strong); }
+.guide-toggle svg { width: 18px; height: 18px; }
+.guide-body { overflow-y: auto; overscroll-behavior: contain; padding: 10px 20px; outline-offset: -3px; }
+.guide-body h3 { font-size: 15px; font-weight: 650; line-height: 1.4; }
+.guide-body p { font-size: 14px; line-height: 1.45; color: var(--text-2); margin: 3px 0 0; }
+.key-groups { display: grid; gap: 22px 34px; }
+.key-groups h3 { display: flex; align-items: center; gap: 8px; color: var(--accent-strong); }
+.key-groups svg { width: 18px; height: 18px; }
+.key-groups dl { margin: 6px 0 0; }
+.key-groups dl > div {
+  display: flex; justify-content: space-between; gap: 8px; align-items: center; line-height: 1.4;
+  font-size: 14px; padding: 8px 0;
+}
+.key-groups dl > div + div { border-top: 1px solid var(--border); }
+.key-groups dd { margin: 0; display: flex; gap: 4px; }
+.key-groups kbd {
+  font: 600 12px/1.25 var(--mono); background: var(--surface-2); color: var(--text-2);
+  display: grid; place-items: center; min-width: 24px; min-height: 24px; padding: 2px 6px;
+  border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 6px;
+}
+.practice {
+  padding: 16px 16px 8px; border-radius: 16px; background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.practice h3 { color: var(--accent-strong); font-size: 17px; }
+.practice .msg { display: grid; max-width: 100%; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 0 12px; margin-top: 12px; }
+.practice .msg.agent .bubble { max-width: min(185px, 62vw); padding: 10px 13px; font-size: 15px; }
+.practice-button, .practice-result button {
+  align-self: flex-start; display: flex; gap: 6px; align-items: center; min-height: 40px;
+  font-weight: 600; color: var(--accent-strong); font-size: 14px; padding: 0 8px; border-radius: 10px;
+}
+.practice-button:hover, .practice-result button:hover { background: var(--accent-soft); }
+.practice button svg, .practice-result svg { width: 17px; height: 17px; }
+.practice-result:not(:empty) {
+  display: flex; gap: 6px; align-items: center; padding-left: 8px; border-top: 1px solid var(--border);
+  color: var(--green-text); font-size: 14px; font-weight: 600;
+}
+.practice-result button { margin-left: auto; }
+.gesture-tips { margin: 8px 0 0; list-style: none; padding: 0; }
+.gesture-tips li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; }
+.gesture-tips li + li { border-top: 1px solid var(--border); }
+.gesture-tips svg { color: var(--accent-strong); flex: none; width: 20px; height: 20px; margin-top: 2px; }
+@media (min-width: 640px) {
+  .shortcut-guide .grabber { display: none; }
+  .shortcut-guide .sheet { padding-top: 16px; }
+}
+@media (min-width: 760px) {
+  .shortcut-guide .sheet { max-width: 718px; }
+  .shortcut-guide .guide-toggle { align-self: flex-start; min-width: 290px; }
+  .key-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gesture-tips { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .gesture-tips li:nth-child(2) { border-top: 0; }
+}
+.practice .swipe-hint { width: min(100%, 74px); color: var(--accent); }
+.practice .reply-dragging + .swipe-hint { visibility: hidden; }
+.practice-button { grid-column: 1; justify-self: start; }
+@media (min-width: 760px) {
+  .practice { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding-inline: 24px; }
+  .practice-copy { padding-bottom: 16px; }
+  .practice .msg { margin: 0; }
+  .practice-result { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .swipe-hint circle { animation: hint-swipe 1.4s .35s var(--ease); }
+  @keyframes hint-swipe {
+    0%, 100% { transform: none; }
+    55%, 75% { transform: translateX(46px); }
+    75% { opacity: 1; }
+    85% { opacity: 0; transform: translateX(46px); }
+    86% { opacity: 0; transform: none; }
+  }
+}
