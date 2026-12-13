@@ -35,36 +35,77 @@ function warm(a: Attachment | undefined) {
   if (warmed.size > 12) warmed.delete(warmed.keys().next().value as string);
 }
 
+/** Use the shape of the actual thumbnail. Very long screenshots and
+ * panoramas have a cropped thumbnail of their start on the server. */
+function thumbnailShape(a: Attachment) {
+  const ratio = (a.thumb_width || a.width || 4) / (a.thumb_height || a.height || 3);
+  return between(ratio, 2 / 5, 3);
+}
+
+// At a common height, row width is proportional to the sum of the aspect
+// ratios. Break near equal widths without changing the viewer or tab order.
+function imageRows(images: Attachment[]) {
+  const tiles = images.map((image, index) => ({ image, index, shape: thumbnailShape(image) }));
+  const rows = [];
+  let total = tiles.reduce((sum, tile) => sum + tile.shape, 0);
+  const perRow = total <= images.length * 0.8 ? 4 : 3;
+  for (let left = Math.ceil(tiles.length / perRow); left > 0; left--) {
+    const min = Math.max(tiles.length - 4 * (left - 1), 2);
+    const max = Math.min(4, tiles.length - 2 * (left - 1));
+    const target = total / left;
+    let width = 0;
+    let n = 0;
+    while (n < max) {
+      const next = width + tiles[n]!.shape;
+      if (n >= min && Math.abs(next - target) >= Math.abs(width - target)) break;
+      width = next;
+      n++;
+    }
+    rows.push({ tiles: tiles.splice(0, n), width });
+    total -= width;
+  }
+  return rows;
+}
+
 /** Renders a message's attachments: an image grid plus file chips. */
 export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen: (images: Attachment[], index: number) => void }) {
   const images = items.filter((a) => a.kind === "image");
   const files = items.filter((a) => a.kind !== "image");
-  const layout = images.length === 1 ? "single" : images.length === 3 ? "trio" : images.length > 4 ? "many" : "";
+  const rows = imageRows(images);
+  const portrait = images.length === 1 && rows[0]!.width < 0.8 ? images[0] : null;
+  const maxHeight = portrait ? 224 : images.length === 1 ? 280 : rows.length === 1 ? 236 : 158;
   return (
     <>
       {images.length > 0 && (
-        <div className={`att-grid ${layout}`}>
-          {images.map((a, i) => {
-            const w = a.thumb_width || a.width || 4;
-            const h = a.thumb_height || a.height || 3;
-            // A long screenshot or a panorama shows its start: the server
-            // makes its thumbnail of that, at no more than 2:5 or 3:1. A
-            // thumbnail from before it did is held to the same shape.
-            const shape = between(w / h, 2 / 5, 3);
-            return (
-              <button
-                key={a.id}
-                type="button"
-                className="att-image"
-                style={images.length === 1 ? { aspectRatio: `${shape}` } : undefined}
-                onClick={() => onOpen(images, i)}
-                aria-label={`Open ${a.filename}`}
-                title={a.filename}
-              >
-                <img src={a.thumb_url ?? a.url} alt={a.filename} loading="lazy" decoding="async" />
-              </button>
-            );
-          })}
+        <div className={`att-grid${images.length === 1 ? " single" : ""}${portrait ? " portrait" : ""}`}>
+          {rows.map(({ tiles, width }) => (
+            <div key={tiles[0]!.image.id} className="att-row"
+              style={{ width: Math.round(width * maxHeight), aspectRatio: width }}>
+              {tiles.map(({ image: a, index, shape }) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className="att-image"
+                  style={{ flexGrow: shape / width }}
+                  onClick={() => onOpen(images, index)}
+                  aria-label={`Open ${a.filename}`}
+                  title={a.filename}
+                >
+                  <img src={a.thumb_url ?? a.url} alt={a.filename} loading="lazy" decoding="async" />
+                </button>
+              ))}
+            </div>
+          ))}
+          {portrait && (
+            <div className="att-description">
+              <bdi title={portrait.filename}>{portrait.filename}</bdi>
+              {!!portrait.width && !!portrait.height && <span>{portrait.width} × {portrait.height}</span>}
+              <span>{humanSize(portrait.size)}</span>
+              <a href={portrait.url} download={portrait.filename} aria-label={`Download ${portrait.filename}`}>
+                <IconDownload aria-hidden />Download
+              </a>
+            </div>
+          )}
         </div>
       )}
       {files.map((a) => canPreviewText(a) ? (

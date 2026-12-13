@@ -26,7 +26,7 @@ const images = Array.from({ length: 8 }, (_, n) => ({
   width: 1200, height: 630, size: 46000, url: `/og.jpg?original=${n}`,
   thumb_url: `/og.jpg?thumb=${n}`, display_url: `/og.jpg?display=${n}`,
 }));
-const messages = [1, 3, 8, 2].map((count, i) => ({
+const messages = [1, 3, 8, 2, 4, 5, 6, 7].map((count, i) => ({
   id: 'm' + i, thread_id: 'thread', created_at: now, body: 'Check these images.',
   format: 'text', sender: 'agent', origin: 'token', importance: 'normal', meta: {},
   attachments: images.slice(0, count),
@@ -36,6 +36,13 @@ const tall = {
   size: 1354672, url: '/tall.png', display_url: '/tall-display.png', thumb_url: '/tall-thumb.png',
 };
 messages[0].attachments = [tall];
+messages[1].attachments = [[390, 844], [820, 1180], [1366, 900]].map(([width, height], i) => ({
+  ...images[i], width, height,
+}));
+for (const message of messages.slice(4)) {
+  message.attachments = message.attachments.map((image, i) =>
+    i % 3 ? { ...image, width: 390, height: 844 } : image);
+}
 messages[3].attachments[0] = { ...tall, id: 'tall-two', url: '/tall-second.png' };
 try {
   for (const [width, height] of [[320, 680], [820, 1180], [1280, 900]]) {
@@ -71,8 +78,21 @@ try {
     const tiles = page.locator('#message-m2 .att-image');
     await tiles.last().waitFor();
     assert.equal(await tiles.count(), 8, 'every image can open directly');
-    const third = page.locator('.att-grid.trio');
-    assert.ok(await third.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1));
+    const grids = page.locator('.att-grid');
+    assert.equal(await grids.count(), 8);
+    assert.ok(await grids.evaluateAll(nodes => nodes.every(el => {
+      const tiles = [...el.querySelectorAll('.att-image')];
+      return el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 &&
+        tiles.every(tile => tile.offsetWidth >= 44 && tile.offsetHeight >= 44);
+    })), 'one through eight images all have usable, unclipped touch targets');
+    const trio = page.locator('#message-m1 .att-image');
+    const widths = await trio.evaluateAll(tiles => tiles.map(el => el.offsetWidth));
+    assert.ok(widths[0] < widths[1] && widths[1] < widths[2], 'tiles follow the phone, tablet and desktop proportions');
+    assert.ok(await trio.evaluateAll(tiles => tiles.every(tile => getComputedStyle(tile.querySelector('img')).objectFit === 'contain')));
+    const portrait = page.locator('.att-grid.single');
+    assert.ok((await portrait.boundingBox()).height <= 240);
+    assert.equal(await portrait.getByRole('link', { name: 'Download Homepage.png' }).getAttribute('href'), tall.url);
+    assert.equal(originals, 0);
     const dialog = page.getByRole('dialog', { name: 'Image viewer' });
     const button = name => dialog.getByRole('button', { name, exact: true });
     const position = dialog.locator('.viewer-count');
