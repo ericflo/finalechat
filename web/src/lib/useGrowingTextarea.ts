@@ -20,10 +20,17 @@ export function useGrowingTextarea(ref: RefObject<HTMLTextAreaElement | null>, v
     let width: number | undefined;
     let frame: number;
     const observer = new ResizeObserver(([entry]) => {
-      if (!entry || entry.contentRect.width === width) return;
-      width = entry.contentRect.width;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fit(el));
+      if (!entry) return;
+      if (entry.contentRect.width !== width) {
+        width = entry.contentRect.width;
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => fit(el));
+      }
+      // The keyboard or a rotation can shrink the field while the user
+      // is appending text. Avoid scrolling away from a mid-draft edit.
+      if (document.activeElement === el && el.selectionStart === el.value.length) {
+        el.scrollTop = el.scrollHeight;
+      }
     });
     observer.observe(el);
     return () => {

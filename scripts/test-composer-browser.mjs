@@ -287,11 +287,58 @@ try {
     await input.press('Control+Enter');
     assert.equal(sent.length, 9);
     await captureUpload('failed-upload');
+    const details = page.getByRole('dialog', { name: 'Reply details' });
+    if (name === 'phone') {
+      await reply('c').click();
+      const draft = 'Can you also check these?\n\n' + Array(6).fill('• Verify the results').join('\n') + '\n\nThank you!';
+      await input.fill(draft);
+      const summary = page.getByRole('button', { name: /^Reply details/ });
+      await page.setViewportSize({ width: 844, height: 390 });
+      await summary.waitFor();
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.composer textarea');
+        return el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+      });
+      assert.ok(await summary.getByText('Upload failed').isVisible());
+      assert.ok(await page.evaluate(() => {
+        const header = document.querySelector('.topbar').getBoundingClientRect();
+        const composer = document.querySelector('.composer-wrap').getBoundingClientRect();
+        return composer.top - header.bottom > 120;
+      }), 'the thread should still be readable above a tall draft');
+      await captureUpload('compact');
+      await summary.tap();
+      await details.waitFor();
+      assert.equal(await details.locator('#quoted-text').innerText(), 'All 42 tests passed.');
+      await captureUpload('compact-details');
+      await page.setViewportSize({ width: 320, height: 568 });
+      assert.equal(await details.locator('.upload-item').count(), 2);
+      await page.keyboard.press('Escape');
+      await details.waitFor({ state: 'detached' });
+      await captureUpload('compact-small');
+      await summary.press('Enter');
+      await details.getByRole('button', { name: 'Edit quote' }).click();
+      await details.waitFor({ state: 'detached' });
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.composer textarea');
+        return document.activeElement === el && el.value.slice(el.selectionStart, el.selectionEnd) === 'All 42 tests passed.';
+      });
+      assert.ok((await input.inputValue()).endsWith(draft));
+      await input.fill('Please review these two files together.');
+      await summary.tap();
+      await details.waitFor();
+    }
     uploadFail = false;
     let finishUpload;
     holdUpload = new Promise(resolve => { finishUpload = resolve; });
     await retryFile.click();
     await page.locator('.upload-progress').waitFor({ state: 'attached' });
+    if (name === 'phone') {
+      await details.getByRole('button', { name: 'Close reply details' }).tap();
+      await page.setViewportSize({ width, height });
+      // A held upload is still at zero percent, so its bar has no width.
+      await page.locator('.extras-inline .upload-progress').waitFor({ state: 'attached' });
+      await page.locator('.extras-inline .upload-item').last().waitFor();
+    }
     const switchTo = async title => {
       await page.getByRole('button', { name: 'Thread options' }).click();
       await page.getByRole('button', { name: 'Switch threads' }).click();

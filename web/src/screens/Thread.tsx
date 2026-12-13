@@ -1,10 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
-import { AttachmentList, ImageViewer, UploadTray } from "../components/Attachments";
+import { ReplyExtras } from "../components/ReplyExtras";
+import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
 import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
-import { addUpload, removeUploads, upload, useDraftUploads } from "../lib/uploads";
+import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
 import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
@@ -1291,59 +1292,52 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
             onClick={() => editReply(threadId, { attempt: { ...attempt, dismissed: true } })}><IconClose aria-hidden /></button>
         </div>
       )}
-      {quote && (
-        <div className="reply-preview" role="group" aria-label="Quoted message">
-          <IconReply aria-hidden="true" />
-          <span dir="auto" id="quoted-text" role="status">{quote}</span>
-          <button type="button" aria-label="Edit quote" title="Edit quote" onClick={() => { editReply(threadId, { quote: "" }); focusReply(2, 2 + quote.length); }}>
-            <IconEdit aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Remove quote" title="Remove quote" onClick={() => { update(replyText, ""); focusReply(); }}>
-            <IconClose aria-hidden="true" />
-          </button>
-        </div>
-      )}
-      <UploadTray items={uploads} onRemove={key => removeUploads(threadId, new Set([key]))}
-        onRetry={key => void upload(threadId, key)} />
       {ended && <div className="composer-note">This session has ended. Your reply is kept here for the next one.</div>}
-      {live && (
-        <div className="composer-routing">
-          <div className="route-picker" ref={routeRef} onKeyDown={routeKey}>
-            <button
-              type="button" className="route-pip" aria-label={`To ${toAgent ? agent : host}. Change who gets it`}
-              aria-haspopup="menu" aria-expanded={routeOpen} onClick={() => setRouteOpen(open => !open)}
-            >
-              <Avatar name={toAgent ? agent : host} small />
-              <span>To <strong>{toAgent ? agent : host}</strong></span>
-              <IconChevron aria-hidden="true" />
-            </button>
-            {routeOpen && (
-              <div className="route-pop" role="menu" aria-label="Who gets your message">
-                <button type="button" role="menuitemradio" aria-checked={toAgent} className={toAgent ? "active" : ""} onClick={() => pickRoute("agent")}>
-                  <Avatar name={agent} small />
-                  <span className="item-text">
-                    <span>{agent}</span>
-                    <small>Send directly to the coding agent.</small>
-                  </span>
-                </button>
-                <button type="button" role="menuitemradio" aria-checked={!toAgent} className={!toAgent ? "active" : ""} onClick={() => pickRoute("eagent")}>
-                  <Avatar name={host} small />
-                  <span className="item-text">
-                    <span>{host}</span>
-                    <small>Ask {host} about status or settings.</small>
-                  </span>
-                </button>
-              </div>
+      <div className="composer-tools">
+        {(quote || uploads.length > 0) && (
+          <ReplyExtras threadId={threadId} quote={quote} uploads={uploads}
+            onEdit={() => { editReply(threadId, { quote: "" }); focusReply(2, 2 + quote.length); }}
+            onRemove={() => { update(replyText, ""); focusReply(); }} />
+        )}
+        {live && (
+          <div className="composer-routing">
+            <div className="route-picker" ref={routeRef} onKeyDown={routeKey}>
+              <button
+                type="button" className="route-pip" aria-label={`To ${toAgent ? agent : host}. Change who gets it`}
+                aria-haspopup="menu" aria-expanded={routeOpen} onClick={() => setRouteOpen(open => !open)}
+              >
+                <Avatar name={toAgent ? agent : host} small />
+                <span>To <strong>{toAgent ? agent : host}</strong></span>
+                <IconChevron aria-hidden="true" />
+              </button>
+              {routeOpen && (
+                <div className="route-pop" role="menu" aria-label="Who gets your message">
+                  <button type="button" role="menuitemradio" aria-checked={toAgent} className={toAgent ? "active" : ""} onClick={() => pickRoute("agent")}>
+                    <Avatar name={agent} small />
+                    <span className="item-text">
+                      <span>{agent}</span>
+                      <small>Send directly to the coding agent.</small>
+                    </span>
+                  </button>
+                  <button type="button" role="menuitemradio" aria-checked={!toAgent} className={!toAgent ? "active" : ""} onClick={() => pickRoute("eagent")}>
+                    <Avatar name={host} small />
+                    <span className="item-text">
+                      <span>{host}</span>
+                      <small>Ask {host} about status or settings.</small>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+            {expand}
+            {toAgent && (
+              <button type="button" className="delivery-options" aria-label="Send options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
+                <IconClock aria-hidden="true" /><span><span>Send </span>options</span>
+              </button>
             )}
           </div>
-          {expand}
-          {toAgent && (
-            <button type="button" className="delivery-options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
-              <IconClock aria-hidden="true" /> Send options
-            </button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
       <form
         className="composer"
         onSubmit={(e) => {
