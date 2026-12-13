@@ -2221,3 +2221,55 @@ func TestThreadUnicodeLimits(t *testing.T) {
 	// Do not silently route a longer id to an existing thread with the same prefix.
 	a.must(422, "POST", ref+"x/messages", map[string]any{"body": "wrong thread"})
 }
+
+func TestThreadStars(t *testing.T) {
+	b, a := setup(t)
+	const base = "/api/v1/threads"
+	create := func(title string) string {
+		t.Helper()
+		thread := sub(a.must(201, "POST", base, map[string]any{"title": title}), "thread")
+		if thread["starred"] != false {
+			t.Fatalf("unexpected default: %v", thread)
+		}
+		id := str(thread, "id")
+		t.Cleanup(func() { b.must(200, "DELETE", base+"/"+id, nil) })
+		return id
+	}
+	first, second := create("Star test one"), create("Star test two")
+	create("Star test three")
+	patch := func(id string, body map[string]any, starred bool) {
+		t.Helper()
+		thread := sub(b.must(200, "PATCH", base+"/"+id, body), "thread")
+		if thread["starred"] != starred {
+			t.Fatalf("starred = %v, want %v", thread["starred"], starred)
+		}
+	}
+	patch(first, map[string]any{"starred": true}, true)
+	patch(second, map[string]any{"starred": true}, true)
+	a.must(403, "PATCH", base+"/"+first, map[string]any{"starred": false, "title": "changed"})
+	check := func(params string, ids ...string) string {
+		t.Helper()
+		res := b.must(200, "GET", base+"?starred=true&q=Star+test"+params, nil)
+		got := res["threads"].([]any)
+		if len(got) != len(ids) {
+			t.Fatalf("unexpected starred results: %v", got)
+		}
+		for i, id := range ids {
+			if str(got[i].(map[string]any), "id") != id {
+				t.Fatalf("expected %s, got %v", id, got[i])
+			}
+		}
+		return str(res, "next_cursor")
+	}
+	cursor := check("&limit=1", second)
+	if cursor == "" {
+		t.Fatal("missing next cursor")
+	}
+	check("&limit=1&cursor="+url.QueryEscape(cursor), first)
+	patch(first, map[string]any{"archived": true}, true)
+	check("", second)
+	check("&archived=1", first)
+	patch(first, map[string]any{"archived": false}, true)
+	patch(second, map[string]any{"starred": false}, false)
+	check("", first)
+}

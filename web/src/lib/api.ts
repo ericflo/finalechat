@@ -79,9 +79,10 @@ export const api = {
   createToken: (name: string) => request<{ token: APIToken; secret: string }>("POST", `${base}/tokens`, { name }),
   revokeToken: (id: string) => request<{ ok: true }>("DELETE", `${base}/tokens/${id}`),
 
-  listThreads: (params: { archived?: boolean; cursor?: string; q?: string; limit?: number } = {}, signal?: AbortSignal) => {
+  listThreads: (params: { archived?: boolean; starred?: boolean; cursor?: string; q?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams();
     if (params.archived) qs.set("archived", "1");
+    if (params.starred) qs.set("starred", "1");
     if (params.cursor) qs.set("cursor", params.cursor);
     if (params.q) qs.set("q", params.q);
     if (params.limit) qs.set("limit", String(params.limit));
@@ -90,7 +91,7 @@ export const api = {
   },
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
   getMessage: (id: string, signal?: AbortSignal) => request<{ message: Message }>("GET", `${base}/messages/${encodeURIComponent(id)}`, undefined, { signal }),
-  updateThread: (id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; description?: string; summary?: string }) =>
+  updateThread: (id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; starred?: boolean; description?: string; summary?: string }) =>
     request<{ thread: Thread }>("PATCH", `${base}/threads/${id}`, patch),
   deleteThread: (id: string) => request<{ ok: true }>("DELETE", `${base}/threads/${id}`),
   bulkThreads: (input: { ids: string[]; archived?: boolean; muted?: boolean; mark_read?: true; delete?: true }) =>

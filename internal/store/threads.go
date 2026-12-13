@@ -29,6 +29,7 @@ type Thread struct {
 	LastReadAt        time.Time  `json:"last_read_at"`
 	ArchivedAt        *time.Time `json:"archived_at"`
 	Muted             bool       `json:"muted"`
+	Starred           bool       `json:"starred"`
 	Preview           string     `json:"preview"`
 	PreviewSender     string     `json:"preview_sender"`
 	UnreadCount       int        `json:"unread_count"`
@@ -79,7 +80,7 @@ const (
 func (t *Thread) Archived() bool { return t.ArchivedAt != nil }
 
 const threadColumns = `t.id, t.user_id, t.external_id, t.title, t.agent, t.description, t.title_pinned, t.description_pinned, t.meta, t.created_at, t.updated_at,
-	t.last_activity_at, t.last_read_at, t.archived_at, t.muted, t.preview, t.preview_sender,
+	t.last_activity_at, t.last_read_at, t.archived_at, t.muted, t.starred, t.preview, t.preview_sender,
 	(SELECT count(*) FROM messages m WHERE m.thread_id = t.id AND m.sender <> 'user' AND m.deleted_at IS NULL AND m.created_at > t.last_read_at)::int,
 	(SELECT count(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'pending')::int,
 	t.activity_text, t.activity_kind, t.activity_at, t.activity_since, t.activity_expires_at,
@@ -110,7 +111,7 @@ func scanThread(row pgx.Row) (*Thread, error) {
 	var at, since, expires *time.Time
 	var live bool
 	if err := row.Scan(&t.ID, &t.UserID, &t.ExternalID, &t.Title, &t.Agent, &t.Description, &t.TitlePinned, &t.DescriptionPinned, &meta, &t.CreatedAt, &t.UpdatedAt,
-		&t.LastActivityAt, &t.LastReadAt, &t.ArchivedAt, &t.Muted, &t.Preview, &t.PreviewSender,
+		&t.LastActivityAt, &t.LastReadAt, &t.ArchivedAt, &t.Muted, &t.Starred, &t.Preview, &t.PreviewSender,
 		&t.UnreadCount, &t.PendingQuestions,
 		&a.Text, &a.Kind, &at, &since, &expires, &live); err != nil {
 		return nil, translate(err)
@@ -202,6 +203,8 @@ func (s *Store) GetThreadByExternalID(ctx context.Context, userID uuid.UUID, ext
 type ThreadFilter struct {
 	// Archived selects archived (true) or active (false) threads.
 	Archived bool
+	// Starred limits results to threads the user has starred.
+	Starred bool
 	// Limit caps the page size.
 	Limit int
 	// Cursor continues a previous page.
@@ -218,6 +221,9 @@ func (s *Store) ListThreads(ctx context.Context, userID uuid.UUID, f ThreadFilte
 	args := []any{userID, f.Limit + 1}
 	where := "t.user_id = $1 AND (t.archived_at IS NULL) = $3"
 	args = append(args, !f.Archived)
+	if f.Starred {
+		where += " AND t.starred"
+	}
 	if f.Cursor != nil {
 		args = append(args, f.Cursor.At, f.Cursor.ID)
 		where += " AND (t.last_activity_at, t.id) < ($4, $5)"
@@ -259,6 +265,7 @@ type ThreadPatch struct {
 	Description *string
 	Archived    *bool
 	Muted       *bool
+	Starred     *bool
 	Meta        JSON
 	// ByUser marks a change the account holder made in the app, not one an
 	// agent's token made. A title or description the user writes is pinned:
@@ -300,6 +307,9 @@ func (s *Store) UpdateThread(ctx context.Context, userID, id uuid.UUID, p Thread
 		} else {
 			sets = append(sets, "archived_at = NULL")
 		}
+	}
+	if p.Starred != nil && p.ByUser {
+		add("starred = ?", *p.Starred)
 	}
 	if p.Muted != nil {
 		add("muted = ?", *p.Muted)

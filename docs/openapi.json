@@ -831,6 +831,14 @@
             "description": "List archived threads instead of active ones."
           },
           {
+            "name": "starred",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Limit the list to starred threads. Combines with archived and q."
+          },
+          {
             "name": "q",
             "in": "query",
             "schema": {
@@ -1288,7 +1296,7 @@
         "tags": [
           "Threads"
         ],
-        "summary": "Update title, agent, archived, muted or meta",
+        "summary": "Update thread details and preferences",
         "parameters": [
           {
             "name": "ref",
@@ -1371,6 +1379,16 @@
           },
           "401": {
             "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a signed-in session can change starred.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7571,6 +7589,10 @@
             "format": "date-time",
             "description": "UTC RFC 3339 timestamp."
           },
+          "starred": {
+            "type": "boolean",
+            "description": "The user starred this conversation. Archiving preserves the star."
+          },
           "muted": {
             "type": "boolean",
             "description": "Muted threads never push."
@@ -7992,6 +8014,10 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "starred": {
+            "type": "boolean",
+            "description": "Star or unstar this thread. Requires a signed-in session."
           },
           "muted": {
             "type": "boolean"

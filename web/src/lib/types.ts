@@ -45,6 +45,7 @@ export interface Thread {
   last_read_at: string;
   archived_at: string | null;
   muted: boolean;
+  starred?: boolean;
   preview: string;
   preview_sender: string;
   /** One-to-two sentence summary of the thread (max 2000 chars). `summary` is an alias with identical value. */

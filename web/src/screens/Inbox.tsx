@@ -22,6 +22,7 @@ import {
 } from "../components/Icons";
 import { useSessionStarters } from "../components/NewSession";
 import { QuestionCard } from "../components/QuestionCard";
+import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
 import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
@@ -197,7 +198,11 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
       older,
     );
     const byId = new Map(latest.map((t) => [t.id, t]));
-    return orderHold.ids.flatMap((id) => byId.get(id) ?? []);
+    const rows = orderHold.ids.flatMap(id => byId.get(id) ?? []);
+    // Starring moves only that thread. Keep the underlying order intact
+    // so removing the star returns it to its place in the active list.
+    if (view !== "all" || searching || needsYou) return rows;
+    return [...rows.filter(t => t.starred), ...rows.filter(t => !t.starred)];
   }, [matches, view, term, searching, needsYou, now, live, older]);
 
   const selectedIds = useMemo(() => [...selected], [selected]);
@@ -778,6 +783,7 @@ function ThreadRow({
   const content = (
     <div className="thread-main">
       <div className="thread-head">
+        {t.starred && <ThreadStar />}
         <span dir="auto" className="thread-title">{highlight(threadTitle(t))}</span>
         {showAgent && t.title && t.agent && (
           <span className="thread-agent">{highlight(t.agent)}</span>
@@ -906,6 +912,7 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
           <IconCheck /> Mark as read
         </button>
       )}
+      <StarAction thread={t} disabled={busy} onClose={onClose} />
       <button type="button" className="item" disabled={busy} onClick={() => setPanel("edit")}>
         <IconEdit /> Edit title and summary
       </button>

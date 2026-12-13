@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// Account-level stars in a paginated inbox, on a fresh device and in the sidebar.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-thread-stars';
+await mkdir(shots, { recursive: true });
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const thread = (id, title, over = {}) => ({
+  id, external_id: `demo:${id}`, title, agent: 'eagent', meta: {}, created_at: ago(600), updated_at: ago(1), last_activity_at: ago(1), last_read_at: ago(0),
+  archived_at: null, muted: false, preview: '', preview_sender: 'agent', unread_count: 0, pending_questions: 0, description: '', summary: '', title_pinned: false, description_pinned: false, activity: null, ...over,
+});
+const user = { id: 'u1', email: 'u@example.com', display_name: 'U', settings: { notify_all_messages: false, remote_mode: false }, created_at: ago(9000) };
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+const errors = [];
+try {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block', colorScheme: engine === 'webkit' ? 'dark' : 'light' });
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
+      localStorage.setItem('fc.setup.dismissed', '1');
+    });
+    const entries = ['Release checklist', 'Search ranking', 'App icon sketches', 'Welcome page', 'Billing dashboard', 'Tablet layout', 'Design review']
+      .map((title, i) => thread(String(i), title, { last_activity_at: ago(24 * (i + 1)), starred: i === 6, unread_count: i === 0 ? 2 : 0,
+        preview: ['Ready to deploy.', 'The new weights are in review.', 'I made three versions of the icon.', 'All tests passed.',
+          'Receipts now include the reference number.', 'The tablet layout is ready.', 'The new inbox keeps related conversations together.'][i] }));
+    let fail = false;
+    const routeApp = async route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      assert.equal(url.origin, base);
+      if (!url.pathname.startsWith('/api/v1')) return route.continue();
+      const p = url.pathname.slice(7);
+      const json = (data, status = 200) => route.fulfill({ json: data, status });
+      if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
+      if (p === '/me') return json({ user, counts: { unread_threads: 1 }, features: [] });
+      if (p === '/threads') {
+        const starred = url.searchParams.has('starred');
+        const start = Number(url.searchParams.get('cursor') || 0);
+        const list = entries.filter(t => !starred || t.starred);
+        const end = start + (starred ? 1 : 5);
+        return json({ threads: list.slice(start, end), next_cursor: list.length > end ? String(end) : undefined });
+      }
+      const selected = entries.find(t => p === '/threads/' + t.id);
+      if (selected) {
+        if (req.method() === 'PATCH') {
+          if (fail) return json({ error: { message: 'Could not save this star.' } }, 503);
+          Object.assign(selected, req.postDataJSON());
+        }
+        return json({ thread: selected });
+      }
+      if (p.endsWith('/messages')) return json({ messages: [{ id: 'm', thread_id: '2', body: 'Which version should we refine?', sender: 'agent', format: 'text', created_at: ago(1), meta: {} }], has_more: false });
+      return json({ questions: [], sessions: [], resources: [], connectors: [], artifacts: [], subscriptions: [], tokens: [] });
+    };
+    await page.route('**/*', routeApp);
+    const capture = async state => {
+      const file = path.join(shots, name + '-' + state + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    const button = name => page.getByRole('button', { name, exact: true });
+    const titles = () => page.locator('.thread-title').evaluateAll(els => els.map(el => el.textContent));
+    await page.goto(base + '/');
+    await page.getByText('Design review').waitFor();
+    assert.equal((await titles())[0], 'Design review');
+    await button('Actions for App icon sketches').click();
+    await capture('menu');
+    await button('Star thread').click();
+    await page.getByText('Thread starred').waitFor();
+    assert.equal(await page.locator('.thread-row .thread-star').count(), 2);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('fc.snapshot') || '{}').threads?.filter(t => t.starred).length === 2);
+    await page.evaluate(() => localStorage.removeItem('fc.snapshot'));
+    await page.reload();
+    await page.getByText('Design review').waitFor();
+    assert.deepEqual((await titles()).slice(0, 2), ['App icon sketches', 'Design review']);
+    await capture('inbox');
+    await button('Load older threads').click();
+    await page.getByText('Tablet layout', { exact: true }).waitFor();
+    assert.equal((await titles()).length, 7);
+    await page.locator('.thread-row').filter({ hasText: 'App icon sketches' }).click();
+    await page.locator('.thread-heading .thread-star').waitFor();
+    if (width >= 960) {
+      await page.getByRole('heading', { name: 'Starred 2' }).waitFor();
+      await capture('sidebar');
+    }
+    await button('Thread options').click();
+    await button('Remove star').click();
+    await page.getByText('Star removed').waitFor();
+    assert.equal(await page.locator('.thread-heading .thread-star').count(), 0);
+    await button('Undo').click();
+    await page.locator('.thread-heading .thread-star').waitFor();
+    fail = true;
+    await button('Thread options').click();
+    await button('Remove star').click();
+    await page.getByText('Could not save this star.').waitFor();
+    assert.equal(await page.locator('.thread-heading .thread-star').count(), 1);
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS starred threads, pagination, sidebar and retry');
+} finally {
+  await browser.close();
+  await server.close();
+}

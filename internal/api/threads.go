@@ -180,6 +180,9 @@ func (s *Server) handleListThreads(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("archived"); v == "1" || v == "true" {
 		f.Archived = true
 	}
+	if v := q.Get("starred"); v == "1" || v == "true" {
+		f.Starred = true
+	}
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 200 {
@@ -225,6 +228,7 @@ type threadPatchRequest struct {
 	Summary     optionalString  `json:"summary"`
 	Archived    optionalBool    `json:"archived"`
 	Muted       optionalBool    `json:"muted"`
+	Starred     optionalBool    `json:"starred"`
 	Meta        json.RawMessage `json:"meta"`
 }
 
@@ -239,6 +243,10 @@ func (s *Server) handleUpdateThread(w http.ResponseWriter, r *http.Request) {
 	var req threadPatchRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
+		return
+	}
+	if req.Starred.Set && p.viaToken() {
+		writeError(w, &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "Starring threads requires signing in to the app."})
 		return
 	}
 	if err := validateThreadFields(req.Title.Value, req.Agent.Value, req.Description.Value, req.Summary.Value); err != nil {
@@ -258,7 +266,7 @@ func (s *Server) handleUpdateThread(w http.ResponseWriter, r *http.Request) {
 		description = req.Summary.ptr()
 	}
 	updated, err := s.store.UpdateThread(r.Context(), p.user.ID, thread.ID, store.ThreadPatch{
-		Title: req.Title.ptr(), Agent: req.Agent.ptr(), Description: description, Archived: req.Archived.ptr(), Muted: req.Muted.ptr(), Meta: meta,
+		Title: req.Title.ptr(), Agent: req.Agent.ptr(), Description: description, Archived: req.Archived.ptr(), Muted: req.Muted.ptr(), Starred: req.Starred.ptr(), Meta: meta,
 		// What the user types in the app is theirs to keep; see ThreadPatch.
 		ByUser: !p.viaToken(),
 	})

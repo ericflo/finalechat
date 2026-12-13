@@ -198,6 +198,7 @@ timed-out question wait returns the question with `"status": "pending"`.
   "summary": "Staging deploy thread; promote only after checks pass.",
   "title_pinned": false,
   "description_pinned": false,
+  "starred": false,
   "activity": {"text": "Running the test suite…", "kind": "tool",
                "at": "2026-09-07T05:40:02.114532Z", "since": "2026-09-07T05:38:57.301176Z",
                "expires_at": "2026-09-07T05:40:47.114532Z"}
@@ -606,7 +607,8 @@ merged; a non-blank title is left alone (use `PATCH` to rename).
 | Parameter | Meaning |
 | --- | --- |
 | `archived` | `true`/`1` lists archived threads instead of active ones |
-| `q` | Case-insensitive substring match on title, agent, description and preview |
+| `starred` | `true`/`1` limits the list to threads the account holder has starred. Combines with `archived` and `q`. |
+| `q` | Case-insensitive substring match on title, agent, description, preview and external ID |
 | `limit` | 1 to 200, default 50 |
 | `cursor` | `next_cursor` from a previous page |
 
@@ -630,6 +632,11 @@ Threads are ordered by `last_activity_at`, newest first.
 Any subset of `title`, `agent`, `description` (alias `summary`, at most 2000
 characters each; `description` wins when both are given), `archived`
 (boolean), `muted` (boolean), `meta` (merged). Emits `thread.updated`.
+
+A signed-in user can also set `starred` (boolean) to keep a thread near the
+top of their inbox across devices. Archiving preserves the star. A token can
+read this field. A token PATCH that includes it fails with HTTP 403 and
+leaves the whole thread unchanged.
 
 From the app (a signed-in session), setting `title` or `description` pins
 it and clearing it unpins it. From a token, a pinned `title` or

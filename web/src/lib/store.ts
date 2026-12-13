@@ -205,7 +205,7 @@ function persistSnapshot() {
       }
       const threads = Object.values(state.threads)
         .filter((t) => !t.archived_at)
-        .sort((a, b) => (a.last_activity_at < b.last_activity_at ? 1 : -1))
+        .sort((a, b) => Number(!!b.starred) - Number(!!a.starred) || (a.last_activity_at < b.last_activity_at ? 1 : -1))
         .slice(0, 80)
         // Statuses are ephemeral; a snapshot must not resurrect one.
         .map((t) => ({ ...t, activity: null }));
@@ -260,6 +260,7 @@ function isTransport(err: unknown): boolean {
 
 /** The server said the session is gone: paint the login form and forget the device's copy. */
 function markSignedOut() {
+  starsRequest?.abort();
   signedOut = true;
   sessionStarters.forget();
   saveStartDraft(null);
@@ -341,6 +342,7 @@ export async function accountDeleted(): Promise<void> {
 async function forgetAccount(): Promise<void> {
   disconnect();
   await forgetPushSubscription();
+  starsRequest?.abort();
   signedOut = true;
   sessionStarters.forget();
   saveStartDraft(null);
@@ -449,6 +451,36 @@ function upsertThreads(list: Thread[], source: Source, older = false) {
   });
 }
 
+let starsRequest: AbortController | undefined;
+
+// Only a paginated inbox needs another request. Keep its ordinary cursor
+// intact, even if a favorite is hundreds of threads back in history.
+async function loadStars(user: string, signal: AbortSignal) {
+  const source = rest();
+  const existing = state.threads;
+  const found = new Map<string, Thread>();
+  let cursor: string | undefined;
+  do {
+    const page = await api.listThreads({ starred: true, cursor, limit: 200 }, signal);
+    if (signal.aborted || !state.user || state.user.id !== user) return;
+    for (const thread of page.threads) {
+      // During rollout an older server can ignore the new query parameter.
+      if (!thread.starred) return;
+      found.set(thread.id, thread);
+    }
+    cursor = page.next_cursor;
+  } while (cursor);
+
+  // Leave alone anything edited or deleted while the pages were loading.
+  const changes = [...found.values()].filter(t => existing[t.id] === state.threads[t.id]);
+  for (const t of Object.values(existing)) {
+    if (t.starred && !t.archived_at && !found.has(t.id) && state.threads[t.id] === t) {
+      changes.push({ ...t, starred: false });
+    }
+  }
+  if (changes.length) upsertThreads(changes, source, true);
+}
+
 export async function loadInbox(): Promise<void> {
   const preferencesAtStart = settingsRevision;
   const source = rest();
@@ -488,6 +520,12 @@ export async function loadInbox(): Promise<void> {
       };
     });
     applyCounts(me.counts);
+    starsRequest?.abort();
+    if (partial && page[0]?.starred !== undefined) {
+      starsRequest = new AbortController();
+      // The first page remains usable offline. A refresh retries favorites.
+      void loadStars(me.user.id, starsRequest.signal).catch(() => {});
+    }
     // A pending question whose thread is archived or past the first page
     // still needs its thread for the card's name and link.
     const missing = pending.questions.map((q) => q.thread_id).filter((id, i, all) => !state.threads[id] && all.indexOf(id) === i);
@@ -770,9 +808,12 @@ export async function dismissQuestion(id: string): Promise<void> {
   if (counts) applyCounts(counts.counts);
 }
 
-export async function updateThread(id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; description?: string; summary?: string }): Promise<void> {
+export async function updateThread(id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; starred?: boolean; description?: string; summary?: string }): Promise<void> {
   const source = rest();
   const res = await api.updateThread(id, patch);
+  if (patch.starred !== undefined && res.thread.starred !== patch.starred) {
+    throw new Error("Couldn’t save this star. Refresh and try again.");
+  }
   upsertThreads([res.thread], source);
   if (patch.archived !== undefined) {
     const counts = await api.counts().catch(() => null);

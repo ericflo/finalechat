@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ThreadStar } from "./ThreadStar";
 import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
@@ -70,6 +71,7 @@ function RecentThreads({ current, query, onQuery }: { current: string; query: st
   const threads = useStore(s => s.threads);
   const live = useStore(s => s.live);
   const loaded = useStore(s => s.inboxLoaded);
+  const older = useStore(s => s.olderThreadIds);
   const now = useNow(15000);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -79,14 +81,17 @@ function RecentThreads({ current, query, onQuery }: { current: string; query: st
     .filter(t => (!t.archived_at || t.id === current) && (!term || [threadTitle(t), t.agent, threadSummary(t), t.preview].some(s => s?.toLowerCase().includes(term))))
     .sort((a, b) => byAttentionThenActivity(a, b, now, live))
     .map(t => t.id), [threads, current, term, now, live]);
-  const order = heldOrder(hold.current, term, latest, Date.now());
+  const order = heldOrder(hold.current, term, latest, Date.now(), older);
   useLayoutEffect(() => { hold.current = order; });
   const touch = () => { if (hold.current) hold.current.touchedAt = Date.now(); };
   const waiting: Thread[] = [];
+  const starred: Thread[] = [];
   const recent: Thread[] = [];
   for (const id of order.ids) {
     const thread = threads[id]!;
-    (needsUser(thread, now, live) ? waiting : recent).push(thread);
+    if (needsUser(thread, now, live)) waiting.push(thread);
+    else if (thread.starred && !thread.archived_at) starred.push(thread);
+    else recent.push(thread);
   }
 
   // Scroll only the sidebar. scrollIntoView would also move the transcript.
@@ -147,6 +152,7 @@ function RecentThreads({ current, query, onQuery }: { current: string; query: st
         else links[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
         {rows("Needs you", waiting)}
+        {rows("Starred", starred)}
         {rows(term ? "Filtered threads" : "Recent", recent)}
         {!order.ids.length && <p role="status">{term ? "No matching threads" : loaded ? "No recent threads" : "Loading threads…"}</p>}
       </div>
@@ -164,6 +170,7 @@ function SidebarRow({ thread, current, state, now }: { thread: Thread; current: 
   return (
     <Link href={path} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}>
       <span className="sidebar-line">
+        {thread.starred && <ThreadStar />}
         <strong dir="auto">{threadTitle(thread)}</strong>
         {thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>

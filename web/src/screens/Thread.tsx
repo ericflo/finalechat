@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
 import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
@@ -379,6 +380,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         title={
           thread ? (
             <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
+              {thread.starred && <ThreadStar />}
               <span dir="auto">{title}</span>
               {thread.muted && <IconBellOff aria-label="Muted" />}
               <IconChevron aria-hidden />
@@ -526,6 +528,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
               <IconTerminal /> {relayAgent(relay)} controls
             </button>
           )}
+          <StarAction thread={thread} onClose={() => setMenu(false)} />
           <button type="button" className="item" onClick={() => { setMenu(false); setRenaming(true); }}>
             <IconEdit /> Rename
           </button>
