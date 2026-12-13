@@ -160,16 +160,18 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
   );
 }
 
-/** Delegate clicks on the Copy buttons added by renderMarkdown. */
-export async function copyCode(e: React.MouseEvent) {
-  const button = (e.target as Element).closest<HTMLButtonElement>(".code-copy");
-  const pre = button?.closest(".code-block")?.querySelector("pre");
-  if (!button || !pre) return;
-  const copied = await copyForFeedback(pre.textContent ?? "");
+/** The controls are added after Markdown sanitization. Copy the literal
+ * code only, excluding any adjacent punctuation and toolbar labels. */
+export async function copyCode(button: HTMLButtonElement) {
+  const snippet = button.closest(".snippet-line")?.querySelector("code");
+  const code = snippet ?? button.closest(".code-block")?.querySelector("pre");
+  if (!code) return;
+  const copied = await copyForFeedback(code.textContent ?? "");
   if (copied) {
     const reset = () => {
-      button.textContent = "Copy";
-      button.setAttribute("aria-label", "Copy code");
+      if (snippet) button.title = "Copy snippet";
+      else button.textContent = "Copy";
+      button.setAttribute("aria-label", snippet ? "Copy snippet" : "Copy code");
       window.removeEventListener("finalechat:copy-start", reset);
       window.removeEventListener("copy", reset);
       window.clearTimeout(timer);
@@ -177,7 +179,8 @@ export async function copyCode(e: React.MouseEvent) {
     const timer = window.setTimeout(reset, 1600);
     window.addEventListener("finalechat:copy-start", reset);
     window.addEventListener("copy", reset);
-    button.textContent = "Copied";
+    if (snippet) button.title = "Copied";
+    else button.textContent = "Copied";
     button.setAttribute("aria-label", "Copied");
   } else if (copied === false) {
     toast("Could not copy. Select the code to copy it manually.", "error");

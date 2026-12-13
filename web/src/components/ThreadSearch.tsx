@@ -26,6 +26,28 @@ function entry(it: ThreadItem): Entry {
   return { id, question: false, at: it.at, text: [stripANSI(body), ...(attachments ?? []).map(a => a.filename)].join("\n") };
 }
 
+// A soft wrap in a path splits the text into siblings around <wbr>.
+// Match once and translate the offsets back to the original text nodes.
+function matchRange(node: Node, pattern: RegExp) {
+  const code = node.parentElement?.matches(".snippet-line > code") ? node.parentElement : null;
+  if (code && node !== code.firstChild) return;
+  const found = pattern.exec((code ?? node).textContent ?? "");
+  if (!found) return;
+  const range = document.createRange();
+  const end = found.index + found[0].length;
+  let offset = 0;
+  for (let part: Node | null = node; part; part = part.nextSibling) {
+    if (!(part instanceof Text)) continue;
+    const next = offset + part.length;
+    if (offset <= found.index && found.index < next) range.setStart(part, found.index - offset);
+    if (end <= next) {
+      range.setEnd(part, end - offset);
+      return range;
+    }
+    offset = next;
+  }
+}
+
 // Highlight in place without changing React's DOM, including sanitized
 // Markdown. A card outline and the snippet also work without this API.
 function reveal(id: string, question: boolean, pattern: RegExp) {
@@ -36,12 +58,8 @@ function reveal(id: string, question: boolean, pattern: RegExp) {
   let range: Range | undefined;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.parentElement?.closest(".message-footer, .code-head, .table-head, .q-actions")) continue;
-    const found = pattern.exec(node.textContent ?? "");
-    if (!found) continue;
-    range = document.createRange();
-    range.setStart(node, found.index);
-    range.setEnd(node, found.index + found[0].length);
-    break;
+    range = matchRange(node, pattern);
+    if (range) break;
   }
   if (range && typeof Highlight !== "undefined" && CSS.highlights) CSS.highlights.set("thread-hit", new Highlight(range));
   if (range) {

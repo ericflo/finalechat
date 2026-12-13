@@ -22,8 +22,12 @@ export function useMarkdownActions() {
   }, [reading]);
 
   const onClick = (e: React.MouseEvent) => {
-    const button = (e.target as Element).closest<HTMLButtonElement>(".code-head button, .table-head button");
+    const button = (e.target as Element).closest<HTMLButtonElement>(".code-head button, .table-head button, .snippet-line button");
     if (!button) return;
+    if (button.classList.contains("code-copy")) {
+      void copyCode(button);
+      return;
+    }
     const source = button.closest(".msg")?.id;
     const table = button.closest(".table-block")?.querySelector("table");
     if (table) {
@@ -41,7 +45,7 @@ export function useMarkdownActions() {
     } else if (button.classList.contains("code-expand")) {
       button.focus({ preventScroll: true });
       setReading({ kind: "code", source, language: block.querySelector(".code-lang")?.textContent || "Code", text: pre.textContent ?? "" });
-    } else void copyCode(e);
+    }
   };
   const reader = reading && createPortal(
     reading.kind === "table" ? <TableReader table={reading.table} onClose={close} /> : <CodeReader snippet={reading} onClose={close} />,

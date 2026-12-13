@@ -62,12 +62,51 @@ function decorateCode(html: string, documentMode: boolean): string {
     .replace(/<\/pre>/g, "</pre></div>");
 }
 
-/** Keep complex HTML tables intact. Only a rectangular table with one
- * header row can be read unambiguously as a list of labeled records. */
-function decorateTables(fragment: DocumentFragment | null): string {
+// Paths and commands sent on their own line get a touch-sized copy target.
+// Keep code in prose, links, tables and fenced blocks untouched.
+function decorateSnippets(root: DocumentFragment) {
+  const boundary = (code: Element, side: "previousSibling" | "nextSibling") => {
+    let node = code[side];
+    while (node?.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) node = node[side];
+    return !node || node.nodeName === "BR";
+  };
+  // Bound the extra DOM in a large generated log.
+  let remaining = 100;
+  for (const code of root.querySelectorAll("p > code, li > code")) {
+    if (code.childElementCount || !code.textContent?.trim() || code.closest("a, pre, table, summary") ||
+        !boundary(code, "previousSibling") || !boundary(code, "nextSibling")) continue;
+    // Prefer wrapping paths at a directory boundary. A soft break
+    // contributes no characters to the copied text.
+    const text = code.textContent;
+    if (text.length < 1024 && /^(?:(?:~|\.{1,2})?\/|[A-Za-z]:\\)/.test(text)) {
+      const parts = text.split(/(?<=[/\\])/);
+      if (parts.length <= 32) {
+        code.replaceChildren(parts[0]!);
+        for (const part of parts.slice(1)) code.append(document.createElement("wbr"), part);
+      }
+    }
+    const row = document.createElement("span");
+    row.className = "snippet-line";
+    row.dir = "ltr";
+    row.innerHTML = `<button type="button" class="code-copy" aria-label="Copy snippet" title="Copy snippet">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 9h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        <path d="M20 6L9 17l-5-5" stroke-width="3"/>
+      </svg>
+    </button>`;
+    code.replaceWith(row);
+    row.prepend(code);
+    if (--remaining === 0) break;
+  }
+}
+
+function decorateMessage(fragment: DocumentFragment | null, snippets: boolean): string {
   if (!fragment) return "";
   const template = document.createElement("template");
   template.content.append(fragment);
+  if (snippets) decorateSnippets(template.content);
+  // Keep complex HTML tables intact. Only a rectangular table with one
+  // header row can be read unambiguously as a list of labeled records.
   for (const table of template.content.querySelectorAll("table")) {
     const columns = table.tHead?.rows[0]?.cells.length;
     const rows = table.rows.length - 1;
@@ -114,8 +153,9 @@ export function renderMarkdown(source: string, mode: "message" | "document" | "d
     FORBID_ATTR: ["style", "class", "id", ...(mode === "draft" ? ["src", "srcset", "poster", "background"] : [])],
     ADD_ATTR: ["target"],
   };
-  const clean = mode !== "document" && html.includes("<table>")
-    ? decorateTables(DOMPurify.sanitize(html, { ...config, RETURN_DOM_FRAGMENT: true }))
+  const snippets = mode === "message" && html.includes("<code>");
+  const clean = snippets || (mode !== "document" && html.includes("<table>"))
+    ? decorateMessage(DOMPurify.sanitize(html, { ...config, RETURN_DOM_FRAGMENT: true }), snippets)
     : DOMPurify.sanitize(html, config);
   // Avoid keeping a copy of every keystroke in the rendered message cache.
   const result = decorateCode(clean, mode === "document");

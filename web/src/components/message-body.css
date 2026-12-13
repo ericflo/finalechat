@@ -13,3 +13,23 @@
 .msg.user:not(.mirrored) .message-fold { color: inherit; background: rgb(0 0 0 / 15%); }
 .message-fold[aria-expanded=true] svg { transform: rotate(-90deg); }
 .message-fold:hover { box-shadow: inset 0 0 0 1px currentColor; }
+
+.md .snippet-line {
+  display: inline-flex; align-items: center; width: 100%; vertical-align: middle;
+  margin-block: 2px; background: var(--accent-soft); border-radius: 10px;
+}
+.msg.user:not(.mirrored) .snippet-line { background: rgb(0 0 0 / 15%); }
+.md .snippet-line > code {
+  flex: auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45;
+  padding: 8px 10px; background: none;
+}
+.snippet-line .code-copy {
+  flex: none; display: grid; place-items: center; width: 44px; min-height: 44px;
+  align-self: stretch; border-inline-start: 1px solid var(--border); border-radius: 0 10px 10px 0;
+  color: var(--accent-strong);
+}
+.snippet-line .code-copy:hover { background: var(--accent-soft); }
+.snippet-line .code-copy[aria-label="Copied"] { color: var(--green-text); }
+.msg.user:not(.mirrored) .snippet-line .code-copy { color: inherit; border-color: rgb(255 255 255 / 25%); }
+.snippet-line .code-copy[aria-label="Copied"] path:first-child,
+.snippet-line .code-copy[aria-label="Copy snippet"] path:last-child { display: none; }
