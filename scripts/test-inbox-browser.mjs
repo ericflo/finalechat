@@ -61,7 +61,7 @@ const base = server.resolvedUrls.local[0].replace(/\/$/, '');
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 try {
-  for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1280, 900]]) {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1280, 900]]) {
     let threads = makeThreads();
     let lists = 0;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
@@ -126,7 +126,41 @@ try {
     assert.match(await row('Search ranking').locator('.session-mark').getAttribute('aria-label'), /relaying to Claude Code · Opus \(idle\)/);
     assert.equal(await row('Flaky upload test').locator('.session-mark').count(), 0, 'stale relay meta without a running session');
     assert.equal(await row('Release 1.2').locator('.session-mark').count(), 0);
+    const questions = page.getByRole('button', { name: /Needs you/ });
+    const answer = page.locator('.q-free textarea');
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'Dismiss must not steal focus');
+    const card = await page.locator('.question').boundingBox();
+    const tools = await page.locator('.inbox-tools').boundingBox();
+    assert.ok(width >= 960 ? card.x + card.width <= tools.x : card.y + card.height <= tools.y);
     await page.screenshot({ path: `${shots}/${name}-inbox.png` });
+
+    // Folding makes room to browse without losing a half-written reply.
+    await answer.fill('Wait for the smoke tests');
+    await questions.click();
+    assert.equal(await answer.isVisible(), false);
+    assert.equal(await questions.getAttribute('aria-expanded'), 'false');
+    await questions.click();
+    assert.equal(await answer.inputValue(), 'Wait for the smoke tests');
+    await answer.fill('');
+
+    if (name === 'phone') {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      for (const w of [320, 360, 430, 540, 768, 960, width]) {
+        await page.setViewportSize({ width: w, height });
+        const visible = await page.locator('.view-chips').evaluate((bar) => {
+          const bounds = bar.getBoundingClientRect();
+          return bar.scrollWidth <= bar.clientWidth && [...bar.children].every((button) => {
+            const r = button.getBoundingClientRect();
+            return r.left >= bounds.left && r.right <= bounds.right && r.width >= 44 && button.scrollWidth <= button.clientWidth;
+          });
+        });
+        assert.ok(visible, 'all filters fit at ' + w);
+      }
+      await questions.click();
+      await page.screenshot({ path: `${shots}/phone-folded-dark.png` });
+      await questions.click();
+      await page.emulateMedia({ colorScheme: 'light' });
+    }
 
     // The views.
     const chip = (label) => page.locator('.view-chip', { hasText: new RegExp('^' + label) });

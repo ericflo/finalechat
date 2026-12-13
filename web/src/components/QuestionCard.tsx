@@ -26,15 +26,21 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   useLayoutEffect(() => {
     const el = promptRef.current;
     if (!el || !compact || wholePrompt) return;
-    setPromptCut(el.scrollHeight > el.clientHeight + 1);
+    const measure = () => setPromptCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [compact, wholePrompt, q.prompt]);
   const dismissRef = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
   const keepRef = useRef<HTMLButtonElement>(null);
   // Focus follows the confirmation in and back out, so a keyboard or screen
   // reader user is never dropped on <body>.
   useEffect(() => {
     if (confirmDismiss) keepRef.current?.focus();
-    else if (document.activeElement === document.body) dismissRef.current?.focus({ preventScroll: true });
+    else if (wasConfirming.current && document.activeElement === document.body) dismissRef.current?.focus({ preventScroll: true });
+    wasConfirming.current = confirmDismiss;
   }, [confirmDismiss]);
   const expiresAt = q.expires_at ? new Date(q.expires_at).getTime() : 0;
   // Tick every second in the last ten minutes, every half minute otherwise.
@@ -128,7 +134,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
       {pending && (
         <>
           {q.options.length > 0 && (
-            <div className="q-options" role={q.multi_select ? "group" : "radiogroup"}>
+            <div className={`q-options${compact && q.options.length === 2 && q.options.every((o) => !o.description && o.label.length <= 12) ? " pair" : ""}`} role={q.multi_select ? "group" : "radiogroup"}>
               {(allOptions || q.options.length <= maxOptions ? q.options : q.options.slice(0, maxOptions)).map((o) => {
                 const on = selected.includes(o.label);
                 return (

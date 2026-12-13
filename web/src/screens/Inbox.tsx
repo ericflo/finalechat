@@ -4,11 +4,14 @@ import {
   IconArchive,
   IconBell,
   IconBellOff,
+  IconBolt,
   IconCheck,
+  IconChevron,
   IconClose,
   IconInbox,
   IconPhone,
   IconPlus,
+  IconQuestion,
   IconSearch,
   IconSelect,
   IconSettings,
@@ -82,6 +85,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const live = useStore((s) => s.live);
   const tab = view === "archived" ? "archived" : "active";
   const [query, setQuery] = useState("");
+  const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
   const [showAllPending, setShowAllPending] = useState(false);
   const [rowMenu, setRowMenu] = useState<Thread | null>(null);
   const [selectMode, setSelectMode] = useState(false);
@@ -382,13 +386,16 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         toast(e instanceof Error ? e.message : "Could not update", "error"),
       );
 
+  // Keep drafts mounted while folded. A new question always opens the section.
+  const collapsedQuestions = pending.every((q) => collapsedIds.includes(q.id));
+  const showThreads = !needsYou || list.length > 0;
   const visiblePending = showAllPending ? pending : pending.slice(0, 2);
 
   return (
-    <div className="page">
+    <div className={`page inbox${pending.length > 0 && showThreads ? " with-questions" : ""}`}>
       <TopBar
         big
-        title="Finalechat"
+        title={<><img src="/icons/icon-192.png" width="28" height="28" alt="" />Finalechat</>}
         subtitle={
           summary &&
           !(inboxLoaded && tab === "active" && list.length === 0 && !searching)
@@ -412,7 +419,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               {settings.remote_mode ? "Remote on" : "Remote off"}
             </button>
             {starters.length > 0 && (
-              <button type="button" className="icon-btn" aria-label="New session" title="Start a new agent session" onClick={() => navigate(starters.length === 1 && starters[0] ? `/new/${starters[0].resource.id}` : "/new")}>
+              <button type="button" className="icon-btn new-session" aria-label="New session" title="Start a new agent session" onClick={() => navigate(starters.length === 1 && starters[0] ? `/new/${starters[0].resource.id}` : "/new")}>
                 <IconPlus />
               </button>
             )}
@@ -440,180 +447,195 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
           </div>
         )}
 
-        {pending.length > 0 ? (
-          <>
-            <div className="section-title">
-              Needs you <span className="count">{pending.length}</span>
-            </div>
-            <div className="thread-list cards">
-              {visiblePending.map((q) => (
-                <QuestionCard key={q.id} q={q} showThread showAgent={showAgent} />
-              ))}
-              {pending.length > 2 && (
+        <div className="inbox-columns">
+          {pending.length > 0 ? (
+            <section className="inbox-questions" aria-label="Pending questions">
+              <h2>
                 <button
                   type="button"
-                  className="btn block"
-                  onClick={() => setShowAllPending((v) => !v)}
+                  className="questions-toggle"
+                  aria-expanded={!collapsedQuestions}
+                  aria-controls="inbox-questions"
+                  onClick={() => setCollapsedIds(collapsedQuestions ? [] : pending.map((q) => q.id))}
                 >
-                  {showAllPending
-                    ? "Show fewer"
-                    : `${pending.length - 2} more question${pending.length - 2 === 1 ? "" : "s"}`}
+                  <IconQuestion aria-hidden />
+                  Needs you <span className="count">{pending.length}</span>
+                  <IconChevron aria-hidden className="disclosure" />
                 </button>
-              )}
-            </div>
-          </>
-        ) : (
-          needsYou &&
-          list.length === 0 && (
-            <div className="empty compact">
-              <div className="glyph ok">
-                <IconCheck />
+              </h2>
+              <div id="inbox-questions" className="thread-list cards" hidden={collapsedQuestions}>
+                {visiblePending.map((q) => (
+                  <QuestionCard key={q.id} q={q} showThread showAgent={showAgent} />
+                ))}
+                {pending.length > 2 && (
+                  <button
+                    type="button"
+                    className="btn block"
+                    onClick={() => setShowAllPending((v) => !v)}
+                  >
+                    {showAllPending
+                      ? "Show fewer"
+                      : `${pending.length - 2} more question${pending.length - 2 === 1 ? "" : "s"}`}
+                  </button>
+                )}
               </div>
-              <h2>All caught up</h2>
-              <p>No agent is waiting on you right now.</p>
-            </div>
-          )
-        )}
+            </section>
+          ) : (
+            needsYou &&
+            list.length === 0 && (
+              <div className="empty compact">
+                <div className="glyph ok">
+                  <IconCheck />
+                </div>
+                <h2>All caught up</h2>
+                <p>No agent is waiting on you right now.</p>
+              </div>
+            )
+          )}
 
-        {/* Under the Needs-you shortcut the caught-up card is the whole empty state. */}
-        {needsYou && list.length === 0 ? null : (
-          <>
-            {(all.length > 5 || searching) && !needsYou && (
-              <label className="search">
-                <IconSearch aria-hidden />
-                <input
-                  type="search"
-                  aria-label="Search threads"
-                  placeholder="Search threads"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-            )}
-            <div className="threads-head">
-              {selectMode ? (
-                <label className="select-all">
-                  <input
-                    ref={selectAllRef}
-                    type="checkbox"
-                    className="select-box"
-                    aria-label="Select all visible threads"
-                    checked={
-                      list.length > 0 && selectedIds.length === list.length
-                    }
-                    onChange={() =>
-                      setSelected((prev) =>
-                        prev.size === list.length
-                          ? new Set()
-                          : new Set(list.map((t) => t.id)),
-                      )
-                    }
-                  />
-                  {selectedIds.length === 0
-                    ? "None selected"
-                    : `${selectedIds.length} selected`}
-                </label>
-              ) : needsYou ? (
-                <span className="threads-label">Threads that need you</span>
+          {/* Under the Needs-you shortcut the caught-up card is the whole empty state. */}
+          {showThreads && (
+            <section className="inbox-threads" aria-label="Threads">
+              {!needsYou && (
+                <div className="inbox-tools">
+                  <label className="search">
+                    <IconSearch aria-hidden />
+                    <input
+                      type="search"
+                      aria-label="Search threads"
+                      placeholder="Search threads"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className={`btn small select-toggle ${selectMode ? "primary" : ""}`}
+                    aria-pressed={selectMode}
+                    aria-label={selectMode ? "Done selecting" : "Select threads"}
+                    title={selectMode ? undefined : "Select threads"}
+                    onClick={toggleSelectMode}
+                  >
+                    {selectMode ? (
+                      "Done"
+                    ) : (
+                      <>
+                        <IconSelect aria-hidden />
+                        <span className="label">Select</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+              <div className="threads-head">
+                {selectMode ? (
+                  <label className="select-all">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      className="select-box"
+                      aria-label="Select all visible threads"
+                      checked={
+                        list.length > 0 && selectedIds.length === list.length
+                      }
+                      onChange={() =>
+                        setSelected((prev) =>
+                          prev.size === list.length
+                            ? new Set()
+                            : new Set(list.map((t) => t.id)),
+                        )
+                      }
+                    />
+                    {selectedIds.length === 0
+                      ? "None selected"
+                      : `${selectedIds.length} selected`}
+                  </label>
+                ) : needsYou ? (
+                  <span className="threads-label">Threads that need you</span>
+                ) : (
+                  <div className="view-chips" role="group" aria-label="Show">
+                    {(
+                      [
+                        ["all", "All", 0, IconInbox],
+                        ["unread", "Unread", viewCounts.unread, IconBell],
+                        ["working", "Working", viewCounts.working, IconBolt],
+                        ["live", "Active", viewCounts.active, IconTerminal],
+                        ["archived", "Archived", 0, IconArchive],
+                      ] as const
+                    ).map(([key, label, n, Icon]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`view-chip ${key} ${view === key ? "active" : ""}`}
+                        aria-pressed={view === key}
+                        onClick={() => switchView(key)}
+                      >
+                        <span className="view-label">{label}</span>
+                        <span className="view-symbol">
+                          <Icon aria-hidden />
+                          {n > 0 && <span className="n">{n}</span>}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {!inboxLoaded || (tab === "archived" && !archivedLoaded && !searching) ? (
+                <div className="thread-list">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="skeleton" style={{ height: 84 }} />
+                  ))}
+                </div>
+              ) : list.length === 0 ? (
+                <EmptyThreads view={view} searching={searching} />
               ) : (
-                <div className="view-chips" role="group" aria-label="Show">
-                  {(
-                    [
-                      ["all", "All", 0],
-                      ["unread", "Unread", viewCounts.unread],
-                      ["working", "Working", viewCounts.working],
-                      ["live", "Active", viewCounts.active],
-                      ["archived", "Archived", 0],
-                    ] as const
-                  ).map(([key, label, n]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className={`view-chip ${key} ${view === key ? "active" : ""}`}
-                      aria-pressed={view === key}
-                      onClick={() => switchView(key)}
-                    >
-                      {label}
-                      {n > 0 && <span className="n">{n}</span>}
-                    </button>
+                <div
+                  className={`thread-list grouped ${fromSnapshot ? "stale" : ""}`}
+                >
+                  {list.map((t, i) => (
+                    <ThreadRow
+                      key={t.id}
+                      t={t}
+                      showArchived={searching}
+                      showAgent={showAgent}
+                      returned={returned === t.id}
+                      onMenu={() => setRowMenu(t)}
+                      selectMode={selectMode}
+                      selected={selected.has(t.id)}
+                      onToggleSelect={(e) =>
+                        toggleSelectRange(
+                          t.id,
+                          i,
+                          !!(e && (e as { shiftKey?: boolean }).shiftKey),
+                          list.map((x) => x.id),
+                        )
+                      }
+                      onEnterSelect={() => enterSelect(t.id)}
+                    />
                   ))}
                 </div>
               )}
-              {!needsYou && (
-                <button
-                  type="button"
-                  className={`btn small select-toggle ${selectMode ? "primary" : ""}`}
-                  aria-pressed={selectMode}
-                  aria-label={selectMode ? "Done selecting" : "Select threads"}
-                  title={selectMode ? undefined : "Select threads"}
-                  onClick={toggleSelectMode}
-                >
-                  {selectMode ? (
-                    "Done"
-                  ) : (
-                    <>
-                      <IconSelect aria-hidden />
-                      <span className="label">Select</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-            {!inboxLoaded || (tab === "archived" && !archivedLoaded && !searching) ? (
-              <div className="thread-list">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="skeleton" style={{ height: 84 }} />
-                ))}
-              </div>
-            ) : list.length === 0 ? (
-              <EmptyThreads view={view} searching={searching} />
-            ) : (
-              <div
-                className={`thread-list grouped ${fromSnapshot ? "stale" : ""}`}
-              >
-                {list.map((t, i) => (
-                  <ThreadRow
-                    key={t.id}
-                    t={t}
-                    showArchived={searching}
-                    showAgent={showAgent}
-                    returned={returned === t.id}
-                    onMenu={() => setRowMenu(t)}
-                    selectMode={selectMode}
-                    selected={selected.has(t.id)}
-                    onToggleSelect={(e) =>
-                      toggleSelectRange(
-                        t.id,
-                        i,
-                        !!(e && (e as { shiftKey?: boolean }).shiftKey),
-                        list.map((x) => x.id),
+              {view === "all" &&
+                cursor &&
+                !searching &&
+                inboxLoaded &&
+                list.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn block"
+                    style={{ marginTop: 10 }}
+                    onClick={() =>
+                      loadMoreThreads().catch(() =>
+                        toast("Could not load more", "error"),
                       )
                     }
-                    onEnterSelect={() => enterSelect(t.id)}
-                  />
-                ))}
-              </div>
-            )}
-            {view === "all" &&
-              cursor &&
-              !searching &&
-              inboxLoaded &&
-              list.length > 0 && (
-                <button
-                  type="button"
-                  className="btn block"
-                  style={{ marginTop: 10 }}
-                  onClick={() =>
-                    loadMoreThreads().catch(() =>
-                      toast("Could not load more", "error"),
-                    )
-                  }
-                >
-                  Load older threads
-                </button>
-              )}
-          </>
-        )}
+                  >
+                    Load older threads
+                  </button>
+                )}
+            </section>
+          )}
+        </div>
       </div>
       {selectMode && (
         <div
