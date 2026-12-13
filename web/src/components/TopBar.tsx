@@ -4,6 +4,8 @@ import { retryConnection, useStore } from "../lib/store";
 import { IconBack, IconRefresh } from "./Icons";
 
 function BackButton({ to, onHold }: { to: string; onHold?: () => void }) {
+  const destination = to.startsWith("/settings") ? "Settings" : to.startsWith("/saved") ? "Saved messages"
+    : to.startsWith("/t/") ? "Thread" : "Inbox";
   const timer = useRef<number | undefined>(undefined);
   const origin = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
@@ -20,7 +22,7 @@ function BackButton({ to, onHold }: { to: string; onHold?: () => void }) {
   return (
     <button
       type="button" className="icon-btn" aria-label="Back"
-      title={onHold ? "Inbox · Hold to switch threads" : to.startsWith("/settings") ? "Settings" : "Inbox"}
+      title={onHold ? `${destination} · Hold to switch threads` : destination}
       aria-description={onHold ? "Hold or press Alt and Down Arrow to switch threads" : undefined}
       aria-keyshortcuts={onHold ? "Alt+ArrowDown" : undefined}
       onPointerDown={e => {

@@ -93,8 +93,8 @@ export const api = {
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
   setMessageSaved: (id: string, saved: boolean) =>
     request<{ message_id: string; thread_id: string; saved: boolean }>("PUT", `${base}/messages/${encodeURIComponent(id)}/saved`, { saved }),
-  savedMessages: (thread: string | null, query: string, cursor: string | undefined, signal: AbortSignal) => {
-    const params = new URLSearchParams();
+  savedMessages: (thread: string | null, query: string, cursor: string | undefined, signal: AbortSignal, limit = 40) => {
+    const params = new URLSearchParams({ limit: String(limit) });
     if (thread) params.set("thread_id", thread);
     if (query) params.set("q", query);
     if (cursor) params.set("cursor", cursor);

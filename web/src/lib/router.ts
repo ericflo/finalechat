@@ -104,6 +104,9 @@ function restore(spot: Spot) {
   };
   apply();
   const until = performance.now() + 1000;
+  // A paginated screen may still be fetching the rows it had when the
+  // reader left. Wait for that render before the final positioning pass.
+  const pending = document.querySelector("[data-scroll-pending]");
   let raf = 0;
   const events = ["touchstart", "wheel", "keydown", "pointerdown"] as const;
   const stop = () => {
@@ -112,6 +115,10 @@ function restore(spot: Spot) {
     cancelRestore = null;
   };
   const tick = () => {
+    if (pending?.isConnected && pending.hasAttribute("data-scroll-pending") && performance.now() < until + 9000) {
+      raf = requestAnimationFrame(tick);
+      return;
+    }
     apply();
     if (performance.now() > until) stop();
     else raf = requestAnimationFrame(tick);

@@ -20,7 +20,7 @@
 .saved-list li + li { border-top: 1px solid var(--border); }
 .saved-list li:hover { background: var(--surface-2); }
 .saved-entry { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 16px 4px 16px 16px; color: var(--text); }
-.saved-entry mark { background: color-mix(in srgb, var(--amber) 30%, transparent); color: inherit; border-radius: 3px; }
+.saved-entry mark { background: color-mix(in srgb, var(--amber) 30%, transparent); color: var(--text); border-radius: 3px; }
 .saved-entry:hover { text-decoration: none; }
 .saved-entry:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .saved-entry .avatar { flex: none; }
@@ -28,8 +28,7 @@
 .saved-heading { display: flex; align-items: baseline; gap: 8px; }
 .saved-heading strong, .saved-files bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-heading strong { font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
-.saved-heading time { margin-left: auto; flex: none; color: var(--text-2); font-size: 12px; }
-.saved-from { display: block; font-size: 12.5px; color: var(--text-2); }
+.saved-from { display: block; overflow-wrap: anywhere; font-size: 12.5px; color: var(--text-2); }
 .saved-preview {
   margin-top: 8px; font-size: 15px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere;
@@ -39,6 +38,7 @@
   font-size: 13px; font-weight: 550; background: var(--accent-soft); color: var(--accent-strong);
   padding: 5px 9px; border-radius: 9px;
 }
+.saved-files span { flex: none; padding-left: 5px; border-left: 1px solid var(--border-strong); }
 .saved-files svg { width: 15px; height: 15px; flex: none; }
 .saved-list .bookmark { width: 44px; height: 44px; margin: 6px 6px 0 0; flex: none; border-radius: 12px; }
 .saved-list .bookmark svg { width: 20px; height: 20px; }

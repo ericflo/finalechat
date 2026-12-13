@@ -6,22 +6,20 @@ import { messagePath } from "../components/LinkedMessage";
 import { TopBar } from "../components/TopBar";
 import { api } from "../lib/api";
 import { historyEntryKey } from "../lib/router";
+import { rememberSearch, searchPosition } from "../lib/searchMemory";
 import { onBookmarkChange, onMessageRemoved, onThreadRemoved, useStore } from "../lib/store";
-import { compactTime, dayLabel, fullDateTime, useNow } from "../lib/time";
+import { fullDateTime, relativeTime, useNow } from "../lib/time";
 import type { SavedMessage } from "../lib/types";
 import "./saved.css";
 
-// Restore the last search on Back, without putting any private text in a
-// URL, browser history or persistent storage.
-let lastSearch: { user: string; key: string; query: string } | undefined;
 type Results = { term: string; thread: string | null; messages: SavedMessage[]; next_cursor?: string };
 const empty: Results = { term: "", thread: null, messages: [] };
 
 export function SavedScreen({ thread }: { thread: string | null }) {
   const user = useStore(s => s.user && s.user.id);
   const title = useStore(s => thread ? s.threads[thread]?.title : "");
-  const [query, setQuery] = useState(() =>
-    lastSearch?.key === historyEntryKey() && lastSearch.user === user ? lastSearch.query : "");
+  const [key] = useState(historyEntryKey);
+  const [query, setQuery] = useState(() => searchPosition(key).query);
   const search = useRef<HTMLInputElement>(null);
   const term = query.trim();
   const [page, setPage] = useState<Results>(empty);
@@ -29,12 +27,15 @@ export function SavedScreen({ thread }: { thread: string | null }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
-  const load = useRef<(cursor?: string) => void>(() => {});
+  const load = useRef<() => void>(() => {});
   const now = useNow(60000);
 
-  useEffect(() => {
-    lastSearch = user && term ? { user, key: historyEntryKey(), query } : undefined;
-  }, [query, term, user, thread]);
+  useLayoutEffect(() => {
+    const previous = searchPosition(key);
+    if (previous.query !== query) {
+      rememberSearch(key, query, previous.query.trim() === term ? previous.count : 0);
+    }
+  }, [key, query, term]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "k") return;
@@ -59,25 +60,44 @@ export function SavedScreen({ thread }: { thread: string | null }) {
     const offBookmark = onBookmarkChange(change => {
       if (thread && thread !== change.thread) return;
       if (!change.saved) remove(change.thread, change.id);
-      else setRevision(value => value + 1);
+      else {
+        // Include the new save without pushing the last visible row off
+        // the end of a multi-page list. Debounce a burst of changes.
+        const previous = searchPosition(key);
+        rememberSearch(key, previous.query, previous.count + 1);
+        setRevision(value => value + 1);
+      }
     });
 
-    setPage(empty);
+    // A live refresh leaves existing rows in place until it succeeds.
+    setPage(old => old.term === term && old.thread === thread ? old : empty);
     setError(false);
     setLoading(true);
-    load.current = async cursor => {
+    const read = async (cursor?: string) => {
       setLoading(true);
       setError(false);
       try {
-        const response = await api.savedMessages(thread, term, cursor, signal);
-        if (signal.aborted) return;
+        const target = cursor ? 0 : searchPosition(key).count;
+        const messages: SavedMessage[] = [];
+        let next = cursor;
+        do {
+          // Refill to the old depth on Back, in larger batches when possible.
+          // Always read fresh data, including after edits in a different tab.
+          const limit = Math.min(100, Math.max(40, target - messages.length));
+          const response = await api.savedMessages(thread, term, next, signal, limit);
+          if (signal.aborted) return;
+          messages.push(...response.messages);
+          if (next && next === response.next_cursor) throw new Error("Repeated saved messages cursor");
+          next = response.next_cursor;
+        } while (next && messages.length < target);
+        load.current = () => void read(next);
         setPage(old => {
           const previous = cursor ? old.messages : [];
           const seen = new Set(previous.map(m => m.id));
           return {
             term, thread,
-            messages: [...previous, ...response.messages.filter(m => visible(m) && !seen.has(m.id))],
-            next_cursor: response.next_cursor,
+            messages: [...previous, ...messages.filter(m => visible(m) && !seen.has(m.id))],
+            next_cursor: next,
           };
         });
       } catch {
@@ -86,7 +106,9 @@ export function SavedScreen({ thread }: { thread: string | null }) {
         if (!signal.aborted) setLoading(false);
       }
     };
-    const timer = window.setTimeout(() => load.current(), term ? 200 : 0);
+    load.current = () => void read();
+    const delay = revision ? 180 : term && !searchPosition(key).count ? 200 : 0;
+    const timer = window.setTimeout(() => load.current(), delay);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
@@ -94,17 +116,24 @@ export function SavedScreen({ thread }: { thread: string | null }) {
       offThread();
       offMessage();
     };
-  }, [term, thread, user, revision]);
+  }, [key, term, thread, user, revision]);
+
+  useLayoutEffect(() => {
+    if (!loading && !error && result !== empty) rememberSearch(key, query, result.messages.length);
+  }, [key, query, result, loading, error]);
 
   const clear = () => {
     setQuery("");
     search.current?.focus();
   };
   const match = useMemo(() => term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : null, [term]);
-  const highlight = (text: string) => {
+  const highlight = (text: string, compact = false) => {
     const hit = match?.exec(text);
     if (!hit) return text;
-    return <>{text.slice(0, hit.index)}<mark>{hit[0]}</mark>{text.slice(hit.index + hit[0].length)}</>;
+    const before = text.slice(0, hit.index);
+    // Keep a late match visible even in a narrow title or a long filename.
+    const prefix = compact && before.length > 12 ? "…" + Array.from(before).slice(-10).join("") : before;
+    return <>{prefix}<mark>{hit[0]}</mark>{text.slice(hit.index + hit[0].length)}</>;
   };
 
   return (
@@ -124,25 +153,32 @@ export function SavedScreen({ thread }: { thread: string | null }) {
             </div>
           </div>
         } />
-      <main className="page-body" aria-label="Saved messages" aria-busy={loading}>
+      <main className="page-body" aria-label="Saved messages" aria-busy={loading}
+        data-scroll-pending={loading && !result.messages.length ? "" : undefined}>
         {result.messages.length > 0 && (
           <ul className="saved-list">
             {result.messages.map(m => {
               const from = m.sender === "user" ? "You" : m.agent || "Agent";
               const href = messagePath(m.thread_id, m.id) + "&from=saved";
+              const label = m.title || m.agent || "Untitled thread";
+              const file = m.filenames.find(name => match?.test(name)) ?? m.filenames[0];
               return (
-                <li key={m.id} data-scroll-anchor={href}>
+                <li key={m.id} data-scroll-anchor={`/saved#${m.id}`}>
                   <Link className="saved-entry" href={href}>
                     <Avatar name={from} />
                     <span className="saved-content">
                       <span className="saved-heading">
-                        <strong dir="auto">{highlight(m.title || m.agent || "Untitled thread")}</strong>
-                        <time title={`Saved ${fullDateTime(m.saved_at)}`} dateTime={m.saved_at}>{compactTime(m.saved_at, now)}</time>
+                        <strong dir="auto" title={label}>{highlight(label, true)}</strong>
                       </span>
-                      <span className="saved-from">{highlight(from)} · <time dateTime={m.created_at} title={fullDateTime(m.created_at)}>{dayLabel(m.created_at)}</time></span>
+                      <span className="saved-from">
+                        <bdi title={`Sent ${fullDateTime(m.created_at)}`}>{highlight(from, true)}</bdi>
+                        {m.sender === "user" && match?.test(m.agent) && <> · <bdi>{highlight(m.agent, true)}</bdi></>}
+                        {" · "}<time dateTime={m.saved_at} title={fullDateTime(m.saved_at)}>Saved {relativeTime(m.saved_at, now)}</time>
+                      </span>
                       {m.preview && <span className="saved-preview" dir="auto">{highlight(m.preview)}</span>}
-                      {m.filenames.length > 0 && <span className="saved-files">
-                        <IconAttach aria-hidden /><bdi>{highlight(m.filenames.join(", "))}</bdi>
+                      {file && <span className="saved-files" title={m.filenames.join(", ")}>
+                        <IconAttach aria-hidden /><bdi>{highlight(file, true)}</bdi>
+                        {m.filenames.length > 1 && <span>+{m.filenames.length - 1}</span>}
                       </span>}
                     </span>
                   </Link>
@@ -155,7 +191,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
         {loading && <div className="saved-status" role="status">Loading saved messages…</div>}
         {error && <p role="alert" className="saved-status">Couldn’t load saved messages.</p>}
         {!loading && (error || result.next_cursor) &&
-          <button className="btn block" type="button" onClick={() => load.current(result.next_cursor)}>{error ? "Retry" : "Load more"}</button>}
+          <button className="btn block" type="button" onClick={() => load.current()}>{error ? "Retry" : "Load more"}</button>}
         {!loading && !error && !result.messages.length && !result.next_cursor && (
           <div className="empty" role="status">
             <div className="glyph"><IconBookmark aria-hidden /></div>

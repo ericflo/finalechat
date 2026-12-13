@@ -5,7 +5,7 @@ import "./lib/appearance";
 import { ErrorBoundary, ToastHost } from "./components/Common";
 import { parseInboxView } from "./lib/inbox";
 import { isStandalone } from "./lib/push";
-import { match, navigate, useRoute } from "./lib/router";
+import { historyEntryKey, match, navigate, useRoute } from "./lib/router";
 import { bootstrap, toast, useStore } from "./lib/store";
 import { AuthScreen, AuthRedirect, authDestination } from "./screens/Auth";
 import { DocsScreen } from "./screens/Docs";
@@ -80,7 +80,7 @@ function App() {
   }
   const draft = match("/new/:resource", path);
   if (draft || path === "/new" || path === "/new/") return <ErrorBoundary key="draft"><DraftSessionScreen resourceId={draft?.resource ?? null} /></ErrorBoundary>;
-  if (path === "/saved") return <SavedScreen thread={route.search.get("thread")} />;
+  if (path === "/saved") return <SavedScreen key={historyEntryKey()} thread={route.search.get("thread")} />;
   const thread = match("/t/:id", path);
   if (thread) {
     return (

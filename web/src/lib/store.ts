@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { forgetSearches } from "./searchMemory";
 import { forgetUploads, useDraftUploads } from "./uploads";
 import { api, APIError } from "./api";
 import type { MessageRouting } from "./clientCaps";
@@ -171,6 +172,7 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === "function" ? patch(state) : patch;
   if (next.user !== undefined && (!next.user || !state.user || next.user.id !== state.user.id)) {
     forgetUploads();
+    forgetSearches();
     // Only the stored text can outlive a session. Forget pending requests
     // and recipient choices, including when a session expires mid-send.
     if (state.user) next.drafts ??= readDrafts();

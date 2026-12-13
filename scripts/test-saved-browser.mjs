@@ -52,7 +52,7 @@ try {
       saved_at: ago(5 + Number(m.thread_id) * 321), preview: m.body, filenames:
         m.id === 'm2' ? ['app-icon.png', 'tablet.png'] : m.id === 'm4' ? ['report-' + 'a'.repeat(120) + '.csv'] : [],
     }));
-    let fail = false, failPage = false;
+    let fail = false, failPage = false, slowPage = false;
     const routeApp = async route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -70,6 +70,7 @@ try {
         const rows = savedRows().filter(m => (!threadId || threadId === m.thread_id) &&
           [m.title, m.agent, m.preview, ...m.filenames].join(' ').toLowerCase().includes(q));
         if (cursor && failPage) return json({ error: { message: 'Offline.' } }, 503);
+        if (cursor && slowPage) await new Promise(resolve => setTimeout(resolve, 1200));
         const start = Number(cursor || 0);
         return json({ messages: rows.slice(start, start+5), next_cursor: start+5 < rows.length ? String(start+5) : undefined });
       }
@@ -120,11 +121,32 @@ try {
     await button('Retry').click();
     await rows.nth(6).waitFor();
     assert.equal(await rows.count(), 7);
+    const last = rows.nth(6);
+    await last.scrollIntoViewIfNeeded();
+    const offset = (await last.boundingBox()).y;
+    await last.click();
+    await page.locator('#message-m6').waitFor();
+    assert.match(await button('Back').getAttribute('title'), /Saved messages/);
+    slowPage = name === 'phone';
+    await button('Back').click();
+    await last.waitFor();
+    slowPage = false;
+    await page.waitForFunction(y => Math.abs(document.querySelectorAll('.saved-entry')[6].getBoundingClientRect().y - y) < 3, offset);
+    await capture('restored');
+    // A save in a different tab must not flash an empty list or drop the last page.
+    await page.evaluate(() => window.stream.dispatchEvent(new MessageEvent('message.saved', {
+      data: JSON.stringify({ thread_id: '0', message_id: 'm0', saved: true }),
+    })));
+    await page.locator('main[aria-busy="true"]').waitFor();
+    assert.equal(await rows.count(), 7);
+    await page.locator('main[aria-busy="false"]').waitFor();
+    assert.equal(await rows.count(), 7);
     await page.keyboard.press('Control+k');
     assert.ok(await field.evaluate(el => document.activeElement === el));
     await field.fill('tablet.png');
     await rows.locator('mark').waitFor();
     assert.equal(await rows.count(), 1);
+    assert.equal(await rows.locator('.saved-files bdi').textContent(), 'tablet.png');
     await capture('filtered');
     await rows.first().click();
     await page.locator('#message-m2').waitFor();
@@ -132,6 +154,13 @@ try {
     await rows.locator('mark').waitFor();
     assert.equal(await field.inputValue(), 'tablet.png');
     assert.ok(!page.url().includes('tablet.png'));
+    await field.fill('.csv');
+    await rows.locator('mark').filter({ hasText: '.csv' }).waitFor();
+    const marked = rows.locator('.saved-files mark');
+    assert.ok(await marked.evaluate(el => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1),
+      'search match clipped in a long filename');
+    await field.fill('tablet.png');
+    await rows.locator('mark').filter({ hasText: 'tablet.png' }).waitFor();
     await saved.click();
     await page.getByText('No matching messages').waitFor();
     await button('Undo').click();
