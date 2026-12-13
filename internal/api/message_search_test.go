@@ -25,6 +25,7 @@ func TestMessageSearch(t *testing.T) {
 	for _, data := range []map[string]any{
 		{}, {"q": "  "}, {"q": "bad\x00query"}, {"q": strings.Repeat("日", 201)},
 		{"q": q, "limit": -1}, {"q": q, "limit": 101}, {"q": q, "cursor": "bad"},
+		{"q": q, "from": "unknown"},
 	} {
 		b.must(422, "POST", path, data)
 	}
@@ -89,6 +90,39 @@ func TestMessageSearch(t *testing.T) {
 		}
 	}
 
+	const text = "Fixture for sender filters"
+	messages := "/api/v1/threads/" + second + "/messages"
+	mine := str(sub(b.must(201, "POST", messages, map[string]any{"body": text}), "message"), "id")
+	mirror := str(sub(agent.must(201, "POST", messages, map[string]any{"body": text, "sender": "user"}), "message"), "id")
+	agent.must(201, "POST", messages, map[string]any{"body": text, "sender": "system"})
+	status, upload = postFiles(t, agent.token, messages, map[string]string{"body": text}, map[string][]byte{"plan.txt": []byte("example")})
+	if status != 201 {
+		t.Fatalf("upload: %d %v", status, upload)
+	}
+	plan := str(sub(upload, "message"), "id")
+	for _, tc := range []struct {
+		query, from string
+		files       bool
+		want        string
+	}{
+		{text, "me", false, mine},
+		{text, "terminal", false, mirror},
+		{text, "agent", false, plan},
+		{text, "", true, plan},
+		{text, "terminal", true, ""},
+		{q, "agent", true, file},
+		{q, "me", true, ""},
+	} {
+		page := b.must(200, "POST", path, map[string]any{"q": tc.query, "from": tc.from, "with_files": tc.files})
+		got := page["messages"].([]any)
+		if tc.want == "" && len(got) == 0 {
+			continue
+		}
+		if len(got) != 1 || got[0].(map[string]any)["id"] != tc.want {
+			t.Errorf("search %+v returned %v", tc, got)
+		}
+	}
+
 	// Cover the scan boundary independently of hit count. Equal timestamps
 	// exercise the id tie-breaker when continuing with the supplied cursor.
 	if _, err := testPool.Exec(ctx, `INSERT INTO messages (id, user_id, thread_id, sender, body, created_at)
@@ -103,6 +137,14 @@ func TestMessageSearch(t *testing.T) {
 	hits, _ = search(q, next, 10)
 	if len(hits) != 2 {
 		t.Fatalf("lost older results: %v", hits)
+	}
+	filtered := b.must(200, "POST", path, map[string]any{"q": text, "from": "me"})
+	if len(filtered["messages"].([]any)) != 0 || str(filtered, "next_cursor") == "" {
+		t.Fatal("expected a continuation after a batch from other senders")
+	}
+	filtered = b.must(200, "POST", path, map[string]any{"q": text, "from": "me", "cursor": str(filtered, "next_cursor")})
+	if got := filtered["messages"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != mine {
+		t.Fatalf("lost older filtered match: %v", got)
 	}
 	seen := make(map[any]bool)
 	next = ""

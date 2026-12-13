@@ -11,22 +11,28 @@ type MessageHit struct {
 	Saved bool `json:"saved"`
 }
 
+type MessageSearchFilter struct {
+	From      string `json:"from"`
+	WithFiles bool   `json:"with_files"`
+}
+
 // SearchMessages scans at most one batch per request, newest first. Use the
 // existing account/time index before inspecting text or filenames. Even a
 // query with no matches can return a cursor to continue into older history.
-func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query string, cursor *Cursor, limit int) ([]MessageHit, *Cursor, error) {
+func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query string, filter MessageSearchFilter, cursor *Cursor, limit int) ([]MessageHit, *Cursor, error) {
 	const batch = 1000
 	if limit < 1 || limit > 100 {
 		limit = 40
 	}
-	args := []any{userID, query, batch, limit + 1}
+	args := []any{userID, query, batch, limit + 1, filter.From, filter.WithFiles}
 	before := ""
 	if cursor != nil {
-		before = " AND (created_at, id) < ($5, $6)"
+		before = " AND (created_at, id) < ($7, $8)"
 		args = append(args, cursor.At, cursor.ID)
 	}
-	// Keep the final row as a continuation marker if there is more to
-	// read. It need not match, and its contents never leave the store.
+	// Apply sender and file filters inside the batch so even an excluded
+	// final row can mark the continuation. A filename hit already proves
+	// the message has files, so check that separately only for body hits.
 	rows, err := s.pool.Query(ctx, `
 		WITH recent AS (
 			SELECT id, thread_id, sender, origin, body, created_at, saved_at
@@ -37,11 +43,22 @@ func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query stri
 			SELECT *, row_number() OVER (ORDER BY created_at DESC, id DESC) AS n,
 				count(*) OVER () > $3 AS has_more
 			FROM recent
-		), examined AS MATERIALIZED (
-			SELECT r.*, strpos(lower(r.body), lower($2)) AS hit,
-				EXISTS (SELECT 1 FROM attachments a WHERE a.user_id=$1 AND a.message_id=r.id
-					AND strpos(lower(a.filename), lower($2)) > 0) AS file_hit
+		), candidates AS (
+			SELECT r.*, CASE $5::text
+				WHEN '' THEN true
+				WHEN 'agent' THEN sender = 'agent'
+				WHEN 'me' THEN sender = 'user' AND origin = 'session'
+				WHEN 'terminal' THEN sender = 'user' AND origin = 'token'
+				ELSE false
+			END AS sender_match
 			FROM numbered r WHERE r.n <= $3
+		), examined AS MATERIALIZED (
+			SELECT r.*, CASE WHEN sender_match AND (NOT $6::boolean OR EXISTS (
+					SELECT 1 FROM attachments a WHERE a.user_id=$1 AND a.message_id=r.id
+				)) THEN strpos(lower(r.body), lower($2)) ELSE 0 END AS hit,
+				sender_match AND EXISTS (SELECT 1 FROM attachments a WHERE a.user_id=$1 AND a.message_id=r.id
+					AND strpos(lower(a.filename), lower($2)) > 0) AS file_hit
+			FROM candidates r
 		)
 		SELECT m.id, m.thread_id, t.title, t.agent, m.sender, m.origin,
 			CASE WHEN m.hit > 29 THEN '…' || substr(m.body, m.hit-28, 319) ELSE left(m.body, 320) END,

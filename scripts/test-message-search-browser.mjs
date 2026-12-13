@@ -51,6 +51,8 @@ try {
     originals[3].origin = 'token';
     originals[3].body = 'I updated the installation steps for local builds. Please keep the old guide in the archive.';
     originals[4].body = 'The new installation steps worked on my tablet.';
+    originals[4].sender = 'user';
+    originals[4].origin = 'session';
     const hits = () => originals.map(m => ({
       ...m, title: entries[m.thread_id].title, agent: ['Codex', 'Claude Code', 'Codex', 'eagent'][Number(m.thread_id) % 4],
       preview: m.body, filenames: m.id === 'm2' ? ['icon.svg', 'mobile-installation steps.png'] : [],
@@ -70,10 +72,16 @@ try {
       if (p === '/messages/search') {
         assert.equal(req.method(), 'POST');
         assert.equal(url.search, '');
-        const { q, cursor } = req.postDataJSON();
+        const { q, cursor, from, with_files } = req.postDataJSON();
         searches.push(q);
         if (cursor && failPage) return json({ error: { message: 'Offline.' } }, 503);
-        const matches = hits().filter(m => [m.preview, ...m.filenames].join(' ').toLowerCase().includes(q.toLowerCase()));
+        const matches = hits().filter(m => {
+          if (from === 'me' && m.origin !== 'session') return false;
+          if (from === 'terminal' && m.origin !== 'token') return false;
+          if (from === 'agent' && m.sender !== 'agent') return false;
+          if (with_files && !m.filenames.length) return false;
+          return [m.preview, ...m.filenames].join(' ').toLowerCase().includes(q.toLowerCase());
+        });
         if (q === 'archive' && !cursor) return json({ messages: [], next_cursor: 'older', searched_through: ago(1500) });
         if (q === 'slow') await new Promise(resolve => setTimeout(resolve, 1000));
         return json({ messages: !cursor ? matches.slice(0,3) : cursor === 'older' ? matches : matches.slice(3),
@@ -139,6 +147,42 @@ try {
     await page.keyboard.press('ArrowUp');
     assert.ok(await field.evaluate(el => el === document.activeElement));
     assert.equal(await field.inputValue(), 'installation steps');
+    const sender = label => page.getByRole('radio', { name: label, exact: true });
+    const selectSender = label => page.locator('.message-senders label').getByText(label, { exact: true }).click();
+    const files = button('With files');
+    await selectSender('You');
+    await rows.filter({ hasText: 'Billing dashboard' }).waitFor();
+    assert.equal(await rows.count(), 1);
+    await sender('You').press('ArrowRight');
+    await rows.filter({ hasText: 'Welcome page' }).waitFor();
+    assert.ok(await sender('Terminal').isChecked());
+    assert.equal(await rows.count(), 1);
+    await files.click();
+    await page.getByText('No matching messages').waitFor();
+    await capture('no-files');
+    await button('Clear filters').click();
+    await rows.nth(2).waitFor();
+    assert.ok(await sender('All').isChecked());
+    assert.equal(await files.getAttribute('aria-pressed'), 'false');
+    await selectSender('Agents');
+    await rows.nth(1).waitFor();
+    assert.equal(await rows.count(), 2);
+    await files.click();
+    await rows.locator('.saved-files').waitFor();
+    assert.equal(await rows.count(), 1);
+    await capture('agent-files');
+    await rows.first().click();
+    await page.locator('#message-m2').waitFor();
+    await button('Back').click();
+    await rows.locator('.saved-files').waitFor();
+    assert.ok(await sender('Agents').isChecked());
+    assert.equal(await files.getAttribute('aria-pressed'), 'true');
+    assert.equal(await rows.count(), 1);
+    assert.equal(new URL(page.url()).search, '');
+    await files.click();
+    await rows.nth(1).waitFor();
+    await selectSender('All');
+    await rows.nth(2).waitFor();
     await button('Save message').click();
     await page.getByText('Message saved').waitFor();
     failPage = true;
@@ -156,7 +200,8 @@ try {
     await rows.nth(3).waitFor({ state: 'detached' });
     assert.equal(await rows.count(), 3);
 
-    await search('archive');
+    await field.fill('archive');
+    await selectSender('Terminal');
     await page.getByText('No matches so far').waitFor();
     await capture('older');
     await button('Search older messages').click();
@@ -166,9 +211,11 @@ try {
     await button('Back').click();
     await rows.first().waitFor();
     assert.equal(await field.inputValue(), 'archive');
+    assert.ok(await sender('Terminal').isChecked());
     assert.equal(await rows.count(), 1);
     assert.equal(await rows.locator('mark').textContent(), 'archive');
-    await search('slow');
+    await field.fill('slow');
+    await selectSender('All');
     await page.getByText('Searching messages…').waitFor();
     await search('exact matches');
     await rows.filter({ hasText: 'Search ranking' }).waitFor();
@@ -180,7 +227,13 @@ try {
     await page.getByText('Find a message or file').waitFor();
     assert.equal(await rows.count(), 0);
     if (name === 'phone') {
-      await page.setViewportSize({ width: 320, height: 568 });
+      for (const w of [500, 390, 375, 366, 360, 320]) {
+        await page.setViewportSize({ width: w, height: 568 });
+        assert.ok(await page.locator('.message-filters').evaluate(el =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          [...el.querySelectorAll('label,button')].every(b => b.offsetHeight >= 44 && b.offsetWidth >= 40)
+        ), 'filter size at ' + w);
+      }
       await search('installation steps');
       await rows.nth(2).waitFor();
       await capture('narrow');

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { IconClose, IconSearch } from "../components/Icons";
-import { MessageResults } from "../components/MessageResults";
+import { MessageFilterBar, MessageResults } from "../components/MessageResults";
 import { TopBar } from "../components/TopBar";
 import { api } from "../lib/api";
 import { historyEntryKey } from "../lib/router";
@@ -16,6 +16,7 @@ const empty: Results = { messages: [] };
 export function MessageSearchScreen() {
   const [key] = useState(historyEntryKey);
   const [term, setTerm] = useState(() => searchPosition(key).query);
+  const [filters, setFilters] = useState(() => searchPosition(key).filters);
   const [input, setInput] = useState(term);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Results>(empty);
@@ -53,12 +54,12 @@ export function MessageSearchScreen() {
       setError(false);
       try {
         do {
-          const response = await api.searchMessages(term, cursor, signal);
+          const response = await api.searchMessages(term, filters, cursor, signal);
           if (signal.aborted) return;
           if (cursor && response.next_cursor === cursor) throw new Error("Repeated message search cursor");
           cursor = response.next_cursor;
           pages++;
-          rememberSearch(key, term, pages);
+          rememberSearch(key, term, pages, filters);
           setResult(old => {
             const seen = new Set(old.messages.map(m => m.id));
             const added = response.messages.filter(m => visible(m) && !seen.has(m.id))
@@ -81,14 +82,15 @@ export function MessageSearchScreen() {
       offThread();
       offSave();
     };
-  }, [key, term, attempt]);
+  }, [key, term, filters, attempt]);
 
-  const search = (text: string) => {
+  const search = (text: string, nextFilters = filters) => {
     const next = text.trim();
     setInput(text);
-    if (next === term) setAttempt(value => value + 1);
-    rememberSearch(key, next, 0);
+    if (next === term && nextFilters === filters) setAttempt(value => value + 1);
+    rememberSearch(key, next, 0, nextFilters);
     setTerm(next);
+    setFilters(nextFilters);
     window.scrollTo(0, 0);
   };
   const clear = () => {
@@ -99,28 +101,31 @@ export function MessageSearchScreen() {
   return (
     <div className="page saved-page">
       <TopBar title="Search messages" subtitle="All threads, including archived" backTo="/" below={
-        <form className="saved-search message-query" role="search" onSubmit={e => {
+        <form className="saved-search" role="search" onSubmit={e => {
           e.preventDefault();
           search(input);
           field.current?.blur();
         }}>
-          <div className="search">
-            <IconSearch aria-hidden />
-            <input type="search" ref={field} value={input} dir="auto" enterKeyHint="search"
-              aria-label="Search messages and filenames" aria-keyshortcuts="Control+k Meta+k ArrowDown"
-              aria-description="Down Arrow moves to the first result."
-              placeholder="Message or filename" maxLength={200}
-              onChange={e => e.target.value ? setInput(e.target.value) : search("")}
-              onKeyDown={e => {
-                if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  if (input) clear();
-                  else field.current?.blur();
-                }
-              }} />
-            {input && <button type="button" aria-label="Clear search" onClick={clear}><IconClose aria-hidden /></button>}
+          <div className="message-query">
+            <div className="search">
+              <IconSearch aria-hidden />
+              <input type="search" ref={field} value={input} dir="auto" enterKeyHint="search"
+                aria-label="Search messages and filenames" aria-keyshortcuts="Control+k Meta+k ArrowDown"
+                aria-description="Down Arrow moves to the first result."
+                placeholder="Message or filename" maxLength={200}
+                onChange={e => e.target.value ? setInput(e.target.value) : search("")}
+                onKeyDown={e => {
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (input) clear();
+                    else field.current?.blur();
+                  }
+                }} />
+              {input && <button type="button" aria-label="Clear search" onClick={clear}><IconClose aria-hidden /></button>}
+            </div>
+            <button className="btn primary" type="submit" disabled={!input.trim() || (busy && input.trim() === term)}>Search</button>
           </div>
-          <button className="btn primary" type="submit" disabled={!input.trim() || (busy && input.trim() === term)}>Search</button>
+          <MessageFilterBar filters={filters} onChange={next => search(input, next)} />
         </form>
       } />
       <main className="page-body" aria-label="Message results" aria-busy={busy} data-scroll-pending={busy ? "" : undefined}>
@@ -144,6 +149,7 @@ export function MessageSearchScreen() {
               <div className="glyph"><IconSearch aria-hidden /></div>
               <h2>{result.next ? "No matches so far" : "No matching messages"}</h2>
               <p>{result.next ? "There are older messages left to search." : "Try a shorter phrase or a filename."}</p>
+              {(filters.from || filters.with_files) && <button type="button" className="btn" onClick={() => search(input, {})}>Clear filters</button>}
             </div>
           )}
           {!busy && !error && result.through &&

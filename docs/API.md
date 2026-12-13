@@ -880,6 +880,12 @@ bodies and attachment filenames across all threads, including archived ones.
 Search is literal and case-insensitive. The trimmed query must be 1 to 200
 characters long. Searching leaves unread counts unchanged.
 
+Set `from` to `me` for replies sent in the app, `terminal` for prompts mirrored
+by a token or `agent` for agent messages. Omit it to include all senders.
+Add `"with_files":true` to require an attachment. For example,
+`{"q":"sketch","from":"agent","with_files":true}` finds agent messages with
+attachments where the text or a filename contains “sketch”.
+
 The response contains `messages` in reverse chronological order. Each hit
 includes `id`, `thread_id`, thread `title`, `agent`, `sender`, `origin`, `created_at`,
 `saved`, `filenames` and a `preview` of up to 320 characters around the match.
@@ -887,7 +893,7 @@ The optional `limit` defaults to 40 hits and accepts 1 to 100.
 
 Each request checks up to 1,000 messages. When older messages remain, the
 response includes `searched_through` and `next_cursor`, even if the batch
-contains no matches. Send the same query with `cursor` set to that value to
+contains no matches. Send the same query and filters with `cursor` set to that value to
 continue. The search is complete when `next_cursor` is absent.
 
 ### GET /saved-messages

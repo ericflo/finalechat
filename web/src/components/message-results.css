@@ -54,6 +54,41 @@
 
 .message-query { display: flex; align-items: center; gap: 8px; }
 .message-query .btn { min-height: 44px; padding: 0 15px; font-size: 15px; border-radius: 12px; }
+.message-filters {
+  display: flex; gap: 8px; align-items: center; margin: 6px 0 -5px; font-size: 14px; font-weight: 550;
+}
+.message-senders {
+  display: flex; align-items: center; padding: 0 3px; background: var(--surface-2); border-radius: 12px;
+}
+.message-senders label { position: relative; cursor: pointer; flex: 1 0 auto; padding-block: 3px; }
+.message-senders input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.message-senders span, .message-filters button {
+  display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 38px;
+  padding: 0 14px; color: var(--text-2); border-radius: 9px;
+}
+.message-senders input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.message-senders input:checked + span {
+  color: var(--accent-strong); background: var(--surface); font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--accent), 0 2px 4px var(--border);
+}
+.message-filters button { min-height: 44px; border-radius: 12px; border: 1px solid var(--border); }
+.message-filters button[aria-pressed="true"] {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong);
+}
+.message-filters svg { width: 16px; height: 16px; }
+@media (hover: hover) {
+  .message-senders label:hover span, .message-filters button:hover { color: var(--accent-strong); }
+}
+@media (max-width: 500px) {
+  .message-filters { gap: 6px; font-size: 13px; }
+  .message-senders { flex: 1; }
+  .message-senders span, .message-filters button { padding-inline: 7px; }
+}
+@media (max-width: 365px) {
+  .message-filters button { width: 44px; }
+  .message-filters button span { display: none; }
+  .message-filters svg { width: 19px; height: 19px; }
+}
 .message-count { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; margin: 2px 4px 12px; }
 .message-count bdi { font-weight: 600; color: var(--text); }
 .search-depth { margin: 14px 0 10px; text-align: center; color: var(--text-2); font-size: 13px; }

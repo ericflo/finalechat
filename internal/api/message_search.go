@@ -11,6 +11,7 @@ import (
 // Keep the search text in the request body and out of request URLs.
 func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		store.MessageSearchFilter
 		Query  string `json:"q"`
 		Cursor string `json:"cursor"`
 		Limit  *int   `json:"limit"`
@@ -22,6 +23,12 @@ func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 	req.Query = strings.TrimSpace(req.Query)
 	if req.Query == "" || utf8.RuneCountInString(req.Query) > 200 || strings.ContainsRune(req.Query, 0) {
 		writeError(w, errValidation("q must contain 1 to 200 characters."))
+		return
+	}
+	switch req.From {
+	case "", "me", "terminal", "agent":
+	default:
+		writeError(w, errValidation("from must be me, terminal or agent."))
 		return
 	}
 	limit := 40
@@ -42,7 +49,7 @@ func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		cursor = &position
 	}
 	user := principalFrom(r.Context()).user
-	hits, next, err := s.store.SearchMessages(r.Context(), user.ID, req.Query, cursor, limit)
+	hits, next, err := s.store.SearchMessages(r.Context(), user.ID, req.Query, req.MessageSearchFilter, cursor, limit)
 	if err != nil {
 		writeError(w, err)
 		return

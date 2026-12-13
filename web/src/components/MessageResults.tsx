@@ -1,13 +1,40 @@
 import { replySource } from "../lib/inbox";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { fullDateTime, relativeTime, useNow } from "../lib/time";
-import type { MessageHit, SavedMessage } from "../lib/types";
+import type { MessageFilters, MessageHit, SavedMessage } from "../lib/types";
 import { BookmarkButton } from "./BookmarkButton";
 import { Avatar, Link } from "./Common";
 import { IconAttach } from "./Icons";
 import { highlightMatch } from "./highlightMatch";
 import { messagePath } from "./LinkedMessage";
 import "./message-results.css";
+
+const senders = [
+  [undefined, "All", "All senders"],
+  ["me", "You", "Replies sent in FinaleChat"],
+  ["terminal", "Terminal", "Prompts mirrored from a terminal"],
+  ["agent", "Agents", "Messages from agents"],
+] as const;
+
+export function MessageFilterBar({ filters, onChange }: { filters: MessageFilters; onChange: (next: MessageFilters) => void }) {
+  return (
+    <div className="message-filters">
+      <div className="message-senders" role="radiogroup" aria-label="Sender">
+        {senders.map(([from, label, title]) => (
+          <label key={label} title={title}>
+            <input type="radio" name="sender" checked={filters.from === from} aria-description={title}
+              onChange={() => onChange({ ...filters, from })} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <button type="button" aria-pressed={!!filters.with_files} aria-label="With files" title="Only messages with attachments"
+        onClick={() => onChange({ ...filters, with_files: !filters.with_files })}>
+        <IconAttach aria-hidden /><span>With files</span>
+      </button>
+    </div>
+  );
+}
 
 export function MessageResults({ messages, term }: { messages: SavedMessage[] | MessageHit[]; term: string }) {
   const now = useNow(60000);
@@ -17,7 +44,7 @@ export function MessageResults({ messages, term }: { messages: SavedMessage[] | 
   return (
     <ul className="saved-list">
       {messages.map(m => {
-        const from = m.sender === "user" ? replySource(m.origin) : m.agent || "Agent";
+        const from = m.sender === "user" ? replySource(m.origin) : m.sender === "system" ? "System" : m.agent || "Agent";
         const savedList = "saved_at" in m;
         const source = savedList ? "saved" : "search";
         const href = messagePath(m.thread_id, m.id) + "&from=" + source;

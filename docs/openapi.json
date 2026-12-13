@@ -2699,6 +2699,16 @@
                     "minLength": 1,
                     "maxLength": 200
                   },
+                  "from": {
+                    "type": "string",
+                    "enum": ["me", "terminal", "agent"],
+                    "description": "Replies from the app, prompts mirrored by a token, or agent messages. Omit for all senders."
+                  },
+                  "with_files": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Require attachments. Either text or a filename can match."
+                  },
                   "cursor": {
                     "type": "string"
                   },

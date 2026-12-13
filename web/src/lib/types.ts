@@ -160,6 +160,11 @@ export interface MessageHit extends MessageExcerpt {
   saved: boolean;
 }
 
+export type MessageFilters = {
+  from?: "me" | "terminal" | "agent";
+  with_files?: boolean;
+};
+
 export interface Message {
   saved?: boolean;
   id: string;

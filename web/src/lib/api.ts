@@ -6,6 +6,7 @@ import type {
   LiveSession,
   Me,
   Message,
+  MessageFilters,
   MessageHit,
   MessengerStatus,
   SavedMessage,
@@ -99,8 +100,8 @@ export const api = {
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
   setMessageSaved: (id: string, saved: boolean) =>
     request<{ message_id: string; thread_id: string; saved: boolean }>("PUT", `${base}/messages/${encodeURIComponent(id)}/saved`, { saved }),
-  searchMessages: (q: string, cursor: string | undefined, signal: AbortSignal) =>
-    request<{ messages: MessageHit[]; next_cursor?: string; searched_through?: string }>("POST", `${base}/messages/search`, { q, cursor }, { signal }),
+  searchMessages: (q: string, filters: MessageFilters, cursor: string | undefined, signal: AbortSignal) =>
+    request<{ messages: MessageHit[]; next_cursor?: string; searched_through?: string }>("POST", `${base}/messages/search`, { q, ...filters, cursor }, { signal }),
   savedMessages: (thread: string | null, query: string, cursor: string | undefined, signal: AbortSignal, limit = 40) => {
     const params = new URLSearchParams({ limit: String(limit) });
     if (thread) params.set("thread_id", thread);
