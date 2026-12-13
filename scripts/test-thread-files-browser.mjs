@@ -126,6 +126,33 @@ try {
       await page.waitForFunction(n => document.querySelectorAll('.files-grid article').length === n, n);
     };
     await count(14);
+    const requests = reads.length;
+    await button('List view').click();
+    assert.equal(await button('List view').getAttribute('aria-pressed'), 'true');
+    assert.match(await grid.first().locator('.file-facts').textContent(), /1200 × 630/);
+    assert.doesNotMatch(await grid.nth(2).locator('.file-facts').textContent(), /1200 × 630/);
+    assert.equal(await grid.last().locator('.file-name').textContent(), files[13].filename);
+    await capture('list');
+    if (name === 'desktop') {
+      await page.keyboard.press('Control+k');
+      const field = panel.getByRole('searchbox');
+      const focused = locator => locator.evaluate(el => el === document.activeElement);
+      assert.ok(await focused(field));
+      await field.press('ArrowDown');
+      assert.ok(await focused(button('Open Design review.png')));
+      await page.keyboard.press('End');
+      assert.ok(await focused(grid.last().locator('.file-tile')));
+      await page.keyboard.press('Escape');
+      assert.ok(await focused(field));
+      await panel.locator('.files-scroll').evaluate(el => { el.scrollTop = 0; });
+    }
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 640 });
+      assert.ok(await panel.evaluate(el => [el, ...el.querySelectorAll('.files-scroll,article,.file-tile,.file-name')].every(n => n.scrollWidth <= n.clientWidth + 1)));
+      await page.setViewportSize({ width, height });
+    }
+    await button('Grid view').click();
+    assert.equal(reads.length, requests, 'changing layout must keep loaded pages');
     if (name === 'phone') {
       for (const [w, h] of [[320, 640], [620, 780], [740, 320], [width, height]]) {
         await page.setViewportSize({ width: w, height: h });
@@ -148,7 +175,14 @@ try {
     await page.waitForTimeout(600);
     assert.equal(await grid.count(), 1);
     assert.ok(await button('Open Inbox on mobile.png').isVisible());
+    assert.equal(await grid.locator('mark').textContent(), 'Inbox');
     await capture('filtered');
+    await button('List view').click();
+    assert.equal(await grid.locator('mark').textContent(), 'Inbox');
+    await button('Close files').click();
+    await open();
+    assert.equal(await button('List view').getAttribute('aria-pressed'), 'true', 'remember layout on reopen');
+    await button('Grid view').click();
     await search.fill('nonexistent');
     await panel.getByText('No matching files').waitFor();
     await button('Clear filename search').click();
@@ -164,6 +198,18 @@ try {
     fail = false;
     await button('Retry').click();
     await count(23);
+    const fileAtTop = () => panel.locator('.files-scroll').evaluate(el => {
+      const top = el.getBoundingClientRect().top;
+      return Array.from(el.querySelectorAll('article')).findIndex(node => node.getBoundingClientRect().bottom > top + 24);
+    });
+    await panel.locator('.files-scroll').evaluate(el => { el.scrollTop = Math.min(430, el.scrollHeight - el.clientHeight); });
+    const active = await fileAtTop();
+    const fetched = reads.length;
+    await button('List view').click();
+    assert.equal(await fileAtTop(), active, 'held first visible file');
+    assert.equal(await grid.count(), 23);
+    assert.equal(reads.length, fetched);
+    await button('Grid view').click();
     await button('Open Design review.png').click();
     const viewer = page.getByRole('dialog', { name: 'Image viewer' });
     await viewer.waitFor();

@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
 
 const result = "[data-search-result]";
+const modal = 'dialog[open], [role="dialog"]';
 const movement = new Set(["ArrowDown", "ArrowUp", "Home", "End", "Escape"]);
 
 // Use real focus so Enter, Space, Tab and opening a link in another tab
@@ -9,7 +10,7 @@ function move(event: KeyboardEvent, field: HTMLInputElement) {
   const from = event.target;
   if (!(from instanceof HTMLElement)) return;
   if (from === field ? event.key !== "ArrowDown" : !from.matches(result)) return;
-  const page = field.closest(".page");
+  const page = field.closest(modal) ?? field.closest(".page");
   if (!page?.contains(from)) return;
   const rows = Array.from(page.querySelectorAll<HTMLElement>(result));
   const at = rows.indexOf(from);
@@ -24,8 +25,8 @@ function move(event: KeyboardEvent, field: HTMLInputElement) {
   (to.closest("label") ?? to).scrollIntoView({ block: "nearest" });
 }
 
-/** Shared by inbox, saved messages and message search. A dialog keeps
- * keyboard focus until it closes, even when search is visible behind it. */
+/** A dialog can have its own search field, but neither a search behind
+ * it nor a nested image viewer should lose focus to a background field. */
 export function useSearchShortcut(input: RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -33,7 +34,9 @@ export function useSearchShortcut(input: RefObject<HTMLInputElement | null>) {
       const command = event.ctrlKey || event.metaKey;
       if (command ? event.key.toLowerCase() !== "k" : !movement.has(event.key)) return;
       const field = input.current;
-      if (!field || field.disabled || document.querySelector('dialog[open], [role="dialog"]')) return;
+      if (!field || field.disabled) return;
+      const owner = field.closest(modal);
+      if (owner ? document.activeElement?.closest(modal) !== owner : document.querySelector(modal)) return;
       if (command) {
         event.preventDefault();
         field.focus();
