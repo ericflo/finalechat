@@ -27,7 +27,7 @@ func (s *Store) IsMessageSaved(ctx context.Context, userID, id uuid.UUID) (bool,
 	return saved, err
 }
 
-type SavedMessage struct {
+type MessageExcerpt struct {
 	ID        uuid.UUID `json:"id"`
 	ThreadID  uuid.UUID `json:"thread_id"`
 	Title     string    `json:"title"`
@@ -36,7 +36,11 @@ type SavedMessage struct {
 	Preview   string    `json:"preview"`
 	Filenames []string  `json:"filenames"`
 	CreatedAt time.Time `json:"created_at"`
-	SavedAt   time.Time `json:"saved_at"`
+}
+
+type SavedMessage struct {
+	MessageExcerpt
+	SavedAt time.Time `json:"saved_at"`
 }
 
 type SavedFilter struct {

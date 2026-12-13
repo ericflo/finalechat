@@ -139,7 +139,7 @@ export interface Attachment {
   display_url?: string;
 }
 
-export interface SavedMessage {
+export interface MessageExcerpt {
   id: string;
   thread_id: string;
   title: string;
@@ -148,7 +148,14 @@ export interface SavedMessage {
   preview: string;
   filenames: string[];
   created_at: string;
+}
+
+export interface SavedMessage extends MessageExcerpt {
   saved_at: string;
+}
+
+export interface MessageHit extends MessageExcerpt {
+  saved: boolean;
 }
 
 export interface Message {

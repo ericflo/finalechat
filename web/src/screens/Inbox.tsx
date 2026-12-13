@@ -84,6 +84,13 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     query, setQuery, searchInput, term, searching, searchDone, match, matches, status,
     more, archivePending, loadNext, loadingPage, pageFailed,
   } = useInboxSearch(all, view);
+  const searchMessages = () => {
+    if (Array.from(term).length > 200) {
+      toast("Use 200 characters or fewer to search messages.", "error");
+      return;
+    }
+    navigate("/search", { searchQuery: term });
+  };
   const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
   const [showAllPending, setShowAllPending] = useState(false);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
@@ -415,8 +422,13 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       ref={searchInput}
                       disabled={bulkBusy}
                       type="search"
+                      enterKeyHint="search"
                       aria-keyshortcuts="Control+k Meta+k"
                       onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing && searching && !selectMode) {
+                          e.preventDefault();
+                          searchMessages();
+                        }
                         if (e.key === "Escape" && !e.nativeEvent.isComposing) {
                           e.preventDefault();
                           if (query) setQuery("");
@@ -525,6 +537,9 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   {view !== "all" && matches.length > list.length && !selectMode && (
                     <button type="button" onClick={() => switchView("all")}>Show all {matches.length}</button>
                   )}
+                  {!selectMode && (list.length > 0 || pageFailed || more) && (
+                    <button type="button" onClick={searchMessages}>Search all messages</button>
+                  )}
                 </div>
               )}
               {!inboxLoaded || (searching && !searchDone && !list.length) || (archivePending && !list.length) ? (
@@ -538,7 +553,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               ) : list.length === 0 ? (
                 pageFailed || loadingPage ? null : more ? (
                   <p className="page-hint">No matches in the threads loaded so far.</p>
-                ) : <EmptyThreads view={view} searching={searching} />
+                ) : <EmptyThreads view={view} searching={searching} onSearch={searchMessages} />
               ) : (
                 <div
                   className={`thread-list grouped ${fromSnapshot ? "stale" : ""}`}
@@ -947,12 +962,14 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
 function EmptyThreads({
   view,
   searching,
+  onSearch,
 }: {
   view: InboxView;
   searching: boolean;
+  onSearch: () => void;
 }) {
   const [title, body] = searching
-    ? ["No matches", "Try a different search."]
+    ? ["No matching threads", "Look for this text in messages and filenames across all threads, including archived ones."]
     : view === "archived"
       ? ["Nothing archived", "Archived threads will show up here."]
       : view === "unread"
@@ -972,6 +989,7 @@ function EmptyThreads({
       </div>
       <h2>{title}</h2>
       <p>{body}</p>
+      {searching && <button type="button" className="btn primary search-all" onClick={onSearch}><IconSearch aria-hidden />Search all messages</button>}
     </div>
   );
 }

@@ -40,7 +40,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (p.startsWith('/api/')) return json({ subscriptions: [], tokens: [], questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
-  if (p === '/' || p === '/settings' || p === '/saved') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
+  if (p === '/' || p === '/settings' || p === '/saved' || p === '/search') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
   if (!/^\/(?:sw\.js|manifest\.webmanifest|(?:assets|icons)\/[\w.-]+)$/.test(p)) return reply('', 'text/plain', 404);
   try {
     reply(await readFile(path.join(root, p)), types[path.extname(p)] || 'application/octet-stream');
@@ -110,6 +110,9 @@ try {
     assert.equal(bookmarks.status(), 200, 'saved messages can boot from the installed shell');
     await page.getByText('Keep a message handy').waitFor();
     assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/saved-messages')), false);
+    const search = await page.goto(base + '/search');
+    assert.equal(search.status(), 200, 'message search can boot from the installed shell');
+    await page.getByText('Find a message or file').waitFor();
     unavailable = false;
     await page.goto(base);
     await item.first().waitFor();

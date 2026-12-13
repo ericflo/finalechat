@@ -1,16 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BookmarkButton } from "../components/BookmarkButton";
-import { Avatar, Link } from "../components/Common";
-import { IconAttach, IconBookmark, IconClose, IconSearch } from "../components/Icons";
-import { messagePath } from "../components/LinkedMessage";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MessageResults } from "../components/MessageResults";
+import { Link } from "../components/Common";
+import { IconBookmark, IconClose, IconSearch } from "../components/Icons";
 import { TopBar } from "../components/TopBar";
 import { api } from "../lib/api";
 import { historyEntryKey } from "../lib/router";
 import { rememberSearch, searchPosition } from "../lib/searchMemory";
 import { onBookmarkChange, onMessageRemoved, onThreadRemoved, useStore } from "../lib/store";
-import { fullDateTime, relativeTime, useNow } from "../lib/time";
 import type { SavedMessage } from "../lib/types";
-import "./saved.css";
 
 type Results = { term: string; thread: string | null; messages: SavedMessage[]; next_cursor?: string };
 const empty: Results = { term: "", thread: null, messages: [] };
@@ -28,7 +25,6 @@ export function SavedScreen({ thread }: { thread: string | null }) {
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const load = useRef<() => void>(() => {});
-  const now = useNow(60000);
 
   useLayoutEffect(() => {
     const previous = searchPosition(key);
@@ -126,16 +122,6 @@ export function SavedScreen({ thread }: { thread: string | null }) {
     setQuery("");
     search.current?.focus();
   };
-  const match = useMemo(() => term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : null, [term]);
-  const highlight = (text: string, compact = false) => {
-    const hit = match?.exec(text);
-    if (!hit) return text;
-    const before = text.slice(0, hit.index);
-    // Keep a late match visible even in a narrow title or a long filename.
-    const prefix = compact && before.length > 12 ? "…" + Array.from(before).slice(-10).join("") : before;
-    return <>{prefix}<mark>{hit[0]}</mark>{text.slice(hit.index + hit[0].length)}</>;
-  };
-
   return (
     <div className="page saved-page">
       <TopBar title="Saved messages" backTo={thread ? `/t/${encodeURIComponent(thread)}` : "/"}
@@ -156,37 +142,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
       <main className="page-body" aria-label="Saved messages" aria-busy={loading}
         data-scroll-pending={loading && !result.messages.length ? "" : undefined}>
         {result.messages.length > 0 && (
-          <ul className="saved-list">
-            {result.messages.map(m => {
-              const from = m.sender === "user" ? "You" : m.agent || "Agent";
-              const href = messagePath(m.thread_id, m.id) + "&from=saved";
-              const label = m.title || m.agent || "Untitled thread";
-              const file = m.filenames.find(name => match?.test(name)) ?? m.filenames[0];
-              return (
-                <li key={m.id} data-scroll-anchor={`/saved#${m.id}`}>
-                  <Link className="saved-entry" href={href}>
-                    <Avatar name={from} />
-                    <span className="saved-content">
-                      <span className="saved-heading">
-                        <strong dir="auto" title={label}>{highlight(label, true)}</strong>
-                      </span>
-                      <span className="saved-from">
-                        <bdi title={`Sent ${fullDateTime(m.created_at)}`}>{highlight(from, true)}</bdi>
-                        {m.sender === "user" && match?.test(m.agent) && <> · <bdi>{highlight(m.agent, true)}</bdi></>}
-                        {" · "}<time dateTime={m.saved_at} title={fullDateTime(m.saved_at)}>Saved {relativeTime(m.saved_at, now)}</time>
-                      </span>
-                      {m.preview && <span className="saved-preview" dir="auto">{highlight(m.preview)}</span>}
-                      {file && <span className="saved-files" title={m.filenames.join(", ")}>
-                        <IconAttach aria-hidden /><bdi>{highlight(file, true)}</bdi>
-                        {m.filenames.length > 1 && <span>+{m.filenames.length - 1}</span>}
-                      </span>}
-                    </span>
-                  </Link>
-                  <BookmarkButton id={m.id} saved />
-                </li>
-              );
-            })}
-          </ul>
+          <MessageResults messages={result.messages} term={term} />
         )}
         {loading && <div className="saved-status" role="status">Loading saved messages…</div>}
         {error && <p role="alert" className="saved-status">Couldn’t load saved messages.</p>}

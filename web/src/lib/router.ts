@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
+import { rememberSearch } from "./searchMemory";
 
 export interface Route {
   path: string;
@@ -128,7 +129,7 @@ function restore(spot: Spot) {
   raf = requestAnimationFrame(tick);
 }
 
-export function navigate(to: string, opts: { replace?: boolean; transition?: boolean } = {}) {
+export function navigate(to: string, opts: { replace?: boolean; transition?: boolean; searchQuery?: string } = {}) {
   cancelRestore?.();
   if (!opts.replace) remember(to);
   const trail = navState()?.trail ?? [];
@@ -137,6 +138,7 @@ export function navigate(to: string, opts: { replace?: boolean; transition?: boo
   if (opts.replace) window.history.replaceState(next, "", to);
   else window.history.pushState(next, "", to);
   currentKey = next.key;
+  if (opts.searchQuery) rememberSearch(currentKey, opts.searchQuery, 0);
   if (opts.transition === false) {
     listeners.forEach((l) => l());
     return;

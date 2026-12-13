@@ -43,7 +43,7 @@ function groupedWith(a: Item | undefined, b: Item | undefined): boolean {
   return Math.abs(new Date(b.at).getTime() - new Date(a.at).getTime()) < 3 * 60 * 1000;
 }
 
-export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, settingsOpen = false, fromSaved = false }: { id: string; fromSaved?: boolean; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
+export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, settingsOpen = false, backTo = "/" }: { id: string; backTo?: "/" | "/saved" | "/search"; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
   const thread = useStore((s) => s.threads[id]);
   const messages = useStore((s) => s.messages[id]);
   const questions = useStore((s) => s.threadQuestions[id]);
@@ -347,7 +347,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   if (load === "missing" || error === "gone") {
     return (
       <div className="page">
-        <TopBar title="Thread" backTo={fromSaved ? "/saved" : "/"} />
+        <TopBar title="Thread" backTo={backTo} />
         <div className="empty">
           <div className="glyph">
             <IconTrash />
@@ -389,7 +389,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           ) : title
         }
         subtitle={subtitle}
-        backTo={fromSaved ? "/saved" : "/"}
+        backTo={backTo}
         onBackHold={() => setSwitching(true)}
         right={
           <>

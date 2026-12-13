@@ -1,5 +1,5 @@
-// Restore recent searches within this tab. Only the query and the number
-// of rows to request survive navigation. Never store message previews.
+// The query and depth to restore (rows in Saved, batches in full search)
+// live only in this tab. Never store message previews.
 type SearchPosition = { query: string; count: number };
 const positions = new Map<string, SearchPosition>();
 

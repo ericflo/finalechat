@@ -858,6 +858,23 @@ The account's browser sessions receive a `message.saved` event and see
 `saved: true` on saved messages in GET responses. Tokens cannot read or
 change these bookmarks. Deleting the source message also removes its bookmark.
 
+### POST /messages/search
+
+A browser session can send `{"q":"installation steps"}` to search message
+bodies and attachment filenames across all threads, including archived ones.
+Search is literal and case-insensitive. The trimmed query must be 1 to 200
+characters long. Searching leaves unread counts unchanged.
+
+The response contains `messages` in reverse chronological order. Each hit
+includes `id`, `thread_id`, thread `title`, `agent`, `sender`, `created_at`,
+`saved`, `filenames` and a `preview` of up to 320 characters around the match.
+The optional `limit` defaults to 40 hits and accepts 1 to 100.
+
+Each request checks up to 1,000 messages. When older messages remain, the
+response includes `searched_through` and `next_cursor`, even if the batch
+contains no matches. Send the same query with `cursor` set to that value to
+continue. The search is complete when `next_cursor` is absent.
+
 ### GET /saved-messages
 
 A browser session gets `messages` ordered by save time, newest first,

@@ -5,7 +5,7 @@ import { IconBack, IconRefresh } from "./Icons";
 
 function BackButton({ to, onHold }: { to: string; onHold?: () => void }) {
   const destination = to.startsWith("/settings") ? "Settings" : to.startsWith("/saved") ? "Saved messages"
-    : to.startsWith("/t/") ? "Thread" : "Inbox";
+    : to === "/search" ? "Message search" : to.startsWith("/t/") ? "Thread" : "Inbox";
   const timer = useRef<number | undefined>(undefined);
   const origin = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
