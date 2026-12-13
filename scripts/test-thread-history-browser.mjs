@@ -91,6 +91,11 @@ try {
   assert.ok(logLayout.bubbleLeft >= logLayout.rowLeft - 1 && logLayout.bubbleRight <= logLayout.rowRight + 1,
     `${name}: log bubble extends outside its message row: ${JSON.stringify(logLayout)}`);
   assert.ok(logLayout.codeScroll > 0, `${name}: long lines must scroll inside the code block`);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } }));
+  const block = page.locator(`#message-${logMessage.id} .code-block`);
+  await block.getByRole('button', { name: 'Copy code' }).click();
+  await block.getByRole('button', { name: 'Copied' }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), await block.locator('pre').textContent());
   let order=await layout(page);
   // Newest page only: the pending question is held above the button, the
   // answered one waits for its page.

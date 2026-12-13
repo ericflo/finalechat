@@ -52,12 +52,13 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
   if (data.attrName === "class" && node.tagName === "CODE" && /^language-[\w+.#-]+$/.test(data.attrValue)) data.forceKeepAttr = true;
 });
 
-export function renderMarkdown(source: string): string {
-  const hit = cache.get(source);
+export function renderMarkdown(source: string, mode: "message" | "document" = "message"): string {
+  const key = mode + ":" + source;
+  const hit = cache.get(key);
   if (hit !== undefined) return hit;
   let html: string;
   try {
-    html = marked.parse(stripANSI(source), { async: false }) as string;
+    html = marked.parse(stripANSI(source), { async: false, breaks: mode === "message" }) as string;
   } catch {
     html = escapeHTML(source);
   }
@@ -71,7 +72,7 @@ export function renderMarkdown(source: string): string {
     FORBID_ATTR: ["style", "class", "id"],
     ADD_ATTR: ["target"],
   });
-  return remember(source, decorateCode(clean));
+  return remember(key, decorateCode(clean));
 }
 
 export function escapeHTML(s: string): string {

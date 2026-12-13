@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
-import { Avatar, ConfirmSheet, CopyButton, Linkified, Sheet, sheetsOpen } from "../components/Common";
+import { Avatar, ConfirmSheet, CopyButton, copyCode, Linkified, Sheet, sheetsOpen } from "../components/Common";
 import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBranch, IconChevron, IconClock, IconClose, IconCoins, IconCopy, IconCpu, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconServer, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { api } from "../lib/api";
@@ -329,21 +329,6 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     }
   };
 
-  // One handler for every code block's copy button.
-  const onListClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".code-copy");
-    if (!btn) return;
-    const pre = btn.closest(".code-block")?.querySelector("pre");
-    if (!pre) return;
-    void navigator.clipboard.writeText(pre.innerText).then(
-      () => {
-        btn.textContent = "Copied";
-        window.setTimeout(() => (btn.textContent = "Copy"), 1500);
-      },
-      () => toast("Copy is blocked here", "error"),
-    );
-  }, []);
-
   if (load === "missing" || error === "gone") {
     return (
       <div className="page">
@@ -413,7 +398,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           </>
         ) : null}
       />
-      <div ref={listRef} className="messages" onClick={onListClick}>
+      <div ref={listRef} className="messages" onClick={copyCode}>
         {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && <section aria-label="Selected archived message"><p>Selected message · {fullDateTime(focusedMessage.created_at)}</p><MessageBubble m={focusedMessage} grouped={false} showMeta={true} inspectThread={hasArtifacts ? thread : undefined} onOpen={(items, index) => setViewing({ items, index })} /><button className="btn small" onClick={() => navigate(`/t/${id}`)}>Return to recent conversation</button></section>}
         {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
         {hasOlder && (

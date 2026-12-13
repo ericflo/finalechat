@@ -113,6 +113,31 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
   );
 }
 
+/** Delegate clicks on the Copy buttons added by renderMarkdown. */
+export async function copyCode(e: React.MouseEvent) {
+  const button = (e.target as Element).closest<HTMLButtonElement>(".code-copy");
+  const pre = button?.closest(".code-block")?.querySelector("pre");
+  if (!button || !pre) return;
+  try {
+    await navigator.clipboard.writeText(pre.textContent ?? "");
+    window.dispatchEvent(new Event("finalechat:copied"));
+    const reset = () => {
+      button.textContent = "Copy";
+      button.setAttribute("aria-label", "Copy code");
+      window.removeEventListener("finalechat:copied", reset);
+      window.removeEventListener("copy", reset);
+      window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(reset, 1600);
+    window.addEventListener("finalechat:copied", reset);
+    window.addEventListener("copy", reset);
+    button.textContent = "Copied";
+    button.setAttribute("aria-label", "Copied");
+  } catch {
+    toast("Could not copy. Select the code to copy it manually.", "error");
+  }
+}
+
 export function Snippet({ title, code }: { title?: string; code: string }) {
   return (
     <>
