@@ -51,8 +51,9 @@ export function restorePlace(list: HTMLElement, place: Place, focus = false) {
 type ReadingPosition = { thread: string; place: Place; end?: string };
 const positions = new Map<string, ReadingPosition>();
 
-// Remember the two most recently visited threads in this tab. A visit to
-// the live end is still worth switching back to, without pinning its scroll.
+// Keep a bounded history of the most recent visit to each thread. Leaving
+// at the live end supersedes any previous visit further up the transcript.
+const maxPositions = 10;
 type Visit = { thread: string; entry: string };
 let visits: Visit[] = [];
 
@@ -60,9 +61,14 @@ export function previousThread(current: string) {
   return visits.find(visit => visit.thread !== current);
 }
 
+export function lastReadingEntry(thread: string) {
+  const visit = visits.find(v => v.thread === thread);
+  return visit && positions.has(visit.entry) ? visit.entry : undefined;
+}
+
 function storePosition(entry: string, position: ReadingPosition) {
   positions.set(entry, position);
-  if (positions.size > 10) positions.delete(positions.keys().next().value!);
+  if (positions.size > maxPositions) positions.delete(positions.keys().next().value!);
 }
 
 export function resumeReading(entry: string, from: string) {
@@ -75,7 +81,7 @@ export function rememberReading(entry: string) {
   const list = document.querySelector<HTMLElement>("[data-visited-thread]");
   const thread = list?.dataset.visitedThread;
   if (!list || !thread) return;
-  visits = [{ thread, entry }, ...visits.filter(v => v.thread !== thread)].slice(0, 2);
+  visits = [{ thread, entry }, ...visits.filter(v => v.thread !== thread)].slice(0, maxPositions);
   if (!list.hasAttribute("data-reading-thread")) return;
   const place = capturePlace(list);
   if (!place) return;

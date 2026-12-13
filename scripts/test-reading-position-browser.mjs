@@ -437,6 +437,47 @@ try {
       await page.locator('#message-review').waitFor();
       assert.equal(await page.evaluate(() => window.rootSnapshots), 0);
       await capture('sidebar-return');
+
+      // Switching between filtered results should preserve both scroll
+      // containers, including a row outside the newest page of messages.
+      const a = sidebar.locator('a[href="/t/a"]');
+      const b = sidebar.locator('a[href="/t/b"]');
+      project.activity = null;
+      await a.click();
+      await button('Load earlier messages').click();
+      const earlier = page.locator('#message-update-180');
+      await earlier.waitFor();
+      for (let n = 0; n < 20; n++) {
+        await event('thread.updated', { thread: thread('review-' + n, 'Review ' + n, { last_activity_at: ago(-2) }) });
+      }
+      await sidebar.getByRole('searchbox').fill('e');
+      await a.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      const listTop = () => sidebar.locator('.sidebar-list').evaluate(el => el.scrollTop);
+      const listOffset = await listTop();
+      assert.ok(listOffset > 0);
+      await earlier.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top -
+        document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
+      await button('Jump to latest').waitFor();
+      const top = await position(earlier);
+      await b.click();
+      await page.locator('#message-review').waitFor();
+      assert.equal(await listTop(), listOffset);
+      assert.match(await a.innerText(), /Resume ·/);
+      await a.click();
+      await button('Jump to latest').waitFor();
+      assert.ok(Math.abs(await position(earlier) - top) < 2);
+      assert.equal(await listTop(), listOffset);
+      // An unread update must take precedence over a previous place.
+      await b.click();
+      await page.locator('#message-review').waitFor();
+      project.last_read_at = messages.at(-2).created_at;
+      project.unread_count = 1;
+      await event('thread.updated', { thread: project });
+      await a.locator('.unread-count').waitFor();
+      assert.doesNotMatch(await a.innerText(), /Resume ·/);
+      await a.click();
+      await page.locator('.new-divider').waitFor();
+      assert.equal(await earlier.count(), 0);
     }
     await page.close();
   }

@@ -1,5 +1,5 @@
 import { messageExcerpt } from "../lib/messageExcerpt";
-import { previousThread, readingPosition } from "../lib/threadPlace";
+import { lastReadingEntry, previousThread, readingPosition } from "../lib/threadPlace";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +10,7 @@ import { highlightMatch } from "./highlightMatch";
 import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, replySource, rowState, sessionMatch, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
-import type { Message, Thread } from "../lib/types";
+import type { Thread } from "../lib/types";
 import { LiveProblem, useLiveStatus } from "./LiveInbox";
 import { Link, Sheet } from "./Common";
 import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch, IconTerminal } from "./Icons";
@@ -161,9 +161,6 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
   const visit = onPick && !term && filter === "all" ? previousThread(current) : undefined;
   const candidate = visit && threads[visit.thread];
   const previous = candidate?.archived_at ? undefined : candidate;
-  const key = visit && previous ? readingPosition(visit.entry, previous.id)?.place[0]?.key : undefined;
-  const reading = useStore(s => previous && key?.startsWith("message-")
-    ? s.messages[previous.id]?.find(m => m.id === key.slice("message-".length)) : undefined);
   const waiting: Thread[] = [];
   const starred: Thread[] = [];
   const recent: Thread[] = [];
@@ -196,14 +193,14 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
     box.style.flexBasis = box.scrollHeight + "px";
   }, [inSheet, loaded]);
 
-  // Scroll only the sidebar. scrollIntoView would also move the transcript.
+  // Start a new filter at the top, but keep that list in place as the
+  // reader opens its results. scrollIntoView would move the transcript too.
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [term, filter]);
   useLayoutEffect(() => {
     const box = list.current;
-    if (!box) return;
-    if (term || inSheet || filter !== "all") {
-      box.scrollTop = 0;
-      return;
-    }
+    if (!box || term || inSheet || filter !== "all") return;
     const row = box.querySelector("[aria-current]");
     if (!row) return;
     const bounds = box.getBoundingClientRect();
@@ -296,7 +293,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
         {previous && visit && <>
           <h2>Previous thread {keyboard && <kbd aria-hidden>Enter ↵</kbd>}</h2>
           <SidebarRow thread={previous} current={false} pattern={null} now={now} state={rowState(previous, now, live)}
-            onPick={onPick} resume={{ from: visit.entry, reading }} />
+            onPick={onPick} resume={visit.entry} />
         </>}
         {rows("Needs you", waiting)}
         {rows("Starred", starred)}
@@ -336,13 +333,19 @@ function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
   now: number;
   onPick?: () => void;
   pattern: RegExp | null;
-  resume?: { from: string; reading?: Message };
+  resume?: string;
 }) {
   const draft = useDraftPreview(thread.id);
   const active = useStore(s => !thread.archived_at && !s.liveProblem && !!s.live[thread.id]);
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
-  const reading = !pending && resume?.reading;
   const urgent = state === "needs-you";
+  // A sidebar pick can resume a quiet thread. New messages and questions
+  // still take precedence. The switcher's explicit Resume has its own entry.
+  const from = pending ? undefined : resume ?? (!onPick && !current && !urgent && !thread.unread_count
+    ? lastReadingEntry(thread.id) : undefined);
+  const key = from && readingPosition(from, thread.id)?.place[0]?.key;
+  const reading = useStore(s => key?.startsWith("message-")
+    ? s.messages[thread.id]?.find(m => m.id === key.slice("message-".length)) : undefined);
   const status = urgent ? pending?.prompt || thread.activity?.text : state === "working" && thread.activity?.text;
   const preview = status || thread.preview || threadSummary(thread) || thread.agent;
   const reply = thread.preview_sender === "user" && thread.preview ? replySource(thread.preview_origin) : null;
@@ -354,7 +357,7 @@ function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
   const hit = excerpt || field?.value;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   return (
-    <Link href={path} resumeFrom={pending ? undefined : resume?.from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
+    <Link href={path} resumeFrom={from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
       onClickCapture={current && onPick && !pending ? (e: React.MouseEvent) => {
         if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
       } : undefined}>
@@ -371,7 +374,7 @@ function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
           <bdi>{highlightMatch(hit, pattern, { before: 24 })}</bdi>
         </>}
       </span>}
-      {reading && !status && !draft ? <span className="sidebar-detail">
+      {reading && !status && !draft && !hit ? <span className="sidebar-detail">
         <b>Resume · </b><bdi>{messageExcerpt(reading)}</bdi>
       </span> : hit !== preview && (urgent || state === "working" || (!hit && !draft)) && <span className="sidebar-detail">
         {state === "working" && <i className="dot" aria-label="Working" />}
