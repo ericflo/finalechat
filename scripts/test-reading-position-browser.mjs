@@ -125,6 +125,9 @@ try {
     await anchor.waitFor();
     await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
     await button('Jump to latest').waitFor();
+    const event = (type, data) => page.evaluate(([type, data]) => {
+      window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
+    }, [type, data]);
     const prompts = page.getByRole('navigation', { name: 'Jump to your messages' });
     if (name === 'desktop') {
       const tick = id => prompts.locator('button[value="m' + id + '"]');
@@ -159,7 +162,67 @@ try {
       await tick(77).press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'message-m77');
       await page.mouse.move(1, 1);
-    } else assert.equal(await prompts.count(), 0);
+    } else {
+      assert.equal(await prompts.count(), 0);
+      const find = button('Find in thread');
+      const skim = page.locator('.prompt-skim');
+      const box = await find.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const cdp = engine === 'chromium' && await page.context().newCDPSession(page);
+      const touch = (type, dx = 0, dy = 0) => cdp ? cdp.send('Input.dispatchTouchEvent', {
+        type: { down:'touchStart', move:'touchMove', up:'touchEnd', cancel:'touchCancel' }[type],
+        touchPoints: type === 'down' || type === 'move' ? [{ x:x+dx, y:y+dy }] : [],
+      }) : find.dispatchEvent('pointer' + type, {
+        pointerType:'touch', pointerId:3, isPrimary:true, button:0, clientX:x+dx, clientY:y+dy,
+      });
+      const hold = async () => {
+        await touch('down');
+        await skim.waitFor();
+      };
+      const reading = await page.evaluate(() => scrollY);
+      await hold();
+      await touch('move', -90, 80);
+      await skim.getByText('Release to cancel').waitFor();
+      await touch('up', -90, 80);
+      assert.equal(await page.evaluate(() => scrollY), reading);
+      await hold();
+      await touch('up');
+      await page.getByRole('dialog', { name: 'Jump to' }).waitFor();
+      await button('Close index').click();
+      await page.waitForFunction(() => document.body.style.position !== 'fixed');
+      await touch('down');
+      // The event for restoring the index's old page position can
+      // arrive after a second gesture has started.
+      await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+      await skim.waitFor();
+      const scale = await skim.locator('.skim-scale').boundingBox();
+      const dy = scale.y - y + scale.height * .805;
+      await touch('move', 0, dy);
+      await skim.getByText('What happens with short queries?').waitFor();
+      await capture('skim');
+      await touch('move', 65, dy);
+      await skim.getByText('Fine adjustment').waitFor();
+      await touch('move', 65, dy + 32);
+      await skim.getByText('What changed in the ranking?').waitFor();
+      // A prompt mirrored from the terminal while the thumb is down
+      // must not shift the position of any existing prompt.
+      await event('message.created', { message: {
+        ...messages[81], id: 'live', created_at: ago(1), body: 'Check the tablet as well.',
+      } });
+      await page.locator('#message-live').waitFor();
+      await skim.getByText('What changed in the ranking?').waitFor();
+      await touch('up', 65, dy + 32);
+      await page.locator('#message-m77:focus').waitFor();
+      assert.ok(Math.abs(12 - await position()) < 2);
+      await hold();
+      await event('message.deleted', { thread: project, message_id: 'live' });
+      await skim.waitFor({ state: 'hidden' });
+      await touch('cancel');
+      await find.tap();
+      await button('Close search').tap();
+      await page.waitForFunction(() => !document.querySelector('.thread-find'));
+      await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
+    }
     const offset = await position();
     await capture('reading');
     if (name === 'desktop') {
@@ -312,9 +375,6 @@ try {
       await button('Saved messages').click();
       await page.locator('.saved-entry').waitFor();
     };
-    const event = (type, data) => page.evaluate(([type, data]) => {
-      window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
-    }, [type, data]);
     const next = { ...messages[238], id: 'm240', created_at: ago(2), body: 'The mobile review is ready.' };
     await visitSaved();
     // Visiting a bookmark in the very same conversation must place the

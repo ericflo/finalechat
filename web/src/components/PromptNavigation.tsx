@@ -1,8 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { flushSync } from "react-dom";
 import { messageExcerpt } from "../lib/messageExcerpt";
 import { reportPreview } from "../lib/reports";
-import { restorePlace } from "../lib/threadPlace";
 import { dayLabel, shortTime } from "../lib/time";
 import type { Message } from "../lib/types";
 import { useWideLayout } from "../lib/useWideLayout";
@@ -17,14 +15,14 @@ type Props = {
   onJump: (id: string) => void;
 };
 
-type Exchange = { prompt: Message; text: string; reply?: Message };
+export type Exchange = { prompt: Message; text: string; reply?: Message };
 
 function excerpt(m: Message) {
   const text = messageExcerpt(m);
   return m.format === "markdown" && m.meta.kind !== "relay_report" ? reportPreview(text).preview || text : text;
 }
 
-function exchanges(items: ThreadItem[]) {
+export function exchanges(items: ThreadItem[]) {
   const result: Exchange[] = [];
   for (const item of items) {
     if (item.kind !== "message") continue;
@@ -105,11 +103,9 @@ function PromptList({ items, list, onJump }: Props) {
     setPreview(y < 0 || y > box.clientHeight ? null : { id: button.value, y });
   };
   const jump = (id: string) => {
-    const el = list.current;
-    if (!el) return;
     keyboard.current = false;
-    flushSync(() => { setPreview(null); onJump(id); });
-    restorePlace(el, [{ key: "message-" + id, offset: 12 }], true);
+    setPreview(null);
+    onJump(id);
   };
 
   return (
@@ -140,15 +136,23 @@ function PromptList({ items, list, onJump }: Props) {
       </div>
       {shown && preview && (
         <div className="prompt-preview" aria-hidden style={{ top: preview.y }}>
-          <header>
-            <strong>{shown.prompt.origin === "token" ? "Terminal" : "You"}</strong>
-            <time>{dayLabel(shown.prompt.created_at)} · {shortTime(shown.prompt.created_at)}</time>
-            <span>{index + 1} / {rows.length}</span>
-          </header>
-          <p dir="auto">{shown.text}</p>
-          {shown.reply && <p dir="auto">{excerpt(shown.reply)}</p>}
+          <ExchangeText shown={shown} index={index} count={rows.length} />
         </div>
       )}
     </nav>
+  );
+}
+
+export function ExchangeText({ shown, index, count }: { shown: Exchange; index: number; count: number }) {
+  return (
+    <>
+      <header>
+        <strong>{shown.prompt.origin === "token" ? "Terminal" : "You"}</strong>
+        <time>{dayLabel(shown.prompt.created_at)} · {shortTime(shown.prompt.created_at)}</time>
+        <span>{index + 1} / {count}</span>
+      </header>
+      <p dir="auto">{shown.text}</p>
+      {shown.reply && <p dir="auto">{excerpt(shown.reply)}</p>}
+    </>
   );
 }

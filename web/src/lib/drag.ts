@@ -45,6 +45,7 @@ export function listenForDrag(
   move: (e: PointerEvent) => void,
   end: (e: PointerEvent) => void,
   cancel: () => void,
+  { allowScroll = false }: { allowScroll?: boolean } = {},
 ) {
   const controller = new AbortController();
   const options = { passive: true, signal: controller.signal };
@@ -60,6 +61,6 @@ export function listenForDrag(
   window.addEventListener("pointerdown", cancel, { ...options, capture: true });
   window.addEventListener("blur", cancel, options);
   window.addEventListener("resize", cancel, options);
-  window.addEventListener("scroll", cancel, options);
+  if (!allowScroll) window.addEventListener("scroll", cancel, options);
   return stop;
 }

@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
+import { FindButton } from "../components/FindButton";
 import { PromptNavigation } from "../components/PromptNavigation";
 import { ReadingControls } from "../components/ReadingControls";
 import { ThreadOptions } from "../components/ThreadOptions";
@@ -13,7 +14,7 @@ import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconRefresh, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash, IconUndo } from "../components/Icons";
+import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconRefresh, IconSend, IconSettings, IconStop, IconTerminal, IconTrash, IconUndo } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -426,6 +427,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
   const canJump = loaded && !!items.length && (hasOlder || !sameDay(items[0]!.at, items[items.length - 1]!.at) ||
     items.some(it => it.kind === "message" && (it.m.sender === "user" || it.m.meta.kind === "relay_report")));
+  const jumpToPrompt = useCallback((messageId: string) => {
+    const list = listRef.current;
+    if (!list || !document.getElementById("message-" + messageId)) return;
+    flushSync(() => setJumpedTo(messageId));
+    restorePlace(list, [{ key: "message-" + messageId, offset: 12 }], true);
+  }, []);
   const openIndex = (date?: string) => {
     const list = listRef.current;
     if (!list || !items.length) return;
@@ -585,17 +592,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           <>
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
             {filesLink}
-            <button
-              ref={findButton}
-              type="button"
-              className="icon-btn"
-              aria-label={finding ? "Close search" : "Find in thread"}
-              aria-expanded={finding}
-              title={finding ? "Close search" : "Find in thread (Ctrl/⌘ K)"}
-              onClick={() => finding ? closeFind() : setSearchThread(id)}
-            >
-              {finding ? <IconClose /> : <IconSearch />}
-            </button>
+            <FindButton button={findButton} items={items} finding={finding} onJump={jumpToPrompt}
+              onIndex={canJump ? openIndex : undefined} onClick={() => finding ? closeFind() : setSearchThread(id)} />
             <button type="button" className="icon-btn" aria-label="Settings" title="Thread settings" onClick={() => navigate(`/t/${id}?panel=settings`)}><IconSettings aria-hidden="true" /></button>
             <button ref={optionsButton} type="button" className="icon-btn" aria-label="Thread options" onClick={() => setMenu(true)}><IconMore /></button>
           </>
@@ -688,7 +686,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
-      {loaded && !finding && <PromptNavigation items={items} list={listRef} onJump={setJumpedTo} />}
+      {loaded && !finding && <PromptNavigation items={items} list={listRef} onJump={jumpToPrompt} />}
       <SwipeBack list={listRef} to={backTo} />
       <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}

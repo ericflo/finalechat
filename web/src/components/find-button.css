@@ -1,0 +1,31 @@
+button[data-skim] { touch-action: pinch-zoom; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.prompt-skim {
+  position: fixed; inset: 0; z-index: 51; pointer-events: none; background: rgba(17,17,26,.34);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+}
+.skim-scale {
+  position: absolute; transform: translateX(-50%); width: 22px; border-radius: 13px;
+  background: color-mix(in srgb, var(--elevated) 90%, transparent); box-shadow: var(--shadow-lg); border: 1px solid var(--border);
+}
+.skim-notch {
+  position: absolute; inset: 0 5px; opacity: .72;
+  background-image: linear-gradient(transparent calc(50% - 1px), var(--text-3) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+}
+.skim-position {
+  position: absolute; width: 32px; height: 22px; top: 0; left: 50%; transform: translate(-50%, -50%);
+  background: var(--accent); box-shadow: var(--shadow); border-radius: 14px;
+  display: grid; place-items: center;
+}
+.skim-position::after { content: ""; height: 3px; width: 18px; background: var(--accent-text); border-radius: 3px; }
+.prompt-skim .prompt-preview { padding: 10px 12px; }
+.prompt-skim .prompt-preview header { gap: 4px; flex-wrap: wrap; font-size: 11px; }
+.prompt-skim .prompt-preview time { flex-basis: 100%; order: 1; }
+.prompt-skim footer { padding-top: 8px; margin-top: 9px; border-top: 1px solid var(--border); font-size: 13px; color: var(--accent-strong); font-weight: 600; }
+.prompt-skim footer span { display: block; font-size: 11px; color: var(--text-2); font-weight: 500; }
+.prompt-skim[data-action=cancel] footer { color: var(--text-2); }
+.prompt-skim[data-action=cancel] .skim-scale { opacity: .4; }
+@media (prefers-reduced-motion: no-preference) {
+  .prompt-skim { animation: skim-appear .15s var(--ease); }
+  .prompt-skim .prompt-preview, .skim-position { transition: top 90ms var(--ease); }
+  @keyframes skim-appear { from { opacity: 0; } }
+}
