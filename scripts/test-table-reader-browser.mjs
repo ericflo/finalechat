@@ -94,6 +94,26 @@ try {
     assert.equal(await viewer.locator('tbody tr').count(), 3);
     assert.equal(await viewer.locator('td').nth(1).evaluate(el => getComputedStyle(el).textAlign), 'right');
     await capture('grid');
+    const compare = button(viewer, 'Compare');
+    const series = viewer.locator('.table-comparison');
+    const labels = () => series.locator('summary bdi:first-child').allTextContents();
+    const values = () => series.locator('summary bdi:last-of-type').allTextContents();
+    const choose = viewer.getByRole('combobox', { name: 'Compare column' });
+    await press(compare);
+    assert.deepEqual(await values(), ['85 ms', '60 ms', '30 ms']);
+    await press(button(viewer, 'Next column'));
+    assert.deepEqual(await values(), ['140 ms', '115 ms', '45 ms']);
+    await choose.selectOption({ label: 'Queries per second' });
+    await press(button(viewer, 'Sort highest first'));
+    assert.deepEqual(await labels(), ['v1.3.0', 'v1.2.1', 'v1.2.0']);
+    await press(series.locator('summary').nth(1));
+    await series.getByText('Revised tokenizer').waitFor();
+    await capture('compare');
+    await press(button(viewer, 'Highest first. Sort lowest first'));
+    assert.deepEqual(await values(), ['780', '1,240', '2,190']);
+    await press(button(viewer, 'Lowest first. Restore original order'));
+    await press(button(viewer, 'Previous column'));
+    assert.equal(await choose.inputValue(), '1');
     await press(rows);
     assert.equal(await cards.count(), 3);
     assert.ok(await fits(viewer.locator('.table-scroll')));
@@ -112,6 +132,47 @@ try {
     await viewer.waitFor({ state: 'detached' });
     assert.ok(await expand.evaluate(el => document.activeElement === el));
 
+    const paths = ['Search', 'Inbox', 'Settings', 'Overview', 'Results', 'Archive', 'Preview', 'Updates', 'Dispatch', 'Activity', 'Uploads', 'Reports', 'Profile', 'Refresh', 'Prompts', 'Verify'];
+    const latencies = [185, 69, 85, 110, 76, 174, 136, 45, 59, 72, 193, 197, 66, 113, 34, 52];
+    const report = [
+      '| Route | Latency | Change | Calls per minute | Notes |',
+      '| --- | ---: | ---: | ---: | --- |',
+      ...paths.map((label, i) => `| ${label} | ${latencies[i]} ms | ${i ? (latencies[i] % 40 - 19) + '%' : '—'} | ${2400 - i * 113} | ${i % 2 ? 'Warm cache' : 'Cold cache'} |`),
+    ].join('\n');
+    const composer = page.locator('.composer textarea');
+    await composer.fill(report);
+    await button(page, 'Expand reply').click();
+    const editor = page.getByRole('dialog', { name: 'Edit reply' });
+    if (width < 760) await button(editor, 'Preview').click();
+    await button(editor, 'Expand table').click();
+    await viewer.waitFor();
+    assert.equal(await compare.getAttribute('aria-pressed'), String(width < 640));
+    if (width >= 640) await press(compare);
+    assert.ok(await fits(viewer) && await fits(series));
+    const heights = await series.locator('summary').evaluateAll(els => els.filter(el => el.getBoundingClientRect().bottom <= innerHeight).length);
+    if (name === 'phone') assert.ok(heights >= 14, heights + ' rows in view');
+    await capture('latency');
+    await press(button(viewer, 'Next column'));
+    await press(button(viewer, 'Sort highest first'));
+    assert.equal((await values()).at(-1), '—');
+    await capture('signed');
+    await choose.selectOption({ label: 'Latency' });
+    const size = () => series.locator('summary').filter({ hasText: 'Activity' }).locator('.metric-track span').evaluate(el => el.style.width);
+    const before = await size();
+    await input.fill('activity');
+    assert.deepEqual(await labels(), ['Activity']);
+    assert.equal(await size(), before);
+    await press(button(viewer, 'Clear filter'));
+    await series.locator('summary').last().focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await grid.evaluate(el => document.activeElement === el), 'Tab escaped the table viewer');
+    await viewer.locator('.table-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await press(button(viewer, 'Highest first. Sort lowest first'));
+    assert.equal(await viewer.locator('.table-scroll').evaluate(el => el.scrollTop), 0);
+    await page.keyboard.press('Escape');
+    await viewer.waitFor({ state: 'detached' });
+    await button(editor, 'Done').click();
+    await editor.waitFor({ state: 'detached' });
     const draft = [
       '| Label | | Result |',
       '| --- | --- | --- |',
@@ -120,14 +181,14 @@ try {
       '',
       '<table><thead><tr><th>One</th><th>Two</th></tr></thead><tbody><tr><td colspan="2">Both</td></tr></tbody></table>',
     ].join('\n');
-    await page.locator('.composer textarea').fill(draft);
+    await composer.fill(draft);
     await button(page, 'Expand reply').click();
-    const editor = page.getByRole('dialog', { name: 'Edit reply' });
     if (width < 760) await button(editor, 'Preview').click();
     await button(editor, 'Expand table').click();
     await viewer.waitFor();
     await press(rows);
     assert.equal(await cards.count(), 2);
+    assert.equal(await compare.count(), 0);
     assert.ok(await fits(viewer.locator('.table-scroll')), 'long value overflowed cards');
     assert.equal(await cards.first().getByText('العربية').evaluate(el => getComputedStyle(el).direction), 'rtl');
     assert.equal(await cards.first().getByText('Details').getAttribute('href'), '/details');
