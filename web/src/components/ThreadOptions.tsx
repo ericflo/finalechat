@@ -14,6 +14,7 @@ type Props = {
   thread: Thread;
   onClose: () => void;
   onSwitch: () => void;
+  onReading: () => void;
   onRename: () => void;
   onDelete: () => void;
   onJump?: () => void;
@@ -23,7 +24,7 @@ type Props = {
   stop?: { label: string; confirm: (action: "stop" | "archive") => void };
 };
 
-export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, onJump, onQuestions, onFiles, relay, stop }: Props) {
+export function ThreadOptions({ thread, onClose, onSwitch, onReading, onRename, onDelete, onJump, onQuestions, onFiles, relay, stop }: Props) {
   const title = thread.title || thread.agent || "Thread";
   const { id, muted } = thread;
   const archived = !!thread.archived_at;
@@ -56,6 +57,8 @@ export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, o
       <div className="sheet-title">
         <Avatar name={thread.agent || title} small />
         <span dir="auto">{title}</span>
+        <button type="button" className="reading-button" aria-label="Text size and layout"
+          title="Text size and layout on this device" onClick={open(onReading)}>Aa</button>
         <button type="button" className="icon-btn" aria-label="Close options" onClick={onClose}><IconClose /></button>
       </div>
       <div className="thread-shortcuts">

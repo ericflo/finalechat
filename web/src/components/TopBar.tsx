@@ -56,7 +56,20 @@ function BackButton({ to, onHold }: { to: string; onHold?: () => void }) {
   );
 }
 
-export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below, status }: { title: ReactNode; subtitle?: ReactNode; backTo?: string; onBackHold?: () => void; right?: ReactNode; big?: boolean; below?: ReactNode; status?: ReactNode }) {
+type TopBarProps = {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  backTo?: string;
+  onBackHold?: () => void;
+  right?: ReactNode;
+  big?: boolean;
+  below?: ReactNode;
+  status?: ReactNode;
+  /** Temporarily replace the title row without remounting its live controls. */
+  toolbar?: ReactNode;
+};
+
+export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below, status, toolbar }: TopBarProps) {
   const showBack = !!backTo;
   const ref = useRef<HTMLElement>(null);
   // Anything that scrolls into view (the "New" divider, a highlighted
@@ -72,7 +85,7 @@ export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below,
   }, []);
   return (
     <header ref={ref} className="topbar">
-      <div className={`topbar-inner ${big ? "topbar-big" : ""}`}>
+      <div hidden={!!toolbar} className={`topbar-inner ${big ? "topbar-big" : ""}`}>
         {backTo && <BackButton to={backTo} onHold={onBackHold} />}
         <div className="topbar-title" style={{ paddingLeft: showBack ? 0 : 6 }}>
           <h1>{title}</h1>
@@ -80,6 +93,7 @@ export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below,
         </div>
         {right}
       </div>
+      {toolbar && <div className="topbar-inner">{toolbar}</div>}
       {below}
       {status ?? <ConnectionStrip />}
     </header>

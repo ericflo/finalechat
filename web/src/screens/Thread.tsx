@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
+import { ReadingControls } from "../components/ReadingControls";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
 import { useReplyKeys } from "../lib/replyKeys";
@@ -69,6 +70,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const { questions, notice: questionNotice } = useLinkedQuestion(id, loaded && boundary ? highlightQuestion : null, recentQuestions);
   const [load, setLoad] = useState<ThreadLoad | null>(null);
   const [menu, setMenu] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const optionsButton = useRef<HTMLButtonElement>(null);
   const [switching, setSwitching] = useState<"keyboard" | "pointer" | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
   const [jumpedTo, setJumpedTo] = useState<string>();
@@ -110,6 +113,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       if (e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
       if (sheetsOpen || document.querySelector('dialog[open], [role="dialog"]') || !findButton.current) return;
       e.preventDefault();
+      setAdjusting(false);
       if (!finding) setSearchThread(id);
       else {
         const input = document.querySelector<HTMLInputElement>(".thread-find input");
@@ -545,6 +549,10 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     <div className="page thread-page">
       {settingsOpen && <ThreadSettingsPanel thread={id} onClose={() => navigate(`/t/${id}`)} />}
       <TopBar
+        toolbar={adjusting && <ReadingControls onClose={() => {
+          flushSync(() => setAdjusting(false));
+          optionsButton.current?.focus({ preventScroll: true });
+        }} />}
         title={
           thread ? (
             <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
@@ -579,7 +587,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
               {finding ? <IconClose /> : <IconSearch />}
             </button>
             <button type="button" className="icon-btn" aria-label="Settings" title="Thread settings" onClick={() => navigate(`/t/${id}?panel=settings`)}><IconSettings aria-hidden="true" /></button>
-            <button type="button" className="icon-btn" aria-label="Thread options" onClick={() => setMenu(true)}><IconMore /></button>
+            <button ref={optionsButton} type="button" className="icon-btn" aria-label="Thread options" onClick={() => setMenu(true)}><IconMore /></button>
           </>
         }
         status={loaded && !boundary ? <ThreadRefresh failed={load === "error"} retry={retry} /> : undefined}
@@ -708,6 +716,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           thread={thread}
           onClose={() => setMenu(false)}
           onSwitch={() => setSwitching("pointer")}
+          onReading={() => setAdjusting(true)}
           onRename={() => setRenaming(true)}
           onDelete={() => setConfirmDelete(true)}
           onFiles={hasFiles ? () => setFilesOpen(true) : undefined}

@@ -260,6 +260,41 @@ try {
     await chooseSize('Default');
     await checkSize(15.5);
     assert.equal(await page.evaluate(() => localStorage.getItem('fc.chatSize')), null);
+
+    // Adjust the conversation directly while reading an earlier page.
+    // The normal title bar returns to the same height and keyboard target.
+    const options = other.getByRole('button', { name: 'Thread options' });
+    const heading = other.locator('.thread-page .topbar');
+    const original = await position();
+    const heightBefore = (await heading.boundingBox()).height;
+    await options.click();
+    await other.getByRole('button', { name: 'Text size and layout' }).click();
+    const bar = other.getByRole('group', { name: 'Text size and layout on this device' });
+    await bar.waitFor();
+    assert.equal((await heading.boundingBox()).height, heightBefore);
+    assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await other.waitForFunction(() => document.activeElement?.matches('.reading-controls input:checked'));
+    await other.keyboard.press('ArrowRight');
+    await transcript.waitFor();
+    await page.getByRole('radio', { name: 'Transcript', checked: true }).waitFor({ state: 'attached' });
+    await bar.getByRole('button', { name: 'Larger text' }).click();
+    await checkSize(18);
+    assert.ok(Math.abs(await position() - original) < 3, 'reading controls moved the current message');
+    await threadShot('controls');
+    const reset = bar.getByRole('button', { name: 'Reset text size' });
+    if (await reset.isVisible()) await reset.click();
+    else await bar.getByRole('button', { name: 'Smaller text' }).click();
+    await checkSize(15.5);
+    await bar.getByText('Bubbles', { exact: true }).click();
+    await transcript.waitFor({ state: 'detached' });
+    const done = bar.getByRole('button', { name: 'Done' });
+    if (name === 'desktop') await done.press('Escape');
+    else await done.click();
+    await bar.waitFor({ state: 'detached' });
+    assert.ok(await options.evaluate(el => el === document.activeElement));
+    assert.equal((await heading.boundingBox()).height, heightBefore);
+    assert.ok(Math.abs(await position() - original) < 3);
+    assert.equal(await draft.inputValue(), 'Please keep the chapter titles visible.');
     await draft.fill('');
     await other.goto(base);
     await choose('Violet');

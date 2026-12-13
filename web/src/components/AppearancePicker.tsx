@@ -16,7 +16,6 @@ export function AppearancePicker() {
   const current = useAppearance();
   const accent = useAccent();
   const currentSize = useChatSize();
-  const layout = useChatLayout();
   const density = useInboxDensity();
   return (
     <section aria-labelledby="appearance">
@@ -66,23 +65,7 @@ export function AppearancePicker() {
       </div>
       <div className="appearance-row chat-layout">
         <div>Chat layout</div>
-        <div className="appearance-options" role="radiogroup" aria-label="Chat layout">
-          {chatLayouts.map(chat => (
-            <label key={chat}>
-              <input type="radio" name="layout" value={chat} checked={chat === layout}
-                onChange={() => {
-                  if (!setChatLayout(chat)) toast("Chat layout changed for this tab only. Browser storage is unavailable.");
-                }} />
-              <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
-                {chat === "Bubbles" ? <>
-                  <rect x="1" y="2" width="11" height="5" rx="2.5" />
-                  <rect x="6" y="11" width="11" height="5" rx="2.5" fill="currentColor" />
-                </> : <path d="M2 3h2M2 9h2M2 15h2M8 3h8M8 9h6M8 15h8" />}
-              </svg>
-              {chat}
-            </label>
-          ))}
-        </div>
+        <ChatLayoutPicker />
       </div>
       <div className="appearance-row inbox-density">
         <div>Inbox rows</div>
@@ -115,5 +98,28 @@ function Preview({ theme }: { theme: "light" | "dark" }) {
       <span className="preview-received" />
       <span className="preview-sent" />
     </span>
+  );
+}
+
+export function ChatLayoutPicker() {
+  const layout = useChatLayout();
+  return (
+    <div className="appearance-options" role="radiogroup" aria-label="Chat layout">
+      {chatLayouts.map(chat => (
+        <label key={chat}>
+          <input type="radio" name="layout" value={chat} checked={chat === layout}
+            onChange={() => {
+              if (!setChatLayout(chat)) toast("Chat layout changed for this tab only. Browser storage is unavailable.");
+            }} />
+          <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+            {chat === "Bubbles" ? <>
+              <rect x="1" y="2" width="11" height="5" rx="2.5" />
+              <rect x="6" y="11" width="11" height="5" rx="2.5" fill="currentColor" />
+            </> : <path d="M2 3h2M2 9h2M2 15h2M8 3h8M8 9h6M8 15h8" />}
+          </svg>
+          {chat}
+        </label>
+      ))}
+    </div>
   );
 }
