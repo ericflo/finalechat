@@ -13,7 +13,7 @@ export function AgentsScreen({ fromInbox }: { fromInbox?: boolean }) {
   const [agent, setAgent] = useState<Agent>("Claude Code");
   return (
     <div className="page agents-page">
-      <TopBar title="Connect an agent" backTo={fromInbox ? "/" : "/settings"} />
+      <TopBar title="Connect an agent" backTo={fromInbox ? "/" : "/settings?section=agents"} />
       <main className="page-body agent-setup">
         <TokenManager />
         <section className="card agent-install" aria-labelledby="installation">

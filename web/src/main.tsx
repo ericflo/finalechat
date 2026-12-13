@@ -89,7 +89,7 @@ function App() {
       </div>
     );
   }
-  if (path === "/settings") return <SettingsScreen />;
+  if (path === "/settings") return <SettingsScreen search={route.search} />;
   if (path === "/settings/agents") return <AgentsScreen fromInbox={route.search.get("from") === "inbox"} />;
   return <Inbox filter={route.search.get("filter")} view={parseInboxView(route.search.get("view"))} />;
 }

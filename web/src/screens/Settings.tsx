@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
-import { ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
-import { IconBell, IconBook, IconChevron, IconLogout, IconPhone, IconTerminal, IconTrash } from "../components/Icons";
+import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
+import { IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconPhone, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
 import { TopBar } from "../components/TopBar";
 import { currentPushEndpoint, getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
 import { navigate } from "../lib/router";
@@ -10,18 +10,165 @@ import { relativeTime } from "../lib/time";
 import type { Me, MessengerStatus, PushSubscriptionInfo } from "../lib/types";
 import { ConnectorsCard } from "./Connectors";
 
-export function SettingsScreen() {
-  const user = useStore((s) => s.user);
+import "./settings.css";
+
+const sections = [
+  { id: "general", label: "General", icon: IconSettings },
+  { id: "agents", label: "Agents", icon: IconTerminal },
+  { id: "account", label: "Account", icon: IconUser },
+  { id: "help", label: "Help", icon: IconBook },
+];
+
+export function SettingsScreen({ search }: { search: URLSearchParams }) {
+  const user = useStore(s => s.user);
+  const connector = search.get("connector");
+  const requested = connector ? "agents" : search.get("section");
+  const active = sections.find(s => s.id === requested)?.id ?? "general";
+  if (!user) return null;
+
+  return (
+    <div className="page settings-page">
+      <TopBar title="Settings" backTo="/" />
+      <main className="page-body settings-layout">
+        <nav aria-label="Settings sections">
+          {sections.map(({ id, label, icon: Icon }) => {
+            const href = id === "general" ? "/settings" : "/settings?section=" + id;
+            return (
+              <a key={id} href={href} aria-current={active === id ? "page" : undefined} onClick={event => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                // Switching sections should leave Back pointed at the inbox.
+                navigate(href, { replace: true, transition: false });
+                window.scrollTo(0, 0);
+              }}>
+                <Icon aria-hidden />{label}
+              </a>
+            );
+          })}
+        </nav>
+        <div className="settings-content">
+          {active === "general" && <GeneralSettings />}
+          {active === "agents" && <AgentSettings connector={connector} />}
+          {active === "account" && (
+            <>
+              <h2 className="section-title">Account</h2>
+              <div className="account-identity">
+                <Avatar name={user.display_name || user.email} />
+                <div>
+                  <strong>{user.display_name || "Signed in"}</strong>
+                  <p>{user.email}</p>
+                </div>
+                <button type="button" className="btn small" onClick={() =>
+                  signOut().then(ok => ok && navigate("/login", { replace: true }))
+                }><IconLogout aria-hidden />Sign out</button>
+              </div>
+              <AccountCard />
+            </>
+          )}
+          {active === "help" && <HelpSettings />}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function AgentSettings({ connector }: { connector: string | null }) {
+  const setup = (
+    <>
+      <h2 className="section-title">Agent setup</h2>
+      <div className="card settings-list">
+        <Link href="/settings/agents" className="setting link">
+          <div>
+            <div className="label"><IconTerminal aria-hidden />Connect an agent</div>
+            <div className="desc">Create or manage tokens and set up the CLI, hooks or MCP.</div>
+          </div>
+          <IconChevron className="chev" />
+        </Link>
+        <Link href="/api/" className="setting link">
+          <div>
+            <div className="label"><IconBook aria-hidden />API reference</div>
+            <div className="desc">Build an integration for your own agent.</div>
+          </div>
+          <IconChevron className="chev" />
+        </Link>
+      </div>
+    </>
+  );
+  return (
+    <>
+      {!connector && setup}
+      <ConnectorsCard target={connector} />
+      {connector && setup}
+    </>
+  );
+}
+
+function HelpSettings() {
+  const version = useStore(s => s.version);
+  return (
+    <>
+      <h2 className="section-title">Getting started</h2>
+      <div className="card settings-list">
+        <Link href="/homepage#sample" className="setting link">
+          <div className="label"><IconInbox aria-hidden />Try the sample inbox</div>
+          <IconChevron className="chev" />
+        </Link>
+        <Link href="/agents" className="setting link">
+          <div className="label"><IconTerminal aria-hidden />Agent guide</div>
+          <IconChevron className="chev" />
+        </Link>
+        <Link href="/api/" className="setting link">
+          <div className="label"><IconBook aria-hidden />API reference</div>
+          <IconChevron className="chev" />
+        </Link>
+        {!isStandalone() && (
+          <div className="setting">
+            <div>
+              <div className="label"><IconPhone aria-hidden />Install Finalechat</div>
+              <p className="desc">{isIOS()
+                ? "In Safari, tap Share → Add to Home Screen. Open Finalechat from there to enable notifications."
+                : "Open your browser menu and choose Install app or Add to Home Screen if available."}</p>
+            </div>
+          </div>
+        )}
+      </div>
+      <h2 className="section-title">About</h2>
+      <div className="card settings-list">
+        <Link href="/terms" className="setting link"><div className="label">Terms of Service</div><IconChevron className="chev" /></Link>
+        <Link href="/privacy" className="setting link"><div className="label">Privacy Policy</div><IconChevron className="chev" /></Link>
+        <div className="setting">
+          <div>
+            <div className="label">Finalechat</div>
+            <div className="desc">Version {version || "dev"}</div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function notificationHint(enabled: boolean, push: PushState | null) {
+  if (!enabled) return "Notifications aren’t configured on this server.";
+  if (isIOS() && !isStandalone()) return "In Safari, tap Share → Add to Home Screen. Open Finalechat from there to enable notifications.";
+  switch (push) {
+    case null: return "Checking notifications…";
+    case "unavailable": return "Couldn’t check notifications on this device.";
+    case "unsupported": return "This browser does not support Web Push.";
+    case "insecure": return "Notifications need HTTPS.";
+    case "denied": return "Blocked for this site. Allow notifications in your browser or system settings, then try again.";
+    case "subscribed": return "Notifications are on for this device.";
+    default: return "Get notifications even when Finalechat is closed.";
+  }
+}
+
+function GeneralSettings() {
   const settings = useStore((s) => s.settings);
-  const version = useStore((s) => s.version);
   const pushEnabled = useStore((s) => s.pushEnabled);
   const [push, setPush] = useState<PushState | null>(null);
 
   useEffect(() => {
     void getPushState().then(setPush);
   }, []);
-
-  if (!user) return null;
 
   const enable = async () => {
     try {
@@ -51,143 +198,63 @@ export function SettingsScreen() {
     }
   };
 
-  const pushHint = !pushEnabled
-    ? "This server has no push keys configured."
-    : push === "unavailable"
-      ? "Couldn’t check notifications on this device."
-    : push === "unsupported"
-      ? isIOS() && !isStandalone()
-        ? "On iPhone, add Finalechat to your Home Screen (Share → Add to Home Screen) and open it from there to enable notifications."
-        : "This browser does not support Web Push."
-      : push === "insecure"
-        ? "Notifications need HTTPS."
-        : push === "denied"
-          ? "Blocked for this site. Allow notifications in your browser or system settings, then try again."
-          : push === "subscribed"
-            ? "This device will be notified for questions and important messages."
-            : "Questions and important messages will buzz this device.";
-
   return (
-    <div className="page">
-      <TopBar title="Settings" backTo="/" />
-      <div className="page-body">
-        <div className="section-title">Notifications</div>
-        <div className="card settings-list">
-          <div className="setting">
-            <div>
-              <div className="label" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <IconBell style={{ width: 18, height: 18, color: "var(--text-3)" }} /> Push on this device
-              </div>
-              <div className="desc">{pushHint}</div>
-            </div>
-            <div>
-              {pushEnabled && push === "unavailable" ? (
-                <button type="button" className="btn small" onClick={() => {
-                  setPush(null);
-                  void getPushState().then(setPush);
-                }}>Retry</button>
-              ) : push === "subscribed" ? (
-                <Toggle on onChange={disable} label="Push notifications" />
-              ) : (
-                <Toggle on={false} disabled={!pushEnabled || push === "unsupported" || push === "denied" || push === "insecure" || push === null} onChange={enable} label="Push notifications" />
-              )}
-            </div>
+    <>
+      <h2 className="section-title">Notifications</h2>
+      <div className="card settings-list">
+        <div className="setting">
+          <div>
+            <div className="label"><IconBell aria-hidden />Push on this device</div>
+            <div className="desc">{notificationHint(pushEnabled, push)}</div>
           </div>
-          {push === "subscribed" && (
-            <div className="setting">
-              <div>
-                <div className="label">Send a test</div>
-                <div className="desc">Check that notifications reach this device.</div>
-              </div>
-              <button type="button" className="btn small" onClick={test}>
-                Test
-              </button>
-            </div>
-          )}
-          <div className="setting">
-            <div>
-              <div className="label">Notify for every message</div>
-              <div className="desc">Off: only questions and messages the agent marks important. On: every agent message.</div>
-            </div>
-            <Toggle on={settings.notify_all_messages} onChange={(v) => updateSettings({ notify_all_messages: v }).catch((e) => toast(e.message, "error"))} label="Notify for every message" />
-          </div>
-          <div className="setting">
-            <div>
-              <div className="label">Remote mode</div>
-              <div className="desc">Claude Code and Antigravity can wait for your replies here and use your phone answers to their questions.</div>
-            </div>
-            <Toggle on={settings.remote_mode} onChange={(v) => updateSettings({ remote_mode: v }).catch((e) => toast(e.message, "error"))} label="Remote mode" />
+          <div>
+            {pushEnabled && push === "unavailable" ? (
+              <button type="button" className="btn small" onClick={() => {
+                setPush(null);
+                void getPushState().then(setPush);
+              }}>Retry</button>
+            ) : push === "subscribed" ? (
+              <Toggle on onChange={disable} label="Push notifications" />
+            ) : (
+              <Toggle on={false} disabled={!pushEnabled || (isIOS() && !isStandalone()) || push === "unsupported" || push === "denied" || push === "insecure" || push === null} onChange={enable} label="Push notifications" />
+            )}
           </div>
         </div>
-
-        {pushEnabled && <DevicesCard push={push} />}
-
-        <MessengerCard />
-
-        <div className="section-title">Agents</div>
-        <div className="card settings-list">
-          <Link href="/settings/agents" className="setting link">
-            <div>
-              <div className="label" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <IconTerminal style={{ width: 18, height: 18, color: "var(--text-3)" }} /> Connect an agent
-              </div>
-              <div className="desc">API tokens, CLI integrations, hooks and MCP.</div>
-            </div>
-            <IconChevron className="chev" />
-          </Link>
-          <a href="/api/" className="setting link">
-            <div>
-              <div className="label" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <IconBook style={{ width: 18, height: 18, color: "var(--text-3)" }} /> API reference
-              </div>
-              <div className="desc">Everything an agent needs is also at /AGENTS.md.</div>
-            </div>
-            <IconChevron className="chev" />
-          </a>
-        </div>
-
-        <ConnectorsCard />
-        <div className="section-title">Account</div>
-        <AccountCard />
-
-        <div className="section-title">About</div>
-        <div className="card settings-list">
+        {push === "subscribed" && (
           <div className="setting">
             <div>
-              <div className="label">Finalechat</div>
-              <div className="desc">
-                Version {version || "dev"} · Signed in as {user.email}
-              </div>
+              <div className="label">Send a test</div>
+              <div className="desc">Send a test notification to every subscribed device.</div>
             </div>
+            <button type="button" className="btn small" onClick={test}>
+              Test
+            </button>
           </div>
-          <Link href="/terms" className="setting link">
-            <div>
-              <div className="label">Terms of Service</div>
-            </div>
-            <IconChevron className="chev" />
-          </Link>
-          <Link href="/privacy" className="setting link">
-            <div>
-              <div className="label">Privacy Policy</div>
-            </div>
-            <IconChevron className="chev" />
-          </Link>
-          <button
-            type="button"
-            className="setting link"
-            onClick={() =>
-              signOut().then((ok) => ok && navigate("/login", { replace: true }))
-            }
-          >
-            <div>
-              <div className="label" style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--red)" }}>
-                <IconLogout style={{ width: 18, height: 18 }} /> Sign out
-              </div>
-            </div>
-          </button>
+        )}
+        <div className="setting">
+          <div>
+            <div className="label">Notify for every message</div>
+            <div className="desc">{settings.notify_all_messages ? "All agent messages can notify you." : "Only questions and important messages can notify you."}</div>
+          </div>
+          <Toggle on={settings.notify_all_messages} onChange={(v) => updateSettings({ notify_all_messages: v }).catch((e) => toast(e.message, "error"))} label="Notify for every message" />
         </div>
       </div>
-    </div>
+
+      <h2 className="section-title">Agent replies</h2>
+      <div className="card settings-list">
+        <div className="setting">
+          <div>
+            <div className="label">Remote mode</div>
+            <div className="desc">Let Claude Code and Antigravity wait for your replies here and use your answers to questions.</div>
+          </div>
+          <Toggle on={settings.remote_mode} onChange={(v) => updateSettings({ remote_mode: v }).catch((e) => toast(e.message, "error"))} label="Remote mode" />
+        </div>
+      </div>
+
+      {pushEnabled && <DevicesCard push={push} />}
+
+      <MessengerCard />
+    </>
   );
 }
 
@@ -213,7 +280,7 @@ function DevicesCard({ push }: { push: PushState | null }) {
   };
   return (
     <>
-      <div className="section-title">Devices</div>
+      <h2 className="section-title">Devices</h2>
       <div className="card settings-list">
         {devices.map((d) => {
           const failing = d.failure_count > 0;
@@ -297,7 +364,7 @@ function MessengerCard() {
   const link = status.link;
   return (
     <>
-      <div className="section-title">Messenger</div>
+      <h2 className="section-title">Messenger</h2>
       <div className="card settings-list">
         {link ? (
           <>
@@ -342,7 +409,7 @@ function MessengerCard() {
           <div className="setting">
             <div>
               <div className="label">Facebook Messenger</div>
-              <div className="desc">Read and answer your agents from Messenger, for when it is the only app that works, like free in-flight messaging.</div>
+              <div className="desc">Read and answer your agents in Messenger, even on a messaging-only connection.</div>
             </div>
             <button type="button" className="btn small" onClick={getCode}>
               Link
@@ -402,40 +469,51 @@ function AccountCard() {
   };
 
   return (
-    <div className="card settings-list">
-      <div className="setting stack">
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label htmlFor="display-name">Your name</label>
-          <input id="display-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+    <>
+      <div className="card settings-list">
+        <div className="setting stack">
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="display-name">Your name</label>
+            <input id="display-name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName}
+              onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />
+          </div>
         </div>
-      </div>
-      <button type="button" className="setting link" onClick={() => setChanging(true)}>
-        <div>
+        <button type="button" className="setting link" onClick={() => setChanging(true)}>
           <div className="label">Change password</div>
-        </div>
-        <IconChevron className="chev" />
-      </button>
-      {storage && (
-        <div className="setting">
-          <div>
-            <div className="label">Attachment storage</div>
-            <div className="desc">
-              {formatBytes(storage.attachment_bytes)} used{storage.attachment_quota_bytes > 0 ? ` of ${formatBytes(storage.attachment_quota_bytes)}` : ""}. Deleting threads or messages frees space.
-            </div>
-          </div>
-        </div>
-      )}
-      <button type="button" className="setting link" onClick={() => setDeleting(true)}>
-        <div>
-          <div className="label" style={{ color: "var(--red)" }}>
-            Delete account
-          </div>
-          <div className="desc">Removes every thread, message, attachment, archive, token and device. There is no undo.</div>
-        </div>
-        <IconChevron className="chev" />
-      </button>
+          <IconChevron className="chev" />
+        </button>
+        {storage && <AttachmentUsage storage={storage} />}
+      </div>
+      <div className="account-delete">
+        <button type="button" className="btn danger small" aria-describedby="delete-warning" onClick={() => setDeleting(true)}>
+          <IconTrash aria-hidden />Delete account
+        </button>
+        <p id="delete-warning">Permanently removes your threads, messages, attachments, archives, tokens and devices.</p>
+      </div>
       {changing && <PasswordSheet onClose={() => setChanging(false)} />}
       {deleting && <DeleteAccountSheet onClose={() => setDeleting(false)} />}
+    </>
+  );
+}
+
+function AttachmentUsage({ storage }: { storage: NonNullable<Me["storage"]> }) {
+  const { attachment_bytes: used, attachment_quota_bytes: quota } = storage;
+  const summary = quota > 0 ? `${formatBytes(used)} of ${formatBytes(quota)}` : `${formatBytes(used)} used`;
+  return (
+    <div className="setting stack">
+      <div>
+        <div className="storage-label">
+          <div className="label" id="storage-label">Attachment storage</div>
+          <span>{summary}</span>
+        </div>
+        {quota > 0 && (
+          <div role="meter" aria-labelledby="storage-label" aria-valuetext={summary} aria-valuenow={Math.min(used, quota)}
+            aria-valuemin={0} aria-valuemax={quota} className={`usage-bar${used >= quota * 0.9 ? " near-limit" : ""}`}>
+            <div style={{ width: Math.min(100, used * 100 / quota) + "%" }} />
+          </div>
+        )}
+        <p className="desc">Delete messages or threads with attachments to free up space.</p>
+      </div>
     </div>
   );
 }

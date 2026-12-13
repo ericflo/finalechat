@@ -21,7 +21,7 @@ export function TopBar({ title, subtitle, backTo, right, big, below }: { title: 
     <header ref={ref} className="topbar">
       <div className={`topbar-inner ${big ? "topbar-big" : ""}`}>
         {showBack && (
-          <button type="button" className="icon-btn" aria-label="Back" title={backTo === "/settings" ? "Settings" : "Inbox"} onClick={() => goBack(backTo || "/")}>
+          <button type="button" className="icon-btn" aria-label="Back" title={backTo?.startsWith("/settings") ? "Settings" : "Inbox"} onClick={() => goBack(backTo || "/")}>
             <IconBack />
           </button>
         )}
