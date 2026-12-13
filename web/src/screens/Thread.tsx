@@ -22,6 +22,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportPreview, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
+import { focusVisibleMessage, moveMessageAction } from "../lib/messageNavigation";
 import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
 import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
 import { compareTimestamps, dayLabel, sameDay } from "../lib/time";
@@ -102,12 +103,14 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.shiftKey) return;
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "ArrowDown") {
-        if (e.repeat || sheetsOpen || document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        if (e.repeat || sheetsOpen || document.querySelector('dialog[open], [role="dialog"], [role="menu"], .thread-preview')) return;
         const target = e.target;
         if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role=textbox], [role=combobox]"))) return;
-        e.preventDefault();
-        setSwitching("keyboard");
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setSwitching("keyboard");
+        } else if (listRef.current && focusVisibleMessage(listRef.current)) e.preventDefault();
         return;
       }
       if (e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
@@ -606,6 +609,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       />
       {markdown.reader}
       <div ref={listRef} className={transcriptAgent ? "messages transcript" : "messages"} onClick={markdown.onClick}
+        onKeyDown={moveMessageAction} aria-keyshortcuts="Alt+ArrowUp"
         data-visited-thread={loaded ? id : undefined}
         data-reading-thread={!atBottom && !finding && !highlightMessage && !highlightQuestion ? "" : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>

@@ -40,7 +40,7 @@ function Copies({ message, copy, onResult }: Tools & { onResult?: (fallback: str
   return (
     <>
       {copy && (
-        <CopyButton {...copy} className={onResult ? "item" : "message-action"} showLabel={!!onResult}
+        <CopyButton {...copy} className={onResult ? "item" : "message-action message-copy"} showLabel={!!onResult}
           confirmation={onResult ? "Copied to clipboard" : undefined} onResult={feedback(copy.text)} />
       )}
       <CopyButton text={link} className={onResult ? "item" : "message-action message-link"}
@@ -110,7 +110,7 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
     <div className="message-footer">
       {receipt}
       {!outgoing && meta}
-      <div role="group" aria-label="Message actions" className="message-actions">
+      <div role="group" aria-label="Message actions" aria-description={m.body.slice(0, 160) || m.attachments?.[0]?.filename} className="message-actions">
         {menu && actions.direct && quickActions ? (
           <div className="message-byline">
             {menuButton}

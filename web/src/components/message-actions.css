@@ -80,3 +80,16 @@
   .message-options .item { font-size: 13px; padding-inline: 4px; gap: 6px; }
   .message-options.menu header > div { row-gap: 2px; }
 }
+
+.messages .msg :is(.message-action, .report-toggle, .message-fold):focus-visible,
+.messages .msg:has(.message-actions :focus-visible, .report-toggle:focus-visible, .message-fold:focus-visible) {
+  scroll-margin-block: calc(var(--topbar-h, 56px) + 10px) calc(var(--composer-h, 0px) + 10px);
+}
+.messages .msg:not(.transcript-line):has(.message-actions :focus-visible) > :is(.bubble, .report-card) {
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-offset: 1px;
+}
+.messages.transcript .message-more:focus-visible { outline-offset: -2px; }
+.messages .msg.transcript-line:has(.message-actions :focus-visible) {
+  box-shadow: inset -3px 0 var(--accent);
+}

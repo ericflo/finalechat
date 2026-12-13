@@ -38,7 +38,7 @@ export function InspectMessage({ message, thread, showLabel = false }: { message
   const label = busy ? "Finding saved event…" : "Inspect this moment";
   return (
     <>
-      <button type="button" className={showLabel ? "item" : "message-action"} disabled={busy}
+      <button type="button" className={showLabel ? "item" : "message-action message-inspect"} disabled={busy}
         aria-busy={busy} aria-label={label} title={label} onClick={() => void inspect()}>
         <IconClock aria-hidden />
         {showLabel && label}

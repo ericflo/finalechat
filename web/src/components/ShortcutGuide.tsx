@@ -82,6 +82,10 @@ function Keyboard() {
       ["Close a dialog", "Esc"],
     ] },
     { title: "In a conversation", Icon: IconReply, rows: [
+      ["Focus visible message actions outside a text field", "Alt", "↑"],
+      ["Previous or next message", "↑", "↓"],
+      ["Move between message actions", "←", "→"],
+      ["First or last loaded message", "Home / End"],
       ["Send a reply", mod, "Enter"],
       ["Start a new line", "Shift", "Enter"],
       ["Send a new session prompt", mod, "Enter"],

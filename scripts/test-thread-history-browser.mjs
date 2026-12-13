@@ -143,6 +143,56 @@ try {
   assert.ok(pos('m0020')<pos('q:q-answered')&&pos('q:q-answered')<pos('m0021'),`${name}: answered question out of order`);
   assert.ok(pos('m0040')<pos('q:q-pending')&&pos('q:q-pending')<pos('m0041'),`${name}: pending question out of order`);
   assert.equal(order.filter(k=>k==='q:q-pending').length,1,`${name}: pending question shown twice`);
+  // One shortcut reaches the message actions already on screen. The
+  // arrows follow messages across question cards and page boundaries.
+  const composer = page.locator('.composer textarea');
+  await composer.fill('Keep my draft');
+  // Check the browser still owns this combination inside the field
+  // without starting Chromium's native animated Page Up.
+  assert.ok(await composer.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true,
+  }))));
+  assert.ok(await composer.evaluate(el => el === document.activeElement));
+  await page.getByRole('button', { name: 'Thread options' }).focus();
+  await page.locator('#message-m0336').evaluate(el => el.scrollIntoView({block:'center'}));
+  const scroll = await page.evaluate(() => scrollY);
+  await page.keyboard.press('Alt+ArrowUp');
+  const activeMessage = () => page.evaluate(() => document.activeElement.closest('.msg')?.id);
+  assert.match(await activeMessage(), /message-m03/);
+  assert.equal(await page.evaluate(() => scrollY), scroll);
+  const step = async (key, index) => {
+    await page.keyboard.press(key);
+    assert.equal(await activeMessage(), 'message-' + mid(index), name + ' ' + key);
+    const bounds = await page.evaluate(() => {
+      const rect = document.activeElement.getBoundingClientRect();
+      return [rect.top, rect.bottom, document.querySelector('.topbar').getBoundingClientRect().bottom,
+        document.querySelector('.composer-wrap').getBoundingClientRect().top];
+    });
+    assert.ok(bounds[0] >= bounds[2] - 1 && bounds[1] <= bounds[3] + 1, JSON.stringify({ key, index, bounds }));
+  };
+  await step('Home', 0);
+  await step('ArrowUp', 0);
+  await page.locator('#message-m0020 .message-actions button').first().focus();
+  await step('ArrowDown', 21);
+  await step('End', total - 1);
+  await step('ArrowDown', total - 1);
+  for (let i = total - 2; i >= 350; i--) await step('ArrowUp', i);
+  const direct = await page.locator('#message-m0350 .bookmark:focus').count();
+  await step(await page.locator('.messages.transcript').count() ? 'ArrowRight' : 'ArrowLeft', 350);
+  assert.ok(await page.locator('#message-m0350 .report-toggle:focus').count());
+  await page.keyboard.press('Enter');
+  await page.locator('#message-m0350 .report-body').waitFor();
+  await step('ArrowUp', 349);
+  await step('ArrowUp', 348);
+  await step('ArrowDown', 349);
+  if (direct) {
+    await step('ArrowLeft', 349);
+    await step('ArrowUp', 348);
+    assert.ok(await page.locator('#message-m0348 .message-link:focus').count());
+  }
+  await page.screenshot({path:path.join(shots,`message-keyboard-${name}.png`), animations:'disabled'});
+  assert.equal(await composer.inputValue(), 'Keep my draft');
+  await composer.fill('');
   await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:path.join(shots,`thread-history-${name}.png`)});
   await page.reload();
