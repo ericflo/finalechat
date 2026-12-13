@@ -31,15 +31,30 @@ const messages = [1, 3, 8, 2].map((count, i) => ({
   format: 'text', sender: 'agent', origin: 'token', importance: 'normal', meta: {},
   attachments: images.slice(0, count),
 }));
+const tall = {
+  ...images[0], id: 'tall', filename: 'Homepage.png', width: 780, height: 8826,
+  size: 1354672, url: '/tall.png', display_url: '/tall-display.png', thumb_url: '/tall-thumb.png',
+};
+messages[0].attachments = [tall];
+messages[3].attachments[0] = { ...tall, id: 'tall-two', url: '/tall-second.png' };
 try {
   for (const [width, height] of [[320, 680], [820, 1180], [1280, 900]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 900, serviceWorkers: 'block' });
     if (width === 820) await page.emulateMedia({ reducedMotion: 'reduce' });
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
+    let originals = 0;
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== base) throw Error('Unexpected outbound request ' + url.origin);
+      if (url.pathname.startsWith('/tall')) {
+        if (url.pathname === tall.url && ++originals === 1) return route.abort();
+        const path = process.env.FINALECHAT_TALL_SCREENSHOT;
+        if (path) return route.fulfill({ path, contentType: 'image/png' });
+        return route.fulfill({ contentType: 'image/svg+xml', body:
+          '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="8826"><rect width="780" height="8826" fill="white"/>' +
+          Array.from({length: 44}, (_, i) => `<text x="64" y="${i * 200 + 110}" font-size="56">Line ${i + 1}</text>`).join('') + '</svg>' });
+      }
       if (!url.pathname.startsWith('/api/')) return route.continue();
       const json = data => route.fulfill({ json: data });
       switch (url.pathname.replace('/api/v1/threads/thread', '')) {
@@ -67,6 +82,7 @@ try {
     await opener.press('Enter');
     await dialog.waitFor();
     assert.equal(await position.innerText(), '8 / 8');
+    assert.equal(await button('Read screenshot').count(), 0);
     assert.equal(await dialog.getByRole('link', { name: 'Download' }).getAttribute('href'), images[7].url);
     assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)));
     assert.ok(await dialog.locator('.viewer-controls').evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -154,17 +170,70 @@ try {
     assert.equal(await dialog.locator('.compare-label').last().locator('small').textContent(), '1 of 2');
     assert.equal(await dialog.locator('.compare-picker').count(), 0);
     await button('Done').click();
+    await button('Previous image').click();
+    await button('Read screenshot').waitFor();
+    assert.ok(await dialog.locator('.viewer-bar').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.screenshot({ path: path.join(shots, width + '-gallery.png'), animations: 'disabled' });
+    await button('Read screenshot').click();
+    await dialog.locator('.screenshot-scroll img').waitFor();
+    await page.keyboard.press('ArrowRight');
+    await button('Back to image').click();
+    assert.equal(await position.innerText(), '1 / 2');
     await button('Close').click();
     await page.locator('.att-grid.single button').click();
     await dialog.waitFor();
     assert.equal(await position.count(), 0, 'single image needs no paging');
     assert.equal(await button('Compare images').count(), 0);
+    const captureTall = async state => {
+      const file = path.join(shots, width + '-' + state + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    const current = dialog.locator('.viewer-slide[aria-hidden="false"] img:not(.viewer-thumb)');
+    await current.evaluate(el => el.decode());
+    await captureTall('tall');
+    const read = button('Read screenshot');
+    await button('Zoom in').click();
+    assert.equal(originals, 0, 'reading is opt-in');
+    await read.click();
+    await button('Try again').waitFor();
+    await captureTall('retry');
+    await button('Try again').click();
+    const scroll = dialog.getByRole('region', { name: 'Full screenshot' });
+    const slider = dialog.getByRole('slider', { name: 'Screenshot position' });
+    await scroll.locator('img').waitFor();
+    assert.ok(await scroll.evaluate(el => el === document.activeElement && el.scrollTop === 0));
+    await captureTall('read');
+    await page.keyboard.press('PageDown');
+    await page.waitForFunction(() => document.querySelector('.screenshot-scroll').scrollTop > 0);
+    await button('Bottom of screenshot').click();
+    await page.waitForFunction(() => document.querySelector('.screenshot-reader input').value === '100');
+    await captureTall('bottom');
+    await button('Top of screenshot').click();
+    await page.waitForFunction(() => document.querySelector('.screenshot-reader input').value === '0');
+    await slider.fill('44');
+    await page.waitForFunction(() => document.querySelector('.screenshot-reader input').value === '44');
+    const atMiddle = () => page.waitForFunction(() => {
+      const el = document.querySelector('.screenshot-scroll');
+      return Math.abs(el.scrollTop / (el.scrollHeight - el.clientHeight) - 0.44) < 0.01;
+    });
+    await atMiddle();
+    await captureTall('middle');
+    await page.setViewportSize({ width: height, height: width });
+    await atMiddle();
+    await captureTall('rotated');
+    await page.setViewportSize({ width, height });
+    await atMiddle();
+    await page.keyboard.press('Escape');
+    await read.waitFor();
+    assert.equal(await scale.innerText(), '150%');
+    await page.waitForFunction(() => document.activeElement?.classList.contains('viewer-read'));
     await button('Close').click();
     await dialog.waitFor({ state: 'detached' });
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS ' + engine + ' attachment grid, modal focus, zoom, paging, swipe and original downloads');
+  console.log('PASS ' + engine + ' attachment grid, modal focus, zoom, paging, swipe, original downloads and scrollable screenshots');
 } finally {
   await browser.close();
   await server.close();

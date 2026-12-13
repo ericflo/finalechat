@@ -2,9 +2,10 @@ import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, 
 import type { PendingUpload } from "../lib/uploads";
 import type { Attachment } from "../lib/types";
 import { canPreviewText, TextPreviewButton } from "./TextPreview";
+import { ScreenshotReader } from "./ScreenshotReader";
 import { ImageComparison } from "./ImageComparison";
 import { onMessageRemoved } from "../lib/store";
-import { IconBack, IconClose, IconCompare, IconDownload, IconFile, IconRefresh, IconMinus, IconPlus } from "./Icons";
+import { IconBack, IconBook, IconClose, IconCompare, IconDownload, IconFile, IconRefresh, IconMinus, IconPlus } from "./Icons";
 
 export function humanSize(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -203,11 +204,14 @@ interface Gesture {
 export function ImageViewer({ items, index, onClose }: { items: Attachment[]; index: number; onClose: () => void }) {
   const [i, setI] = useState(Math.min(index, items.length - 1));
   const item = items[i] as Attachment;
-  const [comparing, setComparing] = useState(false);
+  const [panel, setPanel] = useState<"compare" | "read" | null>(null);
   const compare = useRef<HTMLButtonElement>(null);
-  const finishComparison = () => {
-    setComparing(false);
-    requestAnimationFrame(() => compare.current?.focus({ preventScroll: true }));
+  const read = useRef<HTMLButtonElement>(null);
+  const tall = !!item.height && !!item.width && item.height >= item.width * 1.6;
+  const finishPanel = () => {
+    const trigger = panel === "read" ? read : compare;
+    setPanel(null);
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   };
   // Both the gallery and individual messages open a snapshot of the images.
   // Close it on deletion so no slide or comparison can resurface the file.
@@ -293,7 +297,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     if (picker && active && picker.scrollWidth > picker.clientWidth) {
       picker.scrollLeft = active.offsetLeft - (picker.clientWidth - active.offsetWidth) / 2;
     }
-  }, [i, comparing]);
+  }, [i, panel]);
 
   /** How image `item` sits in the viewer: `fill` is the zoom at which it is
    * as wide as the viewer (more than 1 only for an image much taller than
@@ -475,7 +479,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     zoomAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX, event.clientY);
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (comparing || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (panel || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     // Keep plain left/right for paging, even while zoomed. Shift and the
     // arrow keys pan a magnified screenshot without needing a pointer.
     if (event.shiftKey && view.scale > 1 && event.key.startsWith("Arrow")) {
@@ -499,7 +503,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     event.preventDefault();
   });
   const onResize = useEffectEvent(() => {
-    if (!comparing && view.scale > 1) setView(clamp(view));
+    if (!panel && view.scale > 1) setView(clamp(view));
   });
   useEffect(() => {
     const body = bodyRef.current!;
@@ -514,25 +518,35 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     };
   }, []);
 
+  const description = panel === "read" ? "Scroll through the screenshot. Escape returns to the viewer."
+    : panel === "compare" ? "Compare images. Escape returns to the viewer."
+    : "Arrow keys change image. Plus and minus zoom, Shift and arrow keys pan, and zero fits the image.";
   return (
-    <dialog ref={dialogRef} className="viewer" aria-label="Image viewer" aria-description={comparing ? "Compare images. Escape returns to the viewer." : "Arrow keys change image. Plus and minus zoom, Shift and arrow keys pan, and zero fits the image."} onCancel={(e) => {
+    <dialog ref={dialogRef} className="viewer" aria-label="Image viewer" aria-description={description} onCancel={(e) => {
       e.preventDefault();
-      if (comparing) finishComparison();
+      if (panel) finishPanel();
       else onClose();
     }}>
-      {comparing && <ImageComparison items={items} index={i} onDone={finishComparison} />}
-      <div className="viewer-bar" hidden={comparing}>
+      {panel === "compare" && <ImageComparison items={items} index={i} onDone={finishPanel} />}
+      {panel === "read" && <ScreenshotReader item={item} onDone={finishPanel} />}
+      <div className="viewer-bar" hidden={!!panel}>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
           <IconClose />
         </button>
         <div className="viewer-title" aria-live="polite" aria-atomic="true">
           <div title={item.filename}>{item.filename}</div>
           <div className="att-meta">
-            {item.width && item.height ? `${item.width} × ${item.height} · ` : ""}{humanSize(item.size)}
+            {item.width && item.height ? <>{item.width} × {item.height}<span className="viewer-size"> · {humanSize(item.size)}</span></> : humanSize(item.size)}
           </div>
         </div>
+        {tall && (
+          <button ref={read} type="button" className="icon-btn viewer-read" onClick={() => setPanel("read")}
+            aria-label="Read screenshot" title="Read screenshot from the top">
+            <IconBook aria-hidden /><span>Read</span>
+          </button>
+        )}
         {items.length > 1 && (
-          <button ref={compare} type="button" className="icon-btn viewer-compare" onClick={() => setComparing(true)}
+          <button ref={compare} type="button" className="icon-btn viewer-compare" onClick={() => setPanel("compare")}
             aria-label="Compare images" title="Compare images">
             <IconCompare /><span>Compare</span>
           </button>
@@ -541,7 +555,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
           <IconDownload />
         </a>
       </div>
-      <div ref={bodyRef} hidden={comparing} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      <div ref={bodyRef} hidden={!!panel} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div
           ref={trackRef}
           className="viewer-track"
@@ -554,7 +568,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
           )}
         </div>
       </div>
-      <div className="viewer-controls" hidden={comparing}>
+      <div className="viewer-controls" hidden={!!panel}>
         {items.length > 1 && (
           <>
             <div className="viewer-group">

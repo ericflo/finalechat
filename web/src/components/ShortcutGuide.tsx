@@ -115,7 +115,7 @@ const tips = [
   { Icon: IconReply, title: "Quote just a passage", detail: "Select part of the text, then tap Reply." },
   { Icon: IconBookmark, title: "Save a message", detail: "Tap its bookmark to find it later in Saved." },
   { Icon: IconSend, title: "Choose when to send", detail: "In a live agent chat, hold Send for delivery options." },
-  { Icon: IconMaximize, title: "Inspect a screenshot", detail: "Double-tap to zoom. Swipe down to close when zoomed out." },
+  { Icon: IconMaximize, title: "Inspect a screenshot", detail: "Double-tap to zoom. Choose Read to scroll through tall images. Swipe down to close when zoomed out." },
 ];
 
 function Gestures() {
