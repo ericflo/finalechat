@@ -73,7 +73,8 @@ function Keyboard() {
       ["Move between actions", "←", "→"],
       ["Return to the search field", "Esc"],
       ["Search messages from inbox search", "Enter"],
-      ["Switch threads with Back focused", "Alt", "↓"],
+      ["Switch threads outside a text field", "Alt", "↓"],
+      ["Resume previous thread", "Alt", "↓", "Enter"],
       ["Close a dialog", "Esc"],
     ] },
     { title: "In a conversation", Icon: IconReply, rows: [

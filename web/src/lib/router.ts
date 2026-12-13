@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { forgetListPreview, rememberListPreview } from "./listPreview";
-import { rememberReading } from "./threadPlace";
+import { rememberReading, resumeReading } from "./threadPlace";
 import { rememberSearch } from "./searchMemory";
 
 export interface Route {
@@ -149,7 +149,7 @@ function restore(spot: Spot) {
   raf = requestAnimationFrame(tick);
 }
 
-export function navigate(to: string, opts: { replace?: boolean; transition?: boolean; alreadyAnimated?: boolean; searchQuery?: string } = {}) {
+export function navigate(to: string, opts: { replace?: boolean; transition?: boolean; alreadyAnimated?: boolean; searchQuery?: string; resumeFrom?: string } = {}) {
   cancelRestore?.();
   if (!opts.replace) remember(to);
   if (!placesItself(pathOf(to))) forgetListPreview();
@@ -160,6 +160,7 @@ export function navigate(to: string, opts: { replace?: boolean; transition?: boo
   if (opts.replace) window.history.replaceState(next, "", to);
   else window.history.pushState(next, "", to);
   currentKey = next.key;
+  if (opts.resumeFrom) resumeReading(currentKey, opts.resumeFrom);
   if (opts.searchQuery) rememberSearch(currentKey, opts.searchQuery, 0);
   if (opts.transition === false) {
     listeners.forEach((l) => l());
@@ -268,7 +269,7 @@ export function useRoute(): Route {
   return route;
 }
 
-export function onLinkClick(e: MouseEvent<HTMLAnchorElement>) {
+export function onLinkClick(e: MouseEvent<HTMLAnchorElement>, resumeFrom?: string) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const href = e.currentTarget.getAttribute("href");
   if (!href || e.currentTarget.target === "_blank") return;
@@ -285,7 +286,7 @@ export function onLinkClick(e: MouseEvent<HTMLAnchorElement>) {
   }
   if (!href.startsWith("/")) return;
   e.preventDefault();
-  navigate(href);
+  navigate(href, { resumeFrom });
 }
 
 /** Matches `/t/:id` style patterns. */

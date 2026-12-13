@@ -51,14 +51,35 @@ export function restorePlace(list: HTMLElement, place: Place, focus = false) {
 type ReadingPosition = { thread: string; place: Place; end?: string };
 const positions = new Map<string, ReadingPosition>();
 
+// Remember the two most recently visited threads in this tab. A visit to
+// the live end is still worth switching back to, without pinning its scroll.
+type Visit = { thread: string; entry: string };
+let visits: Visit[] = [];
+
+export function previousThread(current: string) {
+  return visits.find(visit => visit.thread !== current);
+}
+
+function storePosition(entry: string, position: ReadingPosition) {
+  positions.set(entry, position);
+  if (positions.size > 10) positions.delete(positions.keys().next().value!);
+}
+
+export function resumeReading(entry: string, from: string) {
+  const position = positions.get(from);
+  if (position) storePosition(entry, position);
+}
+
 export function rememberReading(entry: string) {
   positions.delete(entry);
-  const list = document.querySelector<HTMLElement>("[data-reading-thread]");
-  if (!list?.dataset.readingThread) return;
+  const list = document.querySelector<HTMLElement>("[data-visited-thread]");
+  const thread = list?.dataset.visitedThread;
+  if (!list || !thread) return;
+  visits = [{ thread, entry }, ...visits.filter(v => v.thread !== thread)].slice(0, 2);
+  if (!list.hasAttribute("data-reading-thread")) return;
   const place = capturePlace(list);
   if (!place) return;
-  positions.set(entry, { thread: list.dataset.readingThread, place, end: list.dataset.readingEnd });
-  if (positions.size > 10) positions.delete(positions.keys().next().value!);
+  storePosition(entry, { thread, place, end: list.dataset.readingEnd });
 }
 
 export function readingPosition(entry: string, thread: string) {
@@ -68,4 +89,5 @@ export function readingPosition(entry: string, thread: string) {
 
 export function forgetReadingPositions() {
   positions.clear();
+  visits = [];
 }

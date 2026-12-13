@@ -67,7 +67,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const { questions, notice: questionNotice } = useLinkedQuestion(id, loaded && boundary ? highlightQuestion : null, recentQuestions);
   const [load, setLoad] = useState<ThreadLoad | null>(null);
   const [menu, setMenu] = useState(false);
-  const [switching, setSwitching] = useState(false);
+  const [switching, setSwitching] = useState<"keyboard" | "pointer" | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
   const [jumpedTo, setJumpedTo] = useState<string>();
   const [index, setIndex] = useState<{ at: string; row?: string; days: boolean } | null>(null);
@@ -96,7 +96,16 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   };
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
+      if (e.defaultPrevented || e.isComposing || e.shiftKey) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "ArrowDown") {
+        if (e.repeat || sheetsOpen || document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return;
+        const target = e.target;
+        if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role=textbox], [role=combobox]"))) return;
+        e.preventDefault();
+        setSwitching("keyboard");
+        return;
+      }
+      if (e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
       if (sheetsOpen || document.querySelector('dialog[open], [role="dialog"]') || !findButton.current) return;
       e.preventDefault();
       if (!finding) setSearchThread(id);
@@ -541,7 +550,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           ) : title
         }
         backTo={backTo}
-        onBackHold={() => setSwitching(true)}
+        onBackHold={() => setSwitching("pointer")}
         right={
           <>
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
@@ -577,7 +586,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       />
       {markdown.reader}
       <div ref={listRef} className="messages" onClick={markdown.onClick}
-        data-reading-thread={loaded && !atBottom && !finding && !highlightMessage && !highlightQuestion ? id : undefined}
+        data-visited-thread={loaded ? id : undefined}
+        data-reading-thread={!atBottom && !finding && !highlightMessage && !highlightQuestion ? "" : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
         <MessageActionProvider open={setMessageMenu}>
           {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
@@ -680,12 +690,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           focusQuestion(q);
         }} />
       )}
-      {switching && <ThreadSwitcher current={id} onClose={() => setSwitching(false)} />}
+      {switching && <ThreadSwitcher current={id} keyboard={switching === "keyboard"} onClose={() => setSwitching(null)} />}
       {menu && thread && (
         <ThreadOptions
           thread={thread}
           onClose={() => setMenu(false)}
-          onSwitch={() => setSwitching(true)}
+          onSwitch={() => setSwitching("pointer")}
           onRename={() => setRenaming(true)}
           onDelete={() => setConfirmDelete(true)}
           onFiles={hasFiles ? () => setFilesOpen(true) : undefined}

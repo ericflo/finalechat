@@ -40,6 +40,7 @@ try {
     const requestedThread = new Promise(resolve => { requested = resolve; });
     const resumeThread = new Promise(resolve => { releaseThread = resolve; });
     const project = thread('a', 'Search ranking', { agent: 'Codex' });
+    const review = thread('b', 'Checkout redesign', { agent: 'Claude', preview: 'The tablet layout is ready.' });
     // Local days cross a DST boundary and include last year's archive.
     const start = (Math.floor(Date.now() / 86400000) - 90) * 86400000 + 19 * 3600000;
     const at = i => new Date(start + (i < 16 ? -366 : Math.floor(i / 16) * 6) * 86400000 + (i % 16) * 60000).toISOString();
@@ -75,7 +76,9 @@ try {
       const json = data => route.fulfill({ json: data });
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: { unread_threads: 0 }, features: [] });
-      if (p === '/threads') return json({ threads: [project] });
+      if (p === '/threads') return json({ threads: [project, review] });
+      if (p === '/threads/b') return json({ thread: review });
+      if (p === '/threads/b/messages') return json({ messages: [{ ...messages[0], id: 'review', thread_id: 'b', body: review.preview }], has_more: false });
       if (p === '/threads/a') {
         if (delayThread) { requested(); await resumeThread; }
         return json({ thread: project });
@@ -121,6 +124,56 @@ try {
     await button('Jump to latest').waitFor();
     const offset = await position();
     await capture('reading');
+    // The keyboard shortcut works without finding the Back button first.
+    // Editor navigation and an open sheet keep their normal behavior.
+    const switcher = page.getByRole('dialog', { name: 'Switch threads' });
+    const filter = switcher.getByRole('searchbox', { name: 'Filter threads' });
+    await button('Thread options').press('Alt+ArrowDown');
+    await filter.waitFor();
+    assert.ok(await filter.evaluate(el => el === document.activeElement));
+    await switcher.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    const beforeFilter = await filter.boundingBox();
+    assert.ok((await switcher.boundingBox()).height < 500, 'short list should fit its contents');
+    await page.keyboard.type('checkout');
+    assert.ok(Math.abs((await filter.boundingBox()).y - beforeFilter.y) < 1, 'the search field moved while filtering');
+    await page.keyboard.press('Enter');
+    await page.locator('#message-review').waitFor();
+    const editor = page.locator('.composer textarea');
+    await editor.fill('Please check the tablet too.');
+    await editor.press('Alt+ArrowDown');
+    assert.equal(await switcher.count(), 0);
+    await button('Thread options').press('Alt+ArrowDown');
+    await switcher.getByRole('heading', {name:/Previous thread/}).waitFor();
+    assert.equal(await switcher.locator('a[href="/t/a"]').count(), 1);
+    assert.equal(await switcher.locator('.sidebar-row').first().getAttribute('href'), '/t/a');
+    assert.match(await switcher.locator('.sidebar-row').first().innerText(), /Resume · What changed in the ranking/);
+    await capture('switch-back');
+    await page.keyboard.press('Enter');
+    await anchor.waitFor();
+    await button('Jump to latest').waitFor();
+    assert.ok(Math.abs(offset - await position()) < 2, 'switching restores a paged-in message');
+    // Until Chromium's transition hands hit testing back to the app,
+    // Playwright can scroll a sticky header away while retrying a click.
+    await page.evaluate(() => document.activeViewTransition?.finished);
+    assert.ok(Math.abs(offset - await position()) < 2);
+    await capture('resumed');
+    await button('Thread options').click();
+    await page.keyboard.press('Alt+ArrowDown');
+    assert.equal(await switcher.count(), 0);
+    await button('Switch threads').click();
+    await switcher.getByText('Draft ·').waitFor();
+    await capture('switch-draft');
+    await switcher.locator('a[href="/t/b"]').click();
+    await page.locator('#message-review').waitFor();
+    assert.equal(await editor.inputValue(), 'Please check the tablet too.');
+    await editor.fill('');
+    await button('Thread options').click();
+    await button('Switch threads').click();
+    await switcher.locator('a[href="/t/a"]').click();
+    await anchor.waitFor();
+    await button('Jump to latest').waitFor();
+    await page.evaluate(() => document.activeViewTransition?.finished);
+    assert.ok(Math.abs(offset - await position()) < 2, 'selecting the previous thread restores the same reading position');
     const outline = async () => {
       await button('Thread options').click();
       await button('Jump to…').click();

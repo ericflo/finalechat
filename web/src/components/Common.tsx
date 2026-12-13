@@ -7,14 +7,14 @@ import { useToastSwipe } from "./useToastSwipe";
 import { SheetHandle } from "./SheetHandle";
 import { IconCheck, IconClose, IconCopy } from "./Icons";
 
-export function Link({ href, children, className, onClick, ...rest }: { href: string; children: ReactNode; className?: string; onClick?: () => void } & Record<string, unknown>) {
+export function Link({ href, children, className, onClick, resumeFrom, ...rest }: { href: string; resumeFrom?: string; children: ReactNode; className?: string; onClick?: () => void } & Record<string, unknown>) {
   return (
     <a
       href={href}
       className={className}
       onClick={(e) => {
         onClick?.();
-        onLinkClick(e);
+        onLinkClick(e, resumeFrom);
       }}
       {...rest}
     >
@@ -356,8 +356,9 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
     document.body.style.position = "fixed";
     document.body.style.top = `-${scrollY}px`;
     document.body.style.width = "100%";
-    const first = ref.current && sheetControls(ref.current)[0];
-    first?.focus({ preventScroll: true });
+    const controls = ref.current ? sheetControls(ref.current) : [];
+    const initial = controls.find(el => el.hasAttribute("data-sheet-focus")) ?? controls[0];
+    initial?.focus({ preventScroll: true });
     return () => {
       sheetsOpen--;
       document.body.style.overflow = overflow;

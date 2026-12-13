@@ -1,8 +1,7 @@
 import { Fragment, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { capturePlace, restorePlace } from "../lib/threadPlace";
-import { reportPart, reportPreview, reportText } from "../lib/reports";
-import { stripANSI } from "../lib/markdown";
+import { messageExcerpt } from "../lib/messageExcerpt";
 import type { Message } from "../lib/types";
 import { dayLabel, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import { Sheet } from "./Common";
@@ -60,13 +59,6 @@ export function readingDay(list: HTMLElement | null) {
 
 type Section = "you" | "reports" | "days";
 
-function excerpt(m: Message) {
-  // A quoted reply should be recognizable by the words the reader wrote.
-  const content = m.sender === "user" ? m.body.replace(/^> [^\n]+\n\n/, "").trim() || m.body
-    : reportPreview(reportText(m.body, reportPart(m.meta))).preview;
-  return stripANSI(content.slice(0, 640)).trim() || m.attachments?.[0]?.filename || "Attachment";
-}
-
 function indexMessages(items: ThreadItem[], anchor?: string) {
   const you: Message[] = [];
   const reports: Message[] = [];
@@ -93,7 +85,7 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
   const section = sections.some(([key, , n]) => key === chosen && n) ? chosen : "days";
   const rows = section === "you" ? you : reports;
   const activeId = section === "you" ? current.you : current.reports;
-  const excerpts = useMemo(() => section === "days" ? [] : rows.map(excerpt), [section, rows]);
+  const excerpts = useMemo(() => section === "days" ? [] : rows.map(messageExcerpt), [section, rows]);
   const entries = useRef<HTMLDivElement>(null);
   const position = useRef<ReturnType<typeof capturePlace>>(null);
   const now = new Date(useNow(60000));

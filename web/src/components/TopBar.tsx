@@ -44,12 +44,7 @@ function BackButton({ to, onHold }: { to: string; onHold?: () => void }) {
         e.preventDefault();
         if (!held.current) open();
       }}
-      onKeyDown={e => {
-        held.current = false;
-        if (!onHold || !e.altKey || e.key !== "ArrowDown") return;
-        e.preventDefault();
-        open();
-      }}
+      onKeyDown={() => { held.current = false; }}
       onClick={e => {
         // A long press can also synthesize a click on release.
         if (held.current && e.detail > 0) return;

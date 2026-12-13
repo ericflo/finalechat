@@ -1,3 +1,5 @@
+import { messageExcerpt } from "../lib/messageExcerpt";
+import { previousThread, readingPosition } from "../lib/threadPlace";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +10,7 @@ import { highlightMatch } from "./highlightMatch";
 import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, replySource, rowState, sessionMatch, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
-import type { Thread } from "../lib/types";
+import type { Message, Thread } from "../lib/types";
 import { LiveProblem, useLiveStatus } from "./LiveInbox";
 import { Link, Sheet } from "./Common";
 import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch, IconTerminal } from "./Icons";
@@ -69,7 +71,7 @@ export function ThreadSidebar({ current }: { current: string }) {
   );
 }
 
-export function ThreadSwitcher({ current, onClose }: { current: string; onClose: () => void }) {
+export function ThreadSwitcher({ current, keyboard, onClose }: { current: string; keyboard: boolean; onClose: () => void }) {
   const [query, setQuery] = useState("");
   return (
     <Sheet className="thread-switcher" label="Switch threads" fitKeyboard onClose={onClose}>
@@ -77,7 +79,7 @@ export function ThreadSwitcher({ current, onClose }: { current: string; onClose:
         Switch threads
         <button type="button" className="icon-btn" aria-label="Close thread list" onClick={onClose}><IconClose /></button>
       </div>
-      <RecentThreads current={current} query={query} onQuery={setQuery} onPick={onClose} />
+      <RecentThreads current={current} query={query} onQuery={setQuery} onPick={onClose} keyboard={keyboard} />
       <Link href="/" className="sidebar-inbox" onClick={onClose}><IconInbox aria-hidden />Open inbox<IconChevron aria-hidden /></Link>
     </Sheet>
   );
@@ -125,7 +127,8 @@ const filters = [
 ] as const;
 type Filter = typeof filters[number][0];
 
-function RecentThreads({ current, query, onQuery, onPick }: {
+function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
+  keyboard?: boolean;
   current: string;
   query: string;
   onQuery: (value: string) => void;
@@ -153,6 +156,14 @@ function RecentThreads({ current, query, onQuery, onPick }: {
   const order = heldOrder(hold.current, term, latest, Date.now(), older);
   useLayoutEffect(() => { hold.current = order; });
   const touch = () => { if (hold.current) hold.current.touchedAt = Date.now(); };
+  // Lift the previous thread out of its group only in the unfiltered
+  // switcher. A live sidebar must not reorder every time a row is opened.
+  const visit = onPick && !term && filter === "all" ? previousThread(current) : undefined;
+  const candidate = visit && threads[visit.thread];
+  const previous = candidate?.archived_at ? undefined : candidate;
+  const key = visit && previous ? readingPosition(visit.entry, previous.id)?.place[0]?.key : undefined;
+  const reading = useStore(s => previous && key?.startsWith("message-")
+    ? s.messages[previous.id]?.find(m => m.id === key.slice("message-".length)) : undefined);
   const waiting: Thread[] = [];
   const starred: Thread[] = [];
   const recent: Thread[] = [];
@@ -166,6 +177,7 @@ function RecentThreads({ current, query, onQuery, onPick }: {
     if (inView(thread, "working", now, live)) counts.working++;
     if (inView(thread, "live", now, live)) counts.live++;
     if (filter !== "all" && !inView(thread, filter, now, live)) continue;
+    if (previous === thread) continue;
     if (thread.archived_at) archived.push(thread);
     else if (needsUser(thread, now, live)) waiting.push(thread);
     else if (thread.starred) starred.push(thread);
@@ -175,6 +187,15 @@ function RecentThreads({ current, query, onQuery, onPick }: {
   const firstResult = () => list.current?.querySelector<HTMLElement>("a, button:enabled")?.focus();
   const shown = counts[filter];
   const inSheet = !!onPick;
+  // Measure the full list once, before filtering. Short lists stay near
+  // the thumb and typing does not move the search box. CSS still handles
+  // a smaller viewport when the keyboard opens or the screen rotates.
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!inSheet || !box || !loaded) return;
+    box.style.flexBasis = box.scrollHeight + "px";
+  }, [inSheet, loaded]);
+
   // Scroll only the sidebar. scrollIntoView would also move the transcript.
   useLayoutEffect(() => {
     const box = list.current;
@@ -205,6 +226,7 @@ function RecentThreads({ current, query, onQuery, onPick }: {
         <input
           type="search"
           ref={input}
+          data-sheet-focus={keyboard ? "" : undefined}
           aria-label="Filter threads"
           placeholder="Filter threads"
           enterKeyHint={shown === 1 ? "go" : "search"}
@@ -218,6 +240,10 @@ function RecentThreads({ current, query, onQuery, onPick }: {
               e.preventDefault();
               if (query) onQuery("");
               else setFilter("all");
+            }
+            if (e.key === "Enter" && !term && previous) {
+              e.preventDefault();
+              list.current?.querySelector<HTMLAnchorElement>("a.sidebar-row")?.click();
             }
             if (e.key === "Enter" && term && status !== "loading") {
               e.preventDefault();
@@ -267,6 +293,11 @@ function RecentThreads({ current, query, onQuery, onPick }: {
       }}>
         {(liveStatus === "unavailable" || liveStatus === "partial") &&
           <LiveProblem partial={liveStatus === "partial"} hasRows={!!shown} />}
+        {previous && visit && <>
+          <h2>Previous thread {keyboard && <kbd aria-hidden>Enter ↵</kbd>}</h2>
+          <SidebarRow thread={previous} current={false} pattern={null} now={now} state={rowState(previous, now, live)}
+            onPick={onPick} resume={{ from: visit.entry, reading }} />
+        </>}
         {rows("Needs you", waiting)}
         {rows("Starred", starred)}
         {rows(term ? "Filtered threads" : "Recent", recent)}
@@ -298,10 +329,19 @@ function RecentThreads({ current, query, onQuery, onPick }: {
   );
 }
 
-function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?: () => void; thread: Thread; pattern: RegExp | null; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
+function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
+  thread: Thread;
+  current: boolean;
+  state: ReturnType<typeof rowState>;
+  now: number;
+  onPick?: () => void;
+  pattern: RegExp | null;
+  resume?: { from: string; reading?: Message };
+}) {
   const draft = useDraftPreview(thread.id);
   const active = useStore(s => !thread.archived_at && !s.liveProblem && !!s.live[thread.id]);
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
+  const reading = !pending && resume?.reading;
   const urgent = state === "needs-you";
   const status = urgent ? pending?.prompt || thread.activity?.text : state === "working" && thread.activity?.text;
   const preview = status || thread.preview || threadSummary(thread) || thread.agent;
@@ -314,7 +354,7 @@ function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?:
   const hit = excerpt || field?.value;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   return (
-    <Link href={path} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
+    <Link href={path} resumeFrom={pending ? undefined : resume?.from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
       onClickCapture={current && onPick && !pending ? (e: React.MouseEvent) => {
         if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
       } : undefined}>
@@ -331,7 +371,9 @@ function SidebarRow({ thread, current, state, now, onPick, pattern }: { onPick?:
           <bdi>{highlightMatch(hit, pattern, { before: 24 })}</bdi>
         </>}
       </span>}
-      {hit !== preview && (urgent || state === "working" || (!hit && !draft)) && <span className="sidebar-detail">
+      {reading && !status && !draft ? <span className="sidebar-detail">
+        <b>Resume · </b><bdi>{messageExcerpt(reading)}</bdi>
+      </span> : hit !== preview && (urgent || state === "working" || (!hit && !draft)) && <span className="sidebar-detail">
         {state === "working" && <i className="dot" aria-label="Working" />}
         {reply && !status && <b>{reply} · </b>}
         <bdi>{preview}</bdi>

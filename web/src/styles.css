@@ -1494,19 +1494,19 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .thread-sidebar .search input { font-size: 14px; }
 .thread-switcher { container: switcher / size; }
 .thread-switcher .sheet {
-  display: flex; flex-direction: column; height: min(90dvh, 860px); max-height: 96%; overflow: hidden;
+  display: flex; flex-direction: column; max-height: min(90dvh, 860px, 96%); overflow: hidden;
   padding-inline: 16px; padding-bottom: var(--sab);
 }
 .thread-switcher .grabber, .thread-switcher .search, .thread-switcher .sidebar-inbox { flex: none; }
 .thread-switcher .sheet-title { padding: 0 4px 8px; margin: 0; border-bottom: 0; font-size: 17px; color: var(--text); }
 .thread-switcher .sheet-title button { margin-left: auto; margin-right: -6px; }
 .thread-switcher .search input { font-size: 16px; }
-.thread-switcher .sidebar-list { min-height: 0; }
+.thread-switcher .sidebar-list { flex-basis: 180px; min-height: 0; }
 .thread-switcher .sidebar-row:focus-visible { outline-offset: -2px; }
 .thread-switcher .sidebar-inbox { color: var(--accent-strong); }
 /* The keyboard can shrink the backdrop without resizing the layout viewport. */
 @container switcher (max-height: 500px) {
-  .thread-switcher .sheet { height: 96%; }
+  .thread-switcher .sheet { height: 96%; max-height: 96%; }
   .thread-switcher .grabber, .thread-switcher .sidebar-inbox { display: none; }
   .thread-switcher .older-matches.empty-filter { padding-top: 0; }
 }
@@ -1529,6 +1529,10 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .switch-session svg { width: 15px; height: 15px; }
 .sidebar-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 0 -6px; padding: 0 6px 12px; }
 .sidebar-list > h2 { display: flex; align-items: center; gap: 6px; padding: 8px 8px 2px; color: var(--text-2); font-size: 12px; letter-spacing: 0; font-weight: 650; }
+.sidebar-list > h2 kbd {
+  order: 1; padding: 1px 5px; font-size: 11px; border: 1px solid var(--border);
+  border-radius: 5px; background: var(--surface-2); color: var(--text-2);
+}
 .sidebar-list > h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .sidebar-list > h2 span { font-variant-numeric: tabular-nums; color: var(--text-3); font-size: 11.5px; }
 .sidebar-list h2:has(+ .needs-you), .sidebar-row.needs-you .sidebar-detail { color: var(--amber-text); }
