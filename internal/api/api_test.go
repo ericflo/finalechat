@@ -2181,3 +2181,43 @@ func TestBulkThreads(t *testing.T) {
 	a.must(http.StatusOK, "DELETE", "/api/v1/threads/"+id3, nil)
 	a.must(http.StatusOK, "DELETE", "/api/v1/threads/"+str(sub(created, "thread"), "id"), nil)
 }
+
+func TestThreadUnicodeLimits(t *testing.T) {
+	_, a := setup(t)
+	const threads = "/api/v1/threads"
+	title, agent := strings.Repeat("界", 300), strings.Repeat("م", 120)
+	summary, external := strings.Repeat("😀", 2000), strings.Repeat("語", 300)
+	check := func(out map[string]any) {
+		t.Helper()
+		thread := sub(out, "thread")
+		if str(thread, "title") != title || str(thread, "agent") != agent || str(thread, "description") != summary {
+			t.Fatal("thread metadata did not round-trip")
+		}
+	}
+	check(a.must(201, "POST", threads, map[string]any{"external_id": external, "title": title, "agent": agent, "summary": summary}))
+	ref := threads + "/ext:" + url.PathEscape(external)
+	check(a.must(200, "GET", ref, nil))
+	title = strings.Repeat("🍒", 300)
+	check(a.must(200, "PATCH", ref, map[string]any{"title": title, "description": summary}))
+	for _, action := range []string{"messages", "questions"} {
+		post := map[string]any{"title": title, "agent": agent, "description": summary}
+		if action == "messages" {
+			post["body"] = "Hello"
+		} else {
+			post["prompt"] = "Ready?"
+		}
+		check(a.must(201, "POST", threads+"/ext:unicode-"+action+"/"+action, post))
+		post["description"] = summary + "!"
+		a.must(422, "POST", threads+"/ext:too-long/"+action, post)
+		a.must(404, "GET", threads+"/ext:too-long", nil)
+	}
+	for field, value := range map[string]string{"title": title, "agent": agent, "summary": summary, "description": summary, "external_id": external} {
+		body := map[string]any{field: value + "!"}
+		a.must(422, "POST", threads, body)
+		if field != "external_id" {
+			a.must(422, "PATCH", ref, body)
+		}
+	}
+	// Do not silently route a longer id to an existing thread with the same prefix.
+	a.must(422, "POST", ref+"x/messages", map[string]any{"body": "wrong thread"})
+}

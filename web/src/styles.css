@@ -422,7 +422,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol, .md blockquote, .md .code-block, .md table { margin: 0.55em 0; }
-.md ul, .md ol { padding-left: 1.35em; }
+.md ul, .md ol { padding-inline-start: 1.35em; }
 .md li + li { margin-top: 0.2em; }
 .md h1, .md h2, .md h3, .md h4 { margin: 0.9em 0 0.4em; line-height: 1.25; }
 .md h1 { font-size: 1.25em; } .md h2 { font-size: 1.15em; } .md h3 { font-size: 1.05em; } .md h4 { font-size: 1em; }
@@ -435,12 +435,12 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .code-copy { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: #cfcfe0; background: rgba(255,255,255,0.1); }
 .code-copy:hover { background: rgba(255,255,255,0.18); color: #fff; }
 .code-lang { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8a96; font-family: var(--mono); }
-.md blockquote { border-left: 3px solid var(--border-strong); padding-left: 10px; color: var(--text-2); }
+.md blockquote { border-inline-start: 3px solid var(--border-strong); padding-inline-start: 10px; color: var(--text-2); }
 .msg.user:not(.mirrored) .md blockquote { border-color: rgb(255 255 255 / 55%); color: inherit; background: rgb(0 0 0 / 12%); padding: 6px 10px; border-radius: 3px 9px 9px 3px; font-size: .92em; }
 .md blockquote > :first-child { margin-top: 0; }
 .md blockquote > :last-child { margin-bottom: 0; }
 .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: 0.92em; }
-.md th, .md td { border: 1px solid var(--border-strong); padding: 4px 8px; text-align: left; }
+.md th, .md td { border: 1px solid var(--border-strong); padding: 4px 8px; text-align: start; }
 .md img { max-width: 100%; border-radius: 8px; }
 .md hr { border: 0; border-top: 1px solid var(--border-strong); margin: 0.8em 0; }
 .md input[type="checkbox"] { margin-right: 6px; }
@@ -574,6 +574,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .q-option .radio.square { border-radius: 6px; }
 .q-option.selected .radio { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
 .q-option .radio svg { width: 12px; height: 12px; }
+.q-option .o-label, .q-option .o-desc { text-align: start; }
 .q-option .o-label { font-weight: 600; font-size: 15px; }
 .q-option .o-desc { font-size: 13.5px; color: var(--text-2); margin-top: 2px; }
 .q-free { margin-top: 10px; }

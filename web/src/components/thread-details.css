@@ -45,6 +45,8 @@
 .editor-label .pinned { border-radius: 7px; color: var(--accent-strong); background: var(--accent-soft); padding-inline: 7px; font-weight: 600; }
 .thread-editor .field textarea { resize: vertical; line-height: 1.5; min-height: 94px; max-height: 45dvh; }
 .editor-note { color: var(--text-2); font-size: 13px; line-height: 1.35; }
+.editor-note .editor-limit { color: var(--red); }
+.thread-editor .field :is(input, textarea)[aria-invalid="true"] { border-color: var(--red); }
 .editor-note button { flex: none; min-width: 44px; min-height: 36px; padding: 0 7px; color: var(--accent-strong); border-radius: 8px; font-weight: 600; }
 .editor-note button:hover { background: var(--accent-soft); }
 .thread-editor [role="alert"] { color: var(--red); font-size: 14px; overflow-wrap: anywhere; margin-bottom: 16px; }

@@ -164,7 +164,7 @@ function SidebarRow({ thread, current, state, now }: { thread: Thread; current: 
   return (
     <Link href={path} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}>
       <span className="sidebar-line">
-        <strong>{threadTitle(thread)}</strong>
+        <strong dir="auto">{threadTitle(thread)}</strong>
         {thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
       </span>

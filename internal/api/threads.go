@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -32,6 +33,9 @@ func (s *Server) resolveThread(r *http.Request, autoCreate bool) (*store.Thread,
 		ext := strings.TrimPrefix(ref, "ext:")
 		if ext == "" {
 			return nil, false, errBadRequest("External id is empty.")
+		}
+		if err := validateExternalID(ext); err != nil {
+			return nil, false, err
 		}
 		t, err := s.store.GetThreadByExternalID(r.Context(), p.user.ID, ext)
 		if err == store.ErrNotFound && autoCreate {
@@ -93,6 +97,33 @@ type threadRequest struct {
 	Meta        json.RawMessage `json:"meta"`
 }
 
+func validateExternalID(id string) error {
+	if utf8.RuneCountInString(id) > store.MaxExternalIDRunes {
+		return errValidation("external_id must be at most %d characters.", store.MaxExternalIDRunes)
+	}
+	return nil
+}
+
+func validateThreadFields(title, agent, description, summary string) error {
+	for _, f := range []struct {
+		name, value string
+		limit       int
+	}{
+		{"title", title, store.MaxTitleRunes},
+		{"agent", agent, store.MaxAgentRunes},
+		{"description", description, store.MaxDescriptionRunes},
+		{"summary", summary, store.MaxDescriptionRunes},
+	} {
+		if !utf8.ValidString(f.value) {
+			return errValidation("%s must be valid UTF-8.", f.name)
+		}
+		if utf8.RuneCountInString(f.value) > f.limit {
+			return errValidation("%s must be at most %d characters.", f.name, f.limit)
+		}
+	}
+	return nil
+}
+
 // threadDescription resolves the description/summary alias pair: description
 // wins when both are given, otherwise whichever is non-empty.
 func threadDescription(description, summary string) string {
@@ -110,24 +141,12 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if len(req.Title) > 300 {
-		writeError(w, errValidation("title must be at most 300 characters."))
+	if err := validateThreadFields(req.Title, req.Agent, req.Description, req.Summary); err != nil {
+		writeError(w, err)
 		return
 	}
-	if len(req.Agent) > 120 {
-		writeError(w, errValidation("agent must be at most 120 characters."))
-		return
-	}
-	if len(req.ExternalID) > 300 {
-		writeError(w, errValidation("external_id must be at most 300 characters."))
-		return
-	}
-	if len(req.Description) > 2000 {
-		writeError(w, errValidation("description must be at most 2000 characters."))
-		return
-	}
-	if len(req.Summary) > 2000 {
-		writeError(w, errValidation("summary must be at most 2000 characters."))
+	if err := validateExternalID(req.ExternalID); err != nil {
+		writeError(w, err)
 		return
 	}
 	meta, err := metaFrom(req.Meta)
@@ -222,20 +241,8 @@ func (s *Server) handleUpdateThread(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if req.Title.Set && len(req.Title.Value) > 300 {
-		writeError(w, errValidation("title must be at most 300 characters."))
-		return
-	}
-	if req.Agent.Set && len(req.Agent.Value) > 120 {
-		writeError(w, errValidation("agent must be at most 120 characters."))
-		return
-	}
-	if req.Description.Set && len(req.Description.Value) > 2000 {
-		writeError(w, errValidation("description must be at most 2000 characters."))
-		return
-	}
-	if req.Summary.Set && len(req.Summary.Value) > 2000 {
-		writeError(w, errValidation("summary must be at most 2000 characters."))
+	if err := validateThreadFields(req.Title.Value, req.Agent.Value, req.Description.Value, req.Summary.Value); err != nil {
+		writeError(w, err)
 		return
 	}
 	meta, err := metaFrom(req.Meta)

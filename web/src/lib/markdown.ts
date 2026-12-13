@@ -5,6 +5,17 @@ import { linkSegments } from "./links";
 marked.setOptions({ gfm: true, breaks: true });
 
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  // Give paragraphs their own reading direction. A mixed-language message
+  // can contain an RTL list followed by English prose and a shell command.
+  if (!node.hasAttribute("dir")) {
+    if (node.tagName === "CODE" && node.parentElement?.tagName !== "PRE") node.setAttribute("dir", "ltr");
+    // dir=auto skips descendants with their own dir. Leave the first
+    // paragraph in a quote or loose list to set its container's direction.
+    if (/^(P|H[1-6]|UL|OL|BLOCKQUOTE|TH|TD)$/.test(node.tagName) &&
+        !node.matches("blockquote > p:first-child, li > p:first-child")) {
+      node.setAttribute("dir", "auto");
+    }
+  }
   if (node.tagName === "A") {
     node.setAttribute("target", "_blank");
     node.setAttribute("rel", "noopener noreferrer nofollow");
@@ -41,7 +52,7 @@ function decorateCode(html: string): string {
   return html
     .replace(/<pre>(?:<code(?: class="language-([\w+.#-]+)")?>)?/g, (m, lang: string | undefined) => {
       const chip = lang ? `<span class="code-lang">${escapeHTML(lang)}</span>` : "<span></span>";
-      return `<div class="code-block"><div class="code-head">${chip}<button type="button" class="code-copy" aria-label="Copy code">Copy</button></div>${m}`;
+      return `<div class="code-block" dir="ltr"><div class="code-head">${chip}<button type="button" class="code-copy" aria-label="Copy code">Copy</button></div>${m}`;
     })
     .replace(/<\/pre>/g, "</pre></div>");
 }

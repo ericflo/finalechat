@@ -379,7 +379,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         title={
           thread ? (
             <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
-              <span>{title}</span>
+              <span dir="auto">{title}</span>
               {thread.muted && <IconBellOff aria-label="Muted" />}
               <IconChevron aria-hidden />
             </button>
@@ -705,7 +705,7 @@ function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: Bub
           {!open && <span className="relay-line">{firstLine}</span>}
           <IconChevron className="relay-chevron" aria-hidden="true" />
         </button>
-        {open && <div className="relay-text" dangerouslySetInnerHTML={{ __html: html }} />}
+        {open && <div dir="auto" className="relay-text" dangerouslySetInnerHTML={{ __html: html }} />}
       </div>
       <div className="message-footer">
         {showMeta && (
@@ -943,7 +943,7 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
     <div id={`message-${m.id}`} className={`msg ${m.sender} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
       {m.importance === "important" && <span className="important-chip">Important</span>}
       <div className={`bubble ${m.sender === "system" ? "" : "md"} ${hasMedia ? "has-media" : ""} ${collapsed ? "collapsed" : ""}`}>
-        {hasBody && <div ref={bodyRef} className={`${m.sender === "system" ? "" : "md"} body`} dangerouslySetInnerHTML={{ __html: html }} />}
+        {hasBody && <div ref={bodyRef} dir={m.format === "text" ? "auto" : undefined} className={`${m.sender === "system" ? "" : "md"} body`} dangerouslySetInnerHTML={{ __html: html }} />}
         {attachments.length > 0 && <AttachmentList items={attachments} onOpen={onOpen} />}
         {tall && !expanded && (
           <button type="button" className="show-all" onClick={() => setExpanded(true)}>
@@ -1311,7 +1311,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
       {quote && (
         <div className="reply-preview" role="group" aria-label="Quoted message">
           <IconReply aria-hidden="true" />
-          <span id="quoted-text" role="status">{quote}</span>
+          <span dir="auto" id="quoted-text" role="status">{quote}</span>
           <button type="button" aria-label="Edit quote" title="Edit quote" onClick={() => { setQuote(""); focusReply(2, 2 + quote.length); }}>
             <IconEdit aria-hidden="true" />
           </button>
@@ -1386,6 +1386,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         )}
         <div className={`composer-field${working ? " with-stop" : ""}`}>
           <textarea
+            dir="auto"
             ref={ref}
             rows={1}
             placeholder={offline ? "Offline. Your reply is kept until you're back." : live ? `Message ${toAgent ? agent : host}…` : "Reply to the agent…"}

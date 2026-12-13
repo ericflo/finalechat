@@ -394,6 +394,7 @@ function FirstMessage({ who, dir, optional, text, ready, busy, restored, status,
         {restored && <span role="status">Draft restored</span>}
       </div>
       <textarea
+        dir="auto"
         ref={ref} id="first-message" rows={2} value={text} disabled={busy} maxLength={32768}
         placeholder={optional ? `Message ${who}` : "What should it do?"}
         aria-label={optional ? `First message to ${who}, optional` : "What should it do?"}

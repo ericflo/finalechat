@@ -175,20 +175,8 @@ func (s *Server) handleCreateMessage(w http.ResponseWriter, r *http.Request) {
 	// rejected post leaves no empty "Untitled thread" behind. The checks
 	// below need the thread id (uploads) or the database (attachment
 	// ownership); their failures roll the fresh thread back instead.
-	if len(req.Title) > 300 {
-		writeError(w, errValidation("title must be at most 300 characters."))
-		return
-	}
-	if len(req.Agent) > 120 {
-		writeError(w, errValidation("agent must be at most 120 characters."))
-		return
-	}
-	if len(req.Description) > 2000 {
-		writeError(w, errValidation("description must be at most 2000 characters."))
-		return
-	}
-	if len(req.Summary) > 2000 {
-		writeError(w, errValidation("summary must be at most 2000 characters."))
+	if err := validateThreadFields(req.Title, req.Agent, req.Description, req.Summary); err != nil {
+		writeError(w, err)
 		return
 	}
 	if len(attachmentIDs) > store.MaxAttachmentsPerMessage {

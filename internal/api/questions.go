@@ -142,20 +142,8 @@ func (s *Server) handleCreateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	// Title/agent ride along for a freshly auto-created thread; bound them
 	// before creating so a rejected name leaves no empty thread behind.
-	if len(req.Title) > 300 {
-		writeError(w, errValidation("title must be at most 300 characters."))
-		return
-	}
-	if len(req.Agent) > 120 {
-		writeError(w, errValidation("agent must be at most 120 characters."))
-		return
-	}
-	if len(req.Description) > 2000 {
-		writeError(w, errValidation("description must be at most 2000 characters."))
-		return
-	}
-	if len(req.Summary) > 2000 {
-		writeError(w, errValidation("summary must be at most 2000 characters."))
+	if err := validateThreadFields(req.Title, req.Agent, req.Description, req.Summary); err != nil {
+		writeError(w, err)
 		return
 	}
 	thread, threadCreated, err := s.resolveThread(r, true)

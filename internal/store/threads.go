@@ -67,8 +67,13 @@ var ActivityKinds = []string{ActivityThinking, ActivityWorking, ActivityTyping, 
 // MaxActivityTextRunes bounds a status line.
 const MaxActivityTextRunes = 200
 
-// MaxDescriptionRunes bounds the LLM-derived thread summary.
-const MaxDescriptionRunes = 2000
+// Thread limits count Unicode code points, independent of UTF-8 byte length.
+const (
+	MaxTitleRunes       = 300
+	MaxAgentRunes       = 120
+	MaxDescriptionRunes = 2000
+	MaxExternalIDRunes  = 300
+)
 
 // Archived reports whether the thread is archived.
 func (t *Thread) Archived() bool { return t.ArchivedAt != nil }
@@ -137,10 +142,10 @@ type ThreadInput struct {
 // created is false; blank title/agent fields on the existing thread are filled
 // from the input so a hook that learns the title later can still set it.
 func (s *Store) CreateThread(ctx context.Context, userID uuid.UUID, in ThreadInput) (thread *Thread, created bool, err error) {
-	in.Title = truncate(strings.TrimSpace(in.Title), 300)
-	in.Agent = truncate(strings.TrimSpace(in.Agent), 120)
+	in.Title = truncate(strings.TrimSpace(in.Title), MaxTitleRunes)
+	in.Agent = truncate(strings.TrimSpace(in.Agent), MaxAgentRunes)
 	in.Description = truncate(strings.TrimSpace(in.Description), MaxDescriptionRunes)
-	in.ExternalID = truncate(strings.TrimSpace(in.ExternalID), 300)
+	in.ExternalID = truncate(strings.TrimSpace(in.ExternalID), MaxExternalIDRunes)
 	var external *string
 	if in.ExternalID != "" {
 		external = &in.ExternalID
@@ -281,10 +286,10 @@ func (s *Store) UpdateThread(ctx context.Context, userID, id uuid.UUID, p Thread
 		add(column+" = CASE WHEN t."+column+"_pinned THEN t."+column+" ELSE ? END", v)
 	}
 	if p.Title != nil {
-		pinnable("title", truncate(strings.TrimSpace(*p.Title), 300))
+		pinnable("title", truncate(strings.TrimSpace(*p.Title), MaxTitleRunes))
 	}
 	if p.Agent != nil {
-		add("agent = ?", truncate(strings.TrimSpace(*p.Agent), 120))
+		add("agent = ?", truncate(strings.TrimSpace(*p.Agent), MaxAgentRunes))
 	}
 	if p.Description != nil {
 		pinnable("description", truncate(strings.TrimSpace(*p.Description), MaxDescriptionRunes))

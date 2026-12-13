@@ -143,7 +143,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
         {showThread && thread && (
           <Link href={`/t/${thread.id}?q=${q.id}`} className="q-agent" aria-label={`Open thread ${thread.title || thread.agent}`}>
             <span className="q-agent-name">
-              {thread.title || thread.agent || "Thread"}
+              <bdi>{thread.title || thread.agent || "Thread"}</bdi>
               {showAgent && thread.title && thread.agent && <span className="q-agent-sub"> · {thread.agent}</span>}
             </span>
           </Link>
@@ -155,7 +155,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
       </div>
       {/* In the inbox the prompt is a preview: paragraphs run on consecutive
           lines, so the cut never lands on an empty one. */}
-      <div ref={promptRef} id={`q-prompt-${q.id}`} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
+      <div dir="auto" ref={promptRef} id={`q-prompt-${q.id}`} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
       {compact && promptCut && !wholePrompt && (
         <button type="button" className="q-more" onClick={() => setWholePrompt(true)}>
           Show all
@@ -193,8 +193,8 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
                   >
                     <span className={`radio ${q.multi_select ? "square" : ""}`}>{on && <IconCheck />}</span>
                     <span>
-                      <div className="o-label">{o.label}</div>
-                      {o.description && <div className="o-desc">{o.description}</div>}
+                      <div dir="auto" className="o-label">{o.label}</div>
+                      {o.description && <div dir="auto" className="o-desc">{o.description}</div>}
                     </span>
                   </button>
                 );
@@ -212,6 +212,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
           {q.allow_freeform && (
             <div className="q-free">
               <textarea
+                dir="auto"
                 ref={input}
                 placeholder={selected.length ? "Add a note (optional)…" : q.options.length ? "Or write your own answer…" : "Write your answer…"}
                 aria-label={selected.length ? "Add a note" : "Your answer"}

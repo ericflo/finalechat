@@ -50,7 +50,7 @@ export function ThreadOverview({ thread, lead, onRename, onDetails }: Props & { 
     <>
       {summary && (
         <div className="thread-overview-summary">
-          <div className="thread-overview-summary-text" onClick={onDetails} title="Read full summary">
+          <div dir="auto" className="thread-overview-summary-text" onClick={onDetails} title="Read full summary">
             <Linkified text={summary} />
           </div>
           <button type="button" className="icon-btn" aria-label="Expand thread summary" onClick={onDetails}><IconDown aria-hidden /></button>
@@ -84,8 +84,8 @@ export function ThreadDetails({ thread, onRename, onClose }: Props & { onClose: 
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close thread details"><IconClose /></button>
       </div>
       <div className="details-content">
-        <h2>{thread.title || thread.agent || "Thread"}</h2>
-        {summary && <p><Linkified text={summary} /></p>}
+        <h2 dir="auto">{thread.title || thread.agent || "Thread"}</h2>
+        {summary && <p dir="auto"><Linkified text={summary} /></p>}
         <div className="details-actions">
           <button type="button" className="btn small" onClick={onRename}><IconEdit />Edit details</button>
           <CopyButton text={location.origin + "/t/" + encodeURIComponent(thread.id)} className="btn small" icon={<IconLink />} label="Copy thread link" showLabel />
@@ -112,7 +112,7 @@ export function ThreadDetails({ thread, onRename, onClose }: Props & { onClose: 
 
 // Hold a draft only for a field the user has edited. Untouched values can
 // keep changing as agent updates arrive, without sneaking into the PATCH.
-function useThreadField(current: string, pinned: boolean) {
+function useThreadField(current: string, pinned: boolean, limit: number) {
   const [draft, setDraft] = useState<{ base: string; value: string; pin: boolean } | null>(null);
   const value = draft?.value ?? current;
   const changed = draft && (value.trim() !== draft.base.trim() || draft.pin);
@@ -123,6 +123,9 @@ function useThreadField(current: string, pinned: boolean) {
   };
   return {
     value, dirty, edit, current,
+    // Match the API's rune limit. Native maxLength counts surrogate pairs twice
+    // and silently drops pasted text before the user can shorten it.
+    remaining: limit - Array.from(value.trim()).length,
     pinned: dirty ? !!value.trim() : pinned,
     conflict: dirty && draft?.base !== current,
     reset: () => setDraft(null),
@@ -141,7 +144,8 @@ function EditorField({ field, label, disabled }: {
     ? field.pinned ? "Pins on save" : "Clears on save"
     : field.pinned ? "Pinned by you" : "Agent updates";
   const props = {
-    id, disabled, value: field.value, "aria-describedby": id + "-help",
+    id, disabled, value: field.value, dir: "auto", "aria-describedby": id + "-help",
+    "aria-invalid": field.remaining < 0 || undefined,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => field.edit(e.target.value),
   };
   return (
@@ -150,17 +154,20 @@ function EditorField({ field, label, disabled }: {
         <label htmlFor={id}>{title ? "Thread title" : "Summary"}</label>
         <span className={field.pinned ? "pinned" : ""}>{status}</span>
       </div>
-      {title ? <input {...props} maxLength={300} placeholder="Name this thread" /> :
-        <textarea {...props} rows={4} maxLength={2000} placeholder="What is this thread about?" />}
+      {title ? <input {...props} placeholder="Name this thread" /> :
+        <textarea {...props} rows={4} placeholder="What is this thread about?" />}
       {field.conflict && (
         <div className="editor-conflict" role="status">
           <strong>Latest {label}</strong>
-          <p>{field.current || "Cleared"}</p>
+          <p dir="auto">{field.current || "Cleared"}</p>
         </div>
       )}
       <div className="editor-note" id={id + "-help"}>
         <span>
-          {field.conflict ? "Saving replaces the latest version." :
+          {field.remaining < 0 ? (
+            <strong className="editor-limit" role="alert">Remove {-field.remaining} {field.remaining === -1 ? "character" : "characters"} to save.</strong>
+          ) : field.remaining <= 30 ? `${field.remaining} ${field.remaining === 1 ? "character" : "characters"} remaining` :
+            field.conflict ? "Saving replaces the latest version." :
             field.dirty && !field.pinned ? "Clears this field until the agent updates it." :
             field.dirty ? "The agent will leave this " + label + " as written." :
             field.pinned ? "Clear this field to let the agent update it." :
@@ -178,16 +185,16 @@ function EditorField({ field, label, disabled }: {
 }
 
 export function RenameSheet({ thread, onClose }: { thread: Thread; onClose: () => void }) {
-  const title = useThreadField(thread.title, !!thread.title_pinned);
-  const summary = useThreadField(thread.description || thread.summary || "", !!thread.description_pinned);
+  const title = useThreadField(thread.title, !!thread.title_pinned, 300);
+  const summary = useThreadField(thread.description || thread.summary || "", !!thread.description_pinned, 2000);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const form = useRef<HTMLFormElement>(null);
-  const dirty = title.dirty || summary.dirty;
+  const canSave = (title.dirty || summary.dirty) && title.remaining >= 0 && summary.remaining >= 0 && !saving;
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!dirty || saving) return;
+    if (!canSave) return;
     const patch: { title?: string; description?: string } = {};
     if (title.dirty) patch.title = title.value.trim();
     if (summary.dirty) patch.description = summary.value.trim();
@@ -217,7 +224,7 @@ export function RenameSheet({ thread, onClose }: { thread: Thread; onClose: () =
         {error && <p role="alert">{error}</p>}
         <div className="editor-actions">
           <button type="button" className="btn" disabled={saving} onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={!dirty || saving}>{saving ? "Saving…" : "Save"}</button>
+          <button type="submit" className="btn primary" disabled={!canSave}>{saving ? "Saving…" : "Save"}</button>
         </div>
       </form>
     </Sheet>

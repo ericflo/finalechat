@@ -833,8 +833,8 @@ function ThreadRow({
   };
   const preview = (
     <>
-      {t.preview_sender === "user" && <span className="who">You: </span>}
-      {t.preview_sender === "question" && <span className="asked">Asked: </span>}
+      {t.preview_sender === "user" && <span dir="ltr" className="who">You: </span>}
+      {t.preview_sender === "question" && <span dir="ltr" className="asked">Asked: </span>}
       {highlight(t.preview)}
     </>
   );
@@ -932,7 +932,7 @@ function ThreadRow({
       )}
       <div className="thread-main">
         <div className="thread-head">
-          <span className="thread-title">{highlight(threadTitle(t))}</span>
+          <span dir="auto" className="thread-title">{highlight(threadTitle(t))}</span>
           {showAgent && t.title && t.agent && (
             <span className="thread-agent">{highlight(t.agent)}</span>
           )}
@@ -955,7 +955,7 @@ function ThreadRow({
             </span>
           </span>
         </div>
-        <div className={`thread-summary ${summary ? "" : "is-preview"}`}>
+        <div dir="auto" className={`thread-summary ${summary ? "" : "is-preview"}`}>
           {summary ? (
             highlight(summary)
           ) : t.preview ? (
@@ -974,7 +974,7 @@ function ThreadRow({
         {(foot || draft) && (
           <div className="thread-foot">
             {draft && <span className="draft-tag">Draft</span>}
-            {foot ?? <span className="foot-text draft">{draft}</span>}
+            {foot ?? <span dir="auto" className="foot-text draft">{draft}</span>}
           </div>
         )}
       </div>
