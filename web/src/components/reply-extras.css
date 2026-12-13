@@ -26,7 +26,7 @@
   .composer-wrap .composer-routing { margin-top: 0; margin-bottom: 4px; }
   .extras-summary {
     display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 36px;
-    margin: 0 auto 4px; max-width: 760px; padding: 5px 9px; border-radius: 11px; font-size: 13.5px;
+    margin: 0 auto 4px; max-width: var(--page-width); padding: 5px 9px; border-radius: 11px; font-size: 13.5px;
     background: var(--accent-soft); color: var(--accent-strong);
   }
   .extras-summary span { display: flex; gap: 6px; align-items: center; min-width: 0; }
@@ -39,7 +39,7 @@
   .composer-wrap .reply-delivery.failed { margin-bottom: 4px; }
 }
 @media (max-height: 600px) and (min-width: 610px) {
-  .composer-tools { display: flex; align-items: center; gap: 10px; max-width: 760px; margin-inline: auto; }
+  .composer-tools { display: flex; align-items: center; gap: 10px; max-width: var(--page-width); margin-inline: auto; }
   .composer-routing { width: 100%; }
   .extras-summary ~ .composer-routing { flex: none; width: auto; position: relative; }
   .extras-summary ~ .composer-routing .route-picker { position: static; }

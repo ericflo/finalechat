@@ -5,6 +5,7 @@ import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
+import { SidebarDivider } from "./SidebarDivider";
 import { ShortcutButton } from "./ShortcutGuide";
 import { SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
@@ -44,6 +45,7 @@ export function ThreadSidebar({ current }: { current: string }) {
       aria-expanded={!hidden}
       className={`icon-btn panel-toggle${hidden ? " collapsed" : ""}`}
       onClick={() => {
+        window.dispatchEvent(new Event("finalechat:chat-resize"));
         setHidden(!hidden);
         try {
           localStorage.setItem(hiddenKey, hidden ? "0" : "1");
@@ -68,6 +70,7 @@ export function ThreadSidebar({ current }: { current: string }) {
         <Link href="/" className="sidebar-inbox"><IconInbox aria-hidden="true" /> Open inbox <IconChevron aria-hidden="true" /></Link>
         <ShortcutButton compact />
       </div>
+      <SidebarDivider />
     </nav>
   );
 }

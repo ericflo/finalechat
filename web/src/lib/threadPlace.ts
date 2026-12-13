@@ -33,7 +33,9 @@ export function restorePlace(list: HTMLElement, place: Place, focus = false) {
     }
     // If a long message collapsed, keep the message itself on screen.
     const offset = anchor.offset < -row.offsetHeight ? 0 : anchor.offset;
-    const top = window.scrollY + row.getBoundingClientRect().top - headerBottom() - offset;
+    // Some engines truncate fractional scroll positions, causing even a
+    // resize followed by its inverse to move the row down by one pixel.
+    const top = Math.round(window.scrollY + row.getBoundingClientRect().top - headerBottom() - offset);
     window.scrollTo({ top, behavior: "instant" });
     // Chromium can apply one last frame of a smooth jump even after
     // a direct jump interrupts it inside the 80px near-bottom zone.

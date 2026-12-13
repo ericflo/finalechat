@@ -280,11 +280,20 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   // before the text reflows. At the live end, keep the latest reply visible.
   useEffect(() => {
     let frame: number | undefined;
-    const changing = () => {
+    let gesture: unknown;
+    let latest: boolean;
+    let place: ReturnType<typeof capturePlace>;
+    const changing = (event: Event) => {
       const list = listRef.current;
       if (!list || sheetsOpen || frame !== undefined) return;
-      const latest = atBottomRef.current;
-      const place = latest ? null : capturePlace(list);
+      // Keep one measurement throughout a divider drag. Remeasuring after
+      // each rounded scroll would accumulate subpixel drift in long threads.
+      const drag = event instanceof CustomEvent && event.detail;
+      if (!drag || gesture !== drag) {
+        gesture = drag;
+        latest = atBottomRef.current;
+        place = latest ? null : capturePlace(list);
+      }
       frame = requestAnimationFrame(() => {
         frame = undefined;
         if (sheetsOpen || list !== listRef.current) return;

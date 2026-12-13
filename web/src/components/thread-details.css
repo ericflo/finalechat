@@ -25,7 +25,7 @@
   .thread-byline { gap: 4px; font-size: 12px; }
   .thread-byline .session-mark:not(.stopping, .last-seen) { flex: none; width: 6px; }
 }
-.thread-overview { display: flex; align-items: center; max-width: 760px; margin: 0 auto; padding-bottom: 4px; }
+.thread-overview { display: flex; align-items: center; max-width: var(--page-width); margin: 0 auto; padding-bottom: 4px; }
 .meta-strip {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding-inline: 10px;
   overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 16px;

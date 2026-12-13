@@ -64,6 +64,9 @@ try {
     ].forEach((body, i) => { messages[77+i].body = body; });
     messages[79].body = '> Try short queries.\n\nWhat happens with short queries?';
     messages[81].origin = 'token';
+    if (name === 'desktop') {
+      messages[50].body = 'Search the archive and narrow the results by project, author or thread status. '.repeat(10);
+    }
     for (const i of [66, 70, 76, 78, 80, 82, 84, 86]) {
       messages[i].meta = { kind:'relay_report', agent:'Codex' };
     }
@@ -124,6 +127,24 @@ try {
     await button('Jump to latest').waitFor();
     const offset = await position();
     await capture('reading');
+    if (name === 'desktop') {
+      const divider = page.getByRole('separator', { name: 'Thread list width' });
+      const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const before = await page.evaluate(() => scrollY);
+      await divider.press('End');
+      await settle();
+      assert.ok(await page.evaluate(() => scrollY) > before + 20, 'the earlier paragraph wrapped');
+      assert.ok(Math.abs(offset - await position()) < 2, 'the visible message stayed in place');
+      await button('Hide thread list').click();
+      await settle();
+      assert.ok(Math.abs(offset - await position()) < 2);
+      await button('Show thread list').click();
+      await settle();
+      assert.ok(Math.abs(offset - await position()) < 2);
+      await divider.press('Enter');
+      await settle();
+      assert.ok(Math.abs(offset - await position()) < 2, 'resetting the divider also keeps the same message');
+    }
     // The keyboard shortcut works without finding the Back button first.
     // Editor navigation and an open sheet keep their normal behavior.
     const switcher = page.getByRole('dialog', { name: 'Switch threads' });

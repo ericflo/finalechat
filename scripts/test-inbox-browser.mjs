@@ -163,7 +163,8 @@ try {
     threads = initial;
     await page.reload();
     const rows = page.locator('.thread-row');
-    await rows.first().waitFor();
+    // The offline snapshot still has all 24 rows until the new list arrives.
+    await page.locator('.thread-list:not(.stale) .thread-row').first().waitFor();
     const titles = () => page.locator('.thread-row .thread-title').allTextContents();
     const row = (title) => rows.filter({ has: page.locator('.thread-title', { hasText: new RegExp('^' + title + '$') }) });
 
@@ -438,6 +439,23 @@ try {
         row.scrollWidth <= row.clientWidth + 1 && row.clientHeight >= 30 &&
         row.querySelector('time').getBoundingClientRect().right <= row.getBoundingClientRect().right)));
       await shot('desktop-compact-sidebar');
+      const divider = nav.getByRole('separator', { name: 'Thread list width' });
+      const sidebarWidth = () => nav.evaluate(el => el.offsetWidth);
+      const automatic = await sidebarWidth();
+      const drag = async (delta, cancel = false) => {
+        const { x, y, width, height } = await divider.boundingBox();
+        await page.mouse.move(x + width / 2, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + width / 2 + delta, y + height / 2, { steps: 6 });
+        if (cancel) await page.keyboard.press('Escape');
+        await page.mouse.up();
+      };
+      await drag(120);
+      assert.equal(await sidebarWidth(), automatic + 120);
+      assert.equal(await divider.getAttribute('aria-valuenow'), String(automatic + 120));
+      await drag(-90, true);
+      assert.equal(await sidebarWidth(), automatic + 120, 'Escape cancels the drag');
+      await shot('desktop-wide-sidebar');
       await input.fill('What happens if both requests succeed?');
       await filter.fill('Release');
       assert.equal(await nav.locator('.sidebar-row').count(), 1);
@@ -452,6 +470,8 @@ try {
       await page.setViewportSize({ width: 960, height: 820 });
       await page.emulateMedia({ colorScheme: 'dark' });
       await shot('tablet-landscape-question');
+      assert.ok(await sidebarWidth() < automatic + 120);
+      assert.ok(await page.locator('.thread-page').evaluate(el => el.clientWidth >= 620));
       assert.ok(await nav.locator('a[href="/t/a"]').evaluate(rowHeight) > await quiet.evaluate(rowHeight));
       await density(false);
       await nav.locator('.sidebar-list[data-compact]').waitFor({ state: 'detached' });
@@ -470,6 +490,14 @@ try {
       assert.equal(await nav.count(), 0);
       await page.getByRole('button', { name: 'Show thread list' }).click();
       await nav.waitFor();
+      assert.equal(await sidebarWidth(), automatic + 120, 'restore the requested width after rotation, collapse and reload');
+      await divider.press('Home');
+      assert.equal(await sidebarWidth(), 288);
+      await divider.press('ArrowRight');
+      assert.equal(await sidebarWidth(), 300);
+      await divider.dblclick();
+      assert.equal(await sidebarWidth(), automatic);
+      assert.equal(await page.evaluate(() => localStorage.getItem('fc.thread-list-width')), null);
       assert.equal(await input.inputValue(), 'What happens if both requests succeed?');
       await shot('desktop-draft-dark');
     }
