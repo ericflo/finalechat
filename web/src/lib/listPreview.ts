@@ -1,9 +1,3 @@
-// The left thumb zone belongs to Back. A drag starting farther into
-// an agent message belongs to Reply, even if it crosses that boundary.
-export function startsBackSwipe(x: number) {
-  return innerWidth < 960 && x >= 0 && x <= Math.min(72, Math.max(48, innerWidth * .16));
-}
-
 // Only the last list, only in memory. A visual copy lets a gesture reveal
 // the exact filter and scroll position without running a second screen's
 // queries, subscriptions or keyboard handlers. The real list owns Back.

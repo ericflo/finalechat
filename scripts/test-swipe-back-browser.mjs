@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Swipe right from the left edge for Back, history, list position and native gesture arbitration.
+// Swipe right on the background and composer for Back. Message text belongs to Reply.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -93,7 +93,7 @@ try {
       console.log(file);
     };
     await page.goto(base + '/');
-    const link = page.locator('#root .inbox a[href="/t/16"]');
+    const link = page.locator('#root .inbox a.thread-row[href="/t/16"]');
     await link.evaluate(el => el.scrollIntoView({block:'center'}));
     const top = (await link.boundingBox()).y;
     await link.click();
@@ -105,15 +105,17 @@ try {
     const cdp = engine === 'chromium' && name !== 'desktop' && await page.context().newCDPSession(page);
     const x = 8;
     const y = Math.round(height / 2);
-    const send = (type, clientX, clientY = y) => cdp ? cdp.send('Input.dispatchTouchEvent', {
+    const surface = page.locator('.messages');
+    const field = page.locator('.composer textarea');
+    const send = (type, clientX, clientY = y, target = surface) => cdp ? cdp.send('Input.dispatchTouchEvent', {
       type: {pointerdown:'touchStart', pointermove:'touchMove', pointerup:'touchEnd', pointercancel:'touchCancel'}[type],
       touchPoints: ['pointerup','pointercancel'].includes(type) ? [] : [{ x:clientX,y:clientY }],
-    }) : row.dispatchEvent(type, {pointerId:1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0});
-    const drag = async (dx, start = x) => {
-      await send('pointerdown', start);
-      for (let i = 1; i <= 8; i++) await send('pointermove', start + dx * i / 8);
+    }) : target.dispatchEvent(type, {pointerId:1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0});
+    const drag = async (dx, start = x, at = y, target = surface) => {
+      await send('pointerdown', start, at, target);
+      for (let i = 1; i <= 8; i++) await send('pointermove', start + dx * i / 8, at, target);
     };
-    const pointer = (type, clientX, clientY = y, options = {}) => row.dispatchEvent(type, {
+    const pointer = (type, clientX, clientY = y, options = {}) => surface.dispatchEvent(type, {
       pointerId: 1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0, ...options,
     });
     const preview = page.locator('.swipe-back');
@@ -176,9 +178,67 @@ try {
       const original = document.startViewTransition.bind(document);
       document.startViewTransition = fn => { window.extraTransition = true; return original(fn); };
     });
-    // Start on message text within the edge zone. Only Back should win.
-    await drag(dist, 44);
-    await send('pointerup', 44+dist);
+    // A reply wins even on the first few characters, which used to
+    // be in the Back zone. Reverse before release to cancel the quote.
+    const text = await row.boundingBox();
+    const textX = Math.ceil(text.x + 12);
+    const textY = Math.round(text.y + text.height / 2);
+    await drag(98, textX, textY, row);
+    await page.locator('.swipe-reply.ready').waitFor();
+    const footer = page.locator('#message-m33 .message-footer');
+    assert.equal(await footer.evaluate(el => getComputedStyle(el).opacity), '0');
+    await capture('reply');
+    assert.ok(await preview.isHidden());
+    await send('pointermove', textX + 16, textY, row);
+    await send('pointerup', textX + 16, textY, row);
+    assert.equal(await page.locator('#quoted-text').count(), 0);
+    await page.waitForFunction(el => getComputedStyle(el).opacity === '1', await footer.elementHandle());
+
+    // Start in the middle of the page, in the space between messages.
+    const mid = Math.round(width * .34);
+    const gap = await surface.evaluate((el, x) => {
+      for (let y = Math.floor(innerHeight * .4); y < innerHeight - 80; y++) {
+        if (document.elementFromPoint(x, y) === el) return y;
+      }
+    }, mid);
+    assert.ok(gap, 'thread has a visible gap between messages');
+    await drag(dist, mid, gap);
+    await preview.waitFor();
+    assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
+    await capture('background');
+    await send('pointermove', mid + 16, gap);
+    await send('pointerup', mid + 16, gap);
+    await preview.waitFor({state:'hidden'});
+
+    // The whole idle field is a surface. An active caret and any draft
+    // take precedence over Back, even after the field loses focus.
+    const fieldY = Math.round((await field.boundingBox()).y + 20);
+    await drag(dist, mid, fieldY, field);
+    await preview.waitFor();
+    await capture('composer');
+    await send('pointermove', mid + 16, fieldY, field);
+    await send('pointerup', mid + 16, fieldY, field);
+    await preview.waitFor({state:'hidden'});
+    assert.ok(await field.evaluate(el => el !== document.activeElement));
+    await field.focus();
+    for (const state of ['focused', 'draft']) {
+      if (state === 'draft') {
+        await field.fill('Keep my draft');
+        await field.blur();
+      }
+      await drag(100, mid, fieldY, field);
+      assert.ok(await preview.isHidden(), state);
+      await send('pointerup', mid + 100, fieldY, field);
+    }
+    // The padding around a field is still available with a draft.
+    const padding = Math.round((await page.locator('.composer-wrap').boundingBox()).y + 4);
+    const wrap = page.locator('.composer-wrap');
+    const late = Math.round(width * .65);
+    const travel = Math.round(width * .27);
+    await drag(travel, late, padding, wrap);
+    await preview.waitFor();
+    await page.waitForTimeout(120);
+    await send('pointerup', late + travel, padding, wrap);
     await page.waitForURL(base+'/');
     await link.waitFor();
     assert.ok(Math.abs((await link.boundingBox()).y - top) < 2);
@@ -188,6 +248,9 @@ try {
     await row.waitFor();
     await page.waitForTimeout(380);
     assert.ok(Math.abs(await page.evaluate(() => scrollY) - reading) < 2, 'Forward restores the reading position');
+    assert.equal(await field.inputValue(), 'Keep my draft');
+    await field.fill('');
+    await field.blur();
     // A notification opens a thread without a cached list or a prior
     // history entry. Swipe still works and must not leave the site.
     await page.emulateMedia({reducedMotion:'reduce'});

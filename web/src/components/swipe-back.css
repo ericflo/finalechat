@@ -2,6 +2,9 @@
   /* The margins either side of a centered tablet transcript are
      also part of the gesture, all the way to the display edge. */
   #root > .thread-layout { display: flex; flex: 1; touch-action: pan-y pinch-zoom; }
+  /* A touch in the padding can be retargeted to the textarea, which
+     is itself a scroll container. Leave vertical scrolling native. */
+  .composer textarea { touch-action: pan-y pinch-zoom; }
 }
 .swipe-back {
   position: fixed; inset: 0; background: var(--bg); pointer-events: none;

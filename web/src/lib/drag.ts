@@ -1,3 +1,10 @@
+// Touch browsers can retarget a tap in a narrow gap to a nearby
+// highlighted message. Back and Reply must agree on the actual surface.
+export function dragOrigin(event: PointerEvent) {
+  if (event.isTrusted) return document.elementFromPoint(event.clientX, event.clientY);
+  return event.target instanceof Element ? event.target : null;
+}
+
 // Positions are CSS pixels along one axis, times are pointer event timestamps.
 export function trackDrag(start: number, startTime: number) {
   let last = start;

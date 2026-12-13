@@ -113,7 +113,7 @@ function Keyboard() {
 }
 
 const tips = [
-  { Icon: IconBack, title: "Return to the list", detail: "Swipe right from the left edge. Pull back before lifting to stay in the conversation." },
+  { Icon: IconBack, title: "Return to the list", detail: "Swipe right on the background or empty reply box. Pull back before lifting to stay in the conversation." },
   { Icon: IconInbox, title: "Switch threads", detail: "Hold the back arrow for recent threads." },
   { Icon: IconCheck, title: "Act on a thread", detail: "Swipe left on an inbox row, then tap to mark it read or unread, star it, or archive it." },
   { Icon: IconChevron, title: "Close a sheet", detail: "Pull down on the handle at the top. Slide back up to keep it open." },
@@ -133,7 +133,7 @@ function Gestures() {
     <section className="practice" ref={list}>
       <div className="practice-copy">
         <h3>Swipe right to reply</h3>
-        <p>Start on the message, away from the left edge. Try it here without sending.</p>
+        <p>Start on the message text. Try it here without sending.</p>
       </div>
       <div className="msg agent">
         <div className="bubble"><div className="body">{sample}</div></div>

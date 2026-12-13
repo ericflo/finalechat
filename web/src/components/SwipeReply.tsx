@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { startsBackSwipe } from "../lib/listPreview";
+import { dragOrigin } from "../lib/drag";
 import { messageQuote } from "../lib/messageQuote";
 import { IconReply } from "./Icons";
 import "./swipe-reply.css";
@@ -18,9 +18,8 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
     let cancel: (() => void) | undefined;
     const start = (down: PointerEvent) => {
       if (down.pointerType !== "touch" || !down.isPrimary || down.clientX < 24 || down.clientX > innerWidth - 24) return;
-      if (root.classList.contains("messages") && startsBackSwipe(down.clientX)) return;
-      const target = down.target;
-      if (!(target instanceof Element) || !target.closest(".msg.agent .body") ||
+      const target = dragOrigin(down);
+      if (!target?.closest(".msg.agent .body") ||
           target.closest("a, button, img, input, pre, table, .code-block, .table-block") || window.getSelection()?.toString()) return;
       const bubble = target.closest<HTMLElement>(".bubble, .report-card");
       const reply = bubble?.closest(".msg")?.querySelector<HTMLButtonElement>("button[data-reply]");

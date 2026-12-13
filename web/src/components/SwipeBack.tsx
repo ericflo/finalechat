@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { InboxPreview } from "../screens/Inbox";
-import { settleTiming, trackDrag } from "../lib/drag";
+import { dragOrigin, settleTiming, trackDrag } from "../lib/drag";
 import { goBack } from "../lib/router";
-import { showListPreview, startsBackSwipe } from "../lib/listPreview";
+import { showListPreview } from "../lib/listPreview";
 import { sheetsOpen } from "./Common";
 import { IconActivity, IconBookmark, IconInbox, IconSearch } from "./Icons";
 import "./swipe-back.css";
@@ -16,6 +16,20 @@ const destinations = {
 } as const;
 
 type Destination = keyof typeof destinations;
+
+// Decide once at touch-down. Crossing a message during a pull must
+// never turn Back into Reply. An idle composer is a large, easy target,
+// while a focused field or a draft keeps native caret and selection gestures.
+function canStart(target: Element | null) {
+  if (!target) return false;
+  if (target instanceof HTMLTextAreaElement) {
+    return target.matches(".composer textarea") && !target.value && target !== document.activeElement;
+  }
+  return !target.closest(
+    "a, button, input, select, label, summary, [contenteditable], [role=button], [role=dialog], [role=menu], " +
+    "img, pre, table, .code-block, .table-block, .meta-strip, .bubble:not(.activity), .relay-bubble, .report-card, .screen-card",
+  );
+}
 
 export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>; to: Destination }) {
   const [liveInbox, setLiveInbox] = useState(false);
@@ -32,12 +46,8 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
     let cancel: (() => void) | undefined;
     const start = (down: PointerEvent) => {
       if (cancel || !down.isPrimary || down.pointerType !== "touch" || sheetsOpen ||
-          !startsBackSwipe(down.clientX) ||
+          innerWidth >= 960 || !canStart(dragOrigin(down)) ||
           (visualViewport?.scale ?? 1) > 1 || window.getSelection()?.toString()) return;
-      if (!(down.target instanceof Element) ||
-          (down.target !== thread && !transcript.contains(down.target)) ||
-          down.target.closest("a, button, input, textarea, select, label, [contenteditable], img, pre, table, .code-block, .table-block")) return;
-
       const width = innerWidth;
       const path = location.href;
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -96,7 +106,10 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
         if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         if (!dragging || path !== location.href || sheetsOpen) return reset();
         controller.abort();
-        const released = drag.release(event.clientX, event.timeStamp, Math.min(width * .36, 220));
+        // A thumb starting midway across the screen has less room
+        // to travel. Keep a deliberate minimum even near the far side.
+        const threshold = Math.min(width * .36, 220, Math.max(68, (width - down.clientX) * .55));
+        const released = drag.release(event.clientX, event.timeStamp, threshold);
         const commit = released.commit && Math.abs(event.clientY - down.clientY) < event.clientX - down.clientX &&
           !window.getSelection()?.toString();
         const finish = () => {
