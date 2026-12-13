@@ -69,3 +69,28 @@
   .reply-devices { width: 48px; }
 }
 @media (max-width: 359px) { .reply-devices { display: none; } }
+
+.display-name { margin: 0; }
+.display-name > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
+.display-name #name-status { color: var(--text-2); font-size: 13px; }
+.display-name input { min-width: 0; }
+.name-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; background: var(--red-soft); font-size: 14px; border-radius: 12px; }
+.name-error span { flex: 1 1 160px; }
+.account-dialog .sheet { overscroll-behavior: contain; }
+.account-dialog form { padding: 6px 10px 4px; overflow-wrap: anywhere; }
+.account-dialog h2 { font-size: 21px; letter-spacing: -.025em; }
+.account-email { margin: 2px 0 16px; font-size: 14px; color: var(--text-2); }
+.account-note { display: flex; align-items: flex-start; gap: 10px; border-radius: 12px; margin-bottom: 18px; padding: 12px; background: var(--accent-soft); font-size: 14px; line-height: 1.45; }
+.account-note svg { width: 19px; height: 19px; flex: none; color: var(--accent-strong); }
+.account-note.danger { background: var(--red-soft); }
+.account-note.danger svg { color: var(--red); }
+.account-dialog .form-error { color: var(--text); }
+.account-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; }
+.account-actions .btn { min-width: 96px; min-height: 46px; }
+@media (max-width: 639px) {
+  .account-actions .btn { flex: 1 0 auto; padding-inline: 9px; }
+}
+@media (min-width: 640px) {
+  .account-dialog .sheet { max-width: 460px; padding: 18px; }
+  .account-dialog .grabber { display: none; }
+}

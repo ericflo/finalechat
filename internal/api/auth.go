@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ericflo/finalechat/internal/auth"
 	"github.com/ericflo/finalechat/internal/bus"
@@ -421,7 +422,7 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	user := p.user
 	if req.DisplayName.Set {
-		if len(req.DisplayName.Value) > 80 {
+		if utf8.RuneCountInString(req.DisplayName.Value) > 80 {
 			writeError(w, errValidation("Display name must be at most 80 characters."))
 			return
 		}

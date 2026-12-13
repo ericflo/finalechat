@@ -626,17 +626,17 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .auth-card input:focus { background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
 .auth-card .btn { min-height: 48px; font-size: 16px; box-shadow: 0 4px 12px var(--accent-soft); }
 .auth-password { position: relative; }
-.auth-password input { padding-right: 68px; }
+.field .auth-password input { width: 100%; min-width: 0; padding-right: 68px; }
 .auth-password button {
   position: absolute; right: 3px; top: 2px; bottom: 2px; min-width: 60px; border-radius: 10px;
   color: var(--accent-strong); font-size: 14px; font-weight: 600;
 }
 .auth-password button:hover { background: var(--accent-soft); }
-#password-help { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--text-2); }
-#password-help:empty { display: none; }
-#password-help .met { color: var(--green-text); display: flex; align-items: center; gap: 4px; }
-#password-help svg { width: 14px; height: 14px; }
-#password-help strong { color: var(--amber-text); }
+.field .password-help { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--text-2); }
+.field .password-help:empty { display: none; }
+.field .password-help .met { color: var(--green-text); display: flex; align-items: center; gap: 4px; }
+.field .password-help svg { width: 14px; height: 14px; }
+.field .password-help strong { color: var(--amber-text); }
 .auth-terms { font-size: 13.5px; line-height: 1.5; margin-bottom: 16px; color: var(--text-2); }
 .auth-foot { margin-top: 20px; text-align: center; font-size: 14px; color: var(--text-2); }
 .auth-foot a, .auth-terms a { color: var(--accent-strong); font-weight: 600; }

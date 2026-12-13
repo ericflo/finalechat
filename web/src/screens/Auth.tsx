@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "../components/Common";
-import { IconCheck } from "../components/Icons";
+import { PasswordField } from "../components/PasswordField";
 import { navigate, type Route } from "../lib/router";
 import { register, signIn, useStore } from "../lib/store";
 import { resyncPushSubscription } from "../lib/push";
@@ -76,19 +76,15 @@ export function AuthScreen({ mode, destination }: { mode: "login" | "register"; 
 function AuthForm({ registering, email, setEmail }: { registering: boolean; email: string; setEmail: (value: string) => void }) {
   const signup = useStore((s) => s.signup);
   const [password, setPassword] = useState("");
-  const [revealed, setRevealed] = useState(false);
-  const [capsLock, setCapsLock] = useState(false);
   const [name, setName] = useState("");
   const [invite, setInvite] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const longEnough = password.length >= 10;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setError(null);
-    setRevealed(false);
     setBusy(true);
     try {
       if (registering) {
@@ -112,22 +108,7 @@ function AuthForm({ registering, email, setEmail }: { registering: boolean; emai
         <input id="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false}
           required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus={window.matchMedia("(pointer: fine)").matches} />
       </div>
-      <div className="field">
-        <label htmlFor="password">Password</label>
-        <div className="auth-password">
-          <input id="password" type={revealed ? "text" : "password"} autoComplete={registering ? "new-password" : "current-password"}
-            autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={registering ? 10 : undefined}
-            value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="password-help"
-            onKeyDown={(e) => setCapsLock(e.getModifierState("CapsLock"))} onKeyUp={(e) => setCapsLock(e.getModifierState("CapsLock"))}
-            onBlur={() => setCapsLock(false)} />
-          <button type="button" aria-label={revealed ? "Hide password" : "Show password"}
-            onMouseDown={(e) => e.preventDefault()} onClick={() => setRevealed(!revealed)}>{revealed ? "Hide" : "Show"}</button>
-        </div>
-        <div id="password-help" className="help" role="status">
-          {registering && <span className={longEnough ? "met" : ""}>{longEnough && <IconCheck aria-hidden="true" />}At least 10 characters</span>}
-          {capsLock && <strong>Caps Lock is on</strong>}
-        </div>
-      </div>
+      <PasswordField id="password" label="Password" value={password} onChange={setPassword} busy={busy} creating={registering} />
       {registering && (
         <div className="field">
           <label htmlFor="name">Your name <span>(optional)</span></label>

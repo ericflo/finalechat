@@ -217,6 +217,8 @@ if (typeof window !== "undefined") {
   window.addEventListener("pointercancel", up, true);
 }
 
+const sheetControls = "input:not([type=hidden]), textarea, button, [href], [tabindex]:not([tabindex='-1'])";
+
 /** Bottom sheet: locks the page behind it, traps focus, restores it on close.
  * A sheet opened by a long press ignores the click that the finger's lift
  * produces, so the gesture can neither dismiss it nor pick an item. */
@@ -258,7 +260,7 @@ export function Sheet({ onClose, children, label, className = "" }: { onClose: (
     document.body.style.position = "fixed";
     document.body.style.top = `-${scrollY}px`;
     document.body.style.width = "100%";
-    const first = ref.current?.querySelector<HTMLElement>("input, textarea, button, [href], [tabindex]:not([tabindex='-1'])");
+    const first = ref.current?.querySelector<HTMLElement>(sheetControls);
     first?.focus({ preventScroll: true });
     return () => {
       sheetsOpen--;
@@ -280,7 +282,7 @@ export function Sheet({ onClose, children, label, className = "" }: { onClose: (
       if (sheetStack[sheetStack.length - 1] !== me) return;
       if (e.key === "Escape") onCloseRef.current();
       if (e.key === "Tab" && ref.current) {
-        const items = Array.from(ref.current.querySelectorAll<HTMLElement>("input, textarea, button, [href], [tabindex]:not([tabindex='-1'])")).filter((el) => !el.hasAttribute("disabled"));
+        const items = Array.from(ref.current.querySelectorAll<HTMLElement>(sheetControls)).filter((el) => !el.hasAttribute("disabled"));
         if (items.length === 0) return;
         const firstEl = items[0] as HTMLElement;
         const lastEl = items[items.length - 1] as HTMLElement;

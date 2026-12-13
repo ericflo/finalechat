@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
 import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconPhone, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
+import { PasswordField } from "../components/PasswordField";
 import { NotificationDevices } from "../components/NotificationDevices";
 import { AppearancePicker } from "../components/AppearancePicker";
 import { TopBar } from "../components/TopBar";
@@ -412,7 +413,6 @@ function MessengerCard() {
 function AccountCard() {
   const user = useStore((s) => s.user);
   const attachmentsEnabled = useStore((s) => s.attachmentsEnabled);
-  const [name, setName] = useState(user ? user.display_name : "");
   const [changing, setChanging] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [storage, setStorage] = useState<Me["storage"] | null>(null);
@@ -425,26 +425,11 @@ function AccountCard() {
   }, [attachmentsEnabled]);
   if (!user) return null;
 
-  const saveName = async () => {
-    if (name.trim() === user.display_name) return;
-    try {
-      const r = await api.updateMe({ display_name: name.trim() });
-      setUser(r.user);
-      toast("Saved", "success");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not save", "error");
-    }
-  };
-
   return (
     <>
       <div className="card settings-list">
         <div className="setting stack">
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="display-name">Your name</label>
-            <input id="display-name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName}
-              onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />
-          </div>
+          <DisplayName key={user.id} name={user.display_name} />
         </div>
         <button type="button" className="setting link" onClick={() => setChanging(true)}>
           <div className="label">Change password</div>
@@ -458,8 +443,8 @@ function AccountCard() {
         </button>
         <p id="delete-warning">Permanently removes your threads, messages, attachments, archives, tokens and devices.</p>
       </div>
-      {changing && <PasswordSheet onClose={() => setChanging(false)} />}
-      {deleting && <DeleteAccountSheet onClose={() => setDeleting(false)} />}
+      {changing && <AccountAction email={user.email} deleting={false} onClose={() => setChanging(false)} />}
+      {deleting && <AccountAction email={user.email} deleting onClose={() => setDeleting(false)} />}
     </>
   );
 }
@@ -493,85 +478,108 @@ function formatBytes(n: number): string {
   return `${n} bytes`;
 }
 
-function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
+/** Save on blur or Enter, and keep failed edits available for another try. */
+function DisplayName({ name }: { name: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const dirty = draft !== null && draft.trim() !== name;
+  const save = async () => {
+    if (saving || draft === null) return;
+    if (!dirty) { setDraft(null); return; }
+    setSaving(true);
+    setError("");
     try {
-      await api.deleteMe(password);
-      await accountDeleted();
-      toast("Your account has been deleted.");
-      navigate("/login", { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete the account");
-      setBusy(false);
+      const r = await api.updateMe({ display_name: draft.trim() });
+      setUser(r.user);
+      setDraft(null);
+      toast("Name saved", "success");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Couldn’t save your name.";
+      if (input.current) setError(message);
+      else toast(message, "error");
+    } finally {
+      setSaving(false);
     }
   };
   return (
-    <Sheet onClose={onClose}>
-      <form onSubmit={submit} style={{ padding: "4px 6px" }}>
-        <h2 style={{ fontSize: 18, marginBottom: 12 }}>Delete your account</h2>
-        <p style={{ marginBottom: 12 }}>This deletes every thread, message, attachment, archive, token and device on this account. There is no undo.</p>
-        {error && <div className="form-error">{error}</div>}
-        <div className="field">
-          <label htmlFor="delete-password">Your password</label>
-          <input id="delete-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+    <div className="field display-name" aria-busy={saving}>
+      <div>
+        <label htmlFor="display-name">Your name</label>
+        <span id="name-status" role="status">{saving ? "Saving…" : error ? "Not saved" : dirty ? "Saves automatically" : ""}</span>
+      </div>
+      <input ref={input} id="display-name" autoComplete="name" enterKeyHint="done" value={draft ?? name}
+        readOnly={saving} aria-describedby="name-status" placeholder="Add a display name"
+        onChange={e => { setDraft(Array.from(e.target.value).slice(0, 80).join("")); setError(""); }}
+        onBlur={() => { if (!error) void save(); }}
+        onKeyDown={e => {
+          if (e.nativeEvent.isComposing || saving) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (error) void save();
+            else e.currentTarget.blur();
+          }
+          if (e.key === "Escape") { setDraft(null); setError(""); }
+        }} />
+      {error && (
+        <div className="name-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn small" onClick={() => { setDraft(null); setError(""); }}>Revert</button>
+          <button type="button" className="btn small primary" onClick={save}>Retry</button>
         </div>
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn danger" disabled={busy}>
-            Delete account
-          </button>
-        </div>
-      </form>
-    </Sheet>
+      )}
+    </div>
   );
 }
 
-function PasswordSheet({ onClose }: { onClose: () => void }) {
+function AccountAction({ email, deleting, onClose }: { email: string; deleting: boolean; onClose: () => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const title = deleting ? "Delete your account" : "Change password";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
-    setError(null);
+    setError("");
     try {
-      await api.updateMe({ current_password: current, new_password: next });
-      toast("Password changed", "success");
-      onClose();
+      if (deleting) {
+        await api.deleteMe(current);
+        await accountDeleted();
+        toast("Your account has been deleted.");
+        navigate("/login", { replace: true });
+      } else {
+        await api.updateMe({ current_password: current, new_password: next });
+        toast("Password changed", "success");
+        onClose();
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not change password");
-    } finally {
+      setError(err instanceof Error ? err.message : deleting ? "Could not delete the account" : "Could not change password");
       setBusy(false);
     }
   };
   return (
-    <Sheet onClose={onClose}>
-      <form onSubmit={submit} style={{ padding: "4px 6px" }}>
-        <h2 style={{ fontSize: 18, marginBottom: 12 }}>Change password</h2>
-        {error && <div className="form-error">{error}</div>}
-        <div className="field">
-          <label htmlFor="pw-current">Current password</label>
-          <input id="pw-current" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+    <Sheet label={title} className="account-dialog" onClose={() => { if (!busy) onClose(); }}>
+      <form onSubmit={submit} onInput={() => setError("")} aria-busy={busy}>
+        <h2>{title}</h2>
+        <p className="account-email">{email}</p>
+        <input type="hidden" autoComplete="username" value={email} />
+        <div className={deleting ? "account-note danger" : "account-note"}>
+          {deleting ? <IconAlert aria-hidden /> : <IconLogout aria-hidden />}
+          <p>{deleting
+            ? "All threads, messages, attachments, archives, tokens and device registrations will be permanently deleted. This can’t be undone."
+            : "Changing your password signs you out of other browser sessions. You’ll stay signed in here."}</p>
         </div>
-        <div className="field">
-          <label htmlFor="pw-next">New password</label>
-          <input id="pw-next" type="password" autoComplete="new-password" required minLength={10} value={next} onChange={(e) => setNext(e.target.value)} />
-        </div>
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn primary" disabled={busy}>
-            Save
+        <PasswordField id={deleting ? "delete-password" : "pw-current"} label={deleting ? "Your password" : "Current password"}
+          value={current} onChange={setCurrent} busy={busy} />
+        {!deleting && <PasswordField id="pw-next" label="New password" value={next} onChange={setNext} busy={busy} creating />}
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <div className="account-actions">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className={deleting ? "btn danger" : "btn primary"} disabled={busy || !current || (!deleting && !next)}>
+            {deleting ? busy ? "Deleting…" : "Delete account" : busy ? "Saving…" : "Save password"}
           </button>
         </div>
       </form>
