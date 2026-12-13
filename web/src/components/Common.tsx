@@ -229,27 +229,31 @@ export function Sheet({ onClose, children, label, className = "" }: { onClose: (
   const [armed, setArmed] = useState(false);
 
   useEffect(() => {
+    if (armed) return;
     if (pointersDown === 0) {
       setArmed(true);
       return;
     }
     // Opened under a held finger: arm shortly after it lifts, or at the next
-    // press, which is a new gesture by definition. Never on a clock alone.
+    // press or keystroke, which is a new gesture. Never on a clock alone.
     let timer: number | undefined;
     const lifted = () => {
       timer = window.setTimeout(() => setArmed(true), 120);
     };
     const pressed = () => setArmed(true);
+    const typed = () => { if (!pointersDown) setArmed(true); };
     window.addEventListener("pointerup", lifted, { once: true, capture: true });
     window.addEventListener("pointercancel", lifted, { once: true, capture: true });
     window.addEventListener("pointerdown", pressed, { once: true, capture: true });
+    window.addEventListener("keydown", typed, true);
     return () => {
       window.removeEventListener("pointerup", lifted, true);
       window.removeEventListener("pointercancel", lifted, true);
       window.removeEventListener("pointerdown", pressed, true);
+      window.removeEventListener("keydown", typed, true);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [armed]);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;

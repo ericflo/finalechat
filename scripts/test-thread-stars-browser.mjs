@@ -25,7 +25,7 @@ const browser = await playwright[engine].launch({ executablePath: process.env.FI
 const errors = [];
 try {
   for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
-    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block', colorScheme: engine === 'webkit' ? 'dark' : 'light' });
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: engine === 'webkit' ? 'dark' : 'light' });
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
@@ -106,10 +106,61 @@ try {
     await button('Remove star').click();
     await page.getByText('Could not save this star.').waitFor();
     assert.equal(await page.locator('.thread-heading .thread-star').count(), 1);
+    await page.locator('.toast.error .toast-close').click();
+    // The small-screen switcher shows the same stars, current row and
+    // drafts. It closes on navigation, including choosing the current row.
+    const back = button('Back');
+    const switcher = page.getByRole('dialog', { name: 'Switch threads' });
+    const filter = switcher.getByRole('searchbox', { name: 'Filter threads' });
+    await page.locator('.composer textarea').fill('Please try the second sketch.');
+    await button('Thread options').click();
+    await page.getByRole('button', { name: 'Switch threads' }).click();
+    await switcher.getByRole('heading', { name: 'Starred 2' }).waitFor();
+    await switcher.getByText('Draft ·').waitFor();
+    await capture('switcher');
+    await filter.fill('ranking');
+    await filter.press('Escape');
+    assert.equal(await filter.inputValue(), '');
+    await switcher.locator('[aria-current="page"]').click();
+    await switcher.waitFor({ state: 'detached' });
+    const box = await back.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    if (engine === 'chromium' && name === 'phone') {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await switcher.waitFor();
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await session.detach();
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await switcher.waitFor();
+      await page.mouse.up();
+    }
+    await filter.fill('design');
+    assert.equal(await switcher.locator('.sidebar-row').count(), 1);
+    await filter.press('ArrowDown');
+    assert.equal(await switcher.locator('a.sidebar-row:focus').count(), 1);
+    await page.keyboard.press('Enter');
+    await switcher.waitFor({ state: 'detached' });
+    await page.locator('.thread-heading').filter({ hasText: 'Design review' }).waitFor();
+    await back.focus();
+    await back.press('Alt+ArrowDown');
+    await switcher.getByText('Draft ·').waitFor();
+    if (name === 'tablet') {
+      await filter.fill('icon sketches');
+      await filter.press('Enter');
+    } else {
+      await switcher.getByText('App icon sketches').click();
+    }
+    await page.locator('.thread-heading').filter({ hasText: 'App icon sketches' }).waitFor();
+    assert.equal(await page.locator('.composer textarea').inputValue(), 'Please try the second sketch.');
+    await back.click();
+    await page.locator('.thread-list').waitFor();
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS starred threads, pagination, sidebar and retry');
+  console.log('PASS starred threads, pagination, sidebar, switcher, drafts and retry');
 } finally {
   await browser.close();
   await server.close();

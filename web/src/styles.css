@@ -1204,6 +1204,22 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .panel-toggle svg { width: 20px; height: 20px; }
 .thread-sidebar .search { flex: none; height: 40px; }
 .thread-sidebar .search input { font-size: 14px; }
+.thread-switcher .sheet {
+  display: flex; flex-direction: column; height: min(82dvh, 690px); overflow: hidden;
+  padding-inline: 16px; padding-bottom: var(--sab);
+}
+.thread-switcher .grabber, .thread-switcher .search, .thread-switcher .sidebar-inbox { flex: none; }
+.thread-switcher .sheet-title { padding: 0 4px 8px; margin: 0; border-bottom: 0; font-size: 17px; color: var(--text); }
+.thread-switcher .sheet-title button { margin-left: auto; margin-right: -6px; }
+.thread-switcher .search input { font-size: 16px; }
+.thread-switcher .sidebar-list { min-height: 0; margin-top: 6px; }
+.thread-switcher .sidebar-list h2 { padding-top: 12px; }
+.thread-switcher .sidebar-row:focus-visible { outline-offset: -2px; }
+.thread-switcher .sidebar-inbox { color: var(--accent-strong); }
+@media (max-height: 500px) {
+  .thread-switcher .sheet { height: 96dvh; max-height: 96dvh; }
+  .thread-switcher .grabber, .thread-switcher .sidebar-inbox { display: none; }
+}
 .sidebar-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 0 -6px; padding: 0 6px 12px; }
 .sidebar-list h2 { display: flex; align-items: center; gap: 7px; padding: 20px 10px 8px; color: var(--text-2); font-size: 13px; letter-spacing: 0; font-weight: 650; }
 .sidebar-list h2 span { display: inline-grid; place-items: center; min-width: 20px; border-radius: 10px; background: var(--border); font-size: 11px; padding: 1px 5px; }

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { api } from "../lib/api";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -24,6 +24,7 @@ import { relayBlocked } from "../lib/inbox";
 import { LinkedMessage, locateMessage, MessageLink, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
+import { ThreadSwitcher } from "../components/ThreadSidebar";
 import { ThreadQuestions } from "../components/ThreadQuestions";
 import { ThreadJump } from "../components/ThreadJump";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
@@ -48,6 +49,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const unreadMarker = useStore((s) => s.unreadMarker[id]);
   const [load, setLoad] = useState<ThreadLoad | null>(null);
   const [menu, setMenu] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const hasFiles = useStore(s => s.attachmentsEnabled) || messages?.some(m => m.attachments?.length);
   const [relayMenu, setRelayMenu] = useState(false);
@@ -383,6 +385,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         }
         subtitle={subtitle}
         backTo="/"
+        onBackHold={() => setSwitching(true)}
         right={
           <>
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
@@ -507,8 +510,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
       {filesOpen && <ThreadFiles thread={id} title={title} onClose={() => setFilesOpen(false)} onMessage={goToFileMessage} />}
 
+      {switching && <ThreadSwitcher current={id} onClose={() => setSwitching(false)} />}
       {menu && thread && (
         <Sheet onClose={() => setMenu(false)} label="Thread options">
+          <button type="button" className="item" aria-label="Switch threads" aria-haspopup="dialog" onClick={() => { setMenu(false); setSwitching(true); }}>
+            <IconPanel aria-hidden />
+            <span className="item-text">Switch threads<small>Or hold the Back button</small></span>
+          </button>
           {hasFiles && (
             <button type="button" className="item" onClick={() => { setMenu(false); setFilesOpen(true); }}>
               <IconFolder /> Files and images

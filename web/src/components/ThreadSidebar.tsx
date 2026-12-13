@@ -4,7 +4,7 @@ import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary,
 import { useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
-import { Link } from "./Common";
+import { Link, Sheet } from "./Common";
 import { IconChevron, IconClose, IconInbox, IconPanel, IconSearch } from "./Icons";
 
 const hiddenKey = "fc.thread-list-collapsed";
@@ -67,7 +67,26 @@ export function ThreadSidebar({ current }: { current: string }) {
   );
 }
 
-function RecentThreads({ current, query, onQuery }: { current: string; query: string; onQuery: (value: string) => void }) {
+export function ThreadSwitcher({ current, onClose }: { current: string; onClose: () => void }) {
+  const [query, setQuery] = useState("");
+  return (
+    <Sheet className="thread-switcher" label="Switch threads" onClose={onClose}>
+      <div className="sheet-title">
+        Switch threads
+        <button type="button" className="icon-btn" aria-label="Close thread list" onClick={onClose}><IconClose /></button>
+      </div>
+      <RecentThreads current={current} query={query} onQuery={setQuery} onPick={onClose} />
+      <Link href="/" className="sidebar-inbox" onClick={onClose}><IconInbox aria-hidden />Open inbox<IconChevron aria-hidden /></Link>
+    </Sheet>
+  );
+}
+
+function RecentThreads({ current, query, onQuery, onPick }: {
+  current: string;
+  query: string;
+  onQuery: (value: string) => void;
+  onPick?: () => void;
+}) {
   const threads = useStore(s => s.threads);
   const live = useStore(s => s.live);
   const loaded = useStore(s => s.inboxLoaded);
@@ -94,11 +113,12 @@ function RecentThreads({ current, query, onQuery }: { current: string; query: st
     else recent.push(thread);
   }
 
+  const inSheet = !!onPick;
   // Scroll only the sidebar. scrollIntoView would also move the transcript.
   useLayoutEffect(() => {
     const box = list.current;
     if (!box) return;
-    if (term) {
+    if (term || inSheet) {
       box.scrollTop = 0;
       return;
     }
@@ -107,13 +127,13 @@ function RecentThreads({ current, query, onQuery }: { current: string; query: st
     const bounds = box.getBoundingClientRect();
     const item = row.getBoundingClientRect();
     if (item.top < bounds.top || item.bottom > bounds.bottom) box.scrollTop += item.top - bounds.top - bounds.height / 3;
-  }, [current, term, loaded]);
+  }, [current, term, loaded, inSheet]);
 
   const rows = (title: string, group: Thread[]) => group.length > 0 && (
     <>
       <h2>{title} <span>{group.length}</span></h2>
       {group.map(thread => (
-        <SidebarRow key={thread.id} thread={thread} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
+        <SidebarRow onPick={onPick} key={thread.id} thread={thread} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
       ))}
     </>
   );
@@ -131,9 +151,14 @@ function RecentThreads({ current, query, onQuery }: { current: string; query: st
           onChange={e => onQuery(e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing) return;
-            if (e.key === "Escape") {
+            if (e.key === "Escape" && query) {
+              e.stopPropagation();
               e.preventDefault();
               onQuery("");
+            }
+            if (e.key === "Enter" && term && order.ids.length === 1) {
+              e.preventDefault();
+              list.current?.querySelector("a")?.click();
             }
             if (e.key === "ArrowDown") {
               e.preventDefault();
@@ -160,7 +185,7 @@ function RecentThreads({ current, query, onQuery }: { current: string; query: st
   );
 }
 
-function SidebarRow({ thread, current, state, now }: { thread: Thread; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
+function SidebarRow({ thread, current, state, now, onPick }: { onPick?: () => void; thread: Thread; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
   const draft = useStore(s => s.drafts[thread.id]);
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const urgent = state === "needs-you";
@@ -168,7 +193,10 @@ function SidebarRow({ thread, current, state, now }: { thread: Thread; current: 
     draft || (state === "working" && thread.activity?.text) || thread.preview || threadSummary(thread) || thread.agent;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   return (
-    <Link href={path} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}>
+    <Link href={path} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
+      onClickCapture={current && onPick && !pending ? (e: React.MouseEvent) => {
+        if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
+      } : undefined}>
       <span className="sidebar-line">
         {thread.starred && <ThreadStar />}
         <strong dir="auto">{threadTitle(thread)}</strong>
