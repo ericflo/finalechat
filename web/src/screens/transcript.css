@@ -82,3 +82,29 @@
   .transcript .message-more:not(:hover, :focus-visible) svg:not(.saved-mark) { visibility: hidden; }
   .transcript .report-card .report-toggle { min-height: 32px; }
 }
+
+/* The byline follows its message up to the last line. Expanded report
+   bodies use both columns, so their actions stay with the heading. */
+.transcript .transcript-line .message-actions {
+  position: sticky; top: var(--topbar-h, 56px);
+}
+.message-byline { width: 100%; }
+.byline-tools { display: none; }
+@media (min-width: 700px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  /* Measure only the space the text already needs. The buttons must
+     never change line height when they appear, even on keyboard focus. */
+  .transcript .transcript-line .message-actions:has(.message-byline) {
+    container: byline / size;
+    position: static; align-self: stretch; min-height: 32px; align-items: start;
+  }
+  .message-byline { position: sticky; top: var(--topbar-h, 56px); }
+  @container byline (min-height: 66px) {
+    .byline-tools {
+      display: flex; justify-content: center; gap: 1px;
+      opacity: 0; pointer-events: none;
+    }
+    .transcript-line:is(:hover, :focus-within) .byline-tools { opacity: 1; pointer-events: auto; }
+    .message-footer .byline-tools .message-action { width: 32px; height: 30px; }
+    .message-footer .byline-tools .labeled { padding: 0; gap: 0; font-size: 0; }
+  }
+}

@@ -24,7 +24,10 @@ try {
       viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: 'light',
     });
     await context.addInitScript(() => {
-      window.EventSource = class extends EventTarget { close() {} };
+      window.EventSource = class extends EventTarget {
+        constructor() { super(); window.connected = true; }
+        close() {}
+      };
     });
     const page = await context.newPage();
     const user = { id: 'u1', email: 'ada@example.com', display_name: 'Ada', settings: { notify_all_messages: false, remote_mode: false } };
@@ -387,11 +390,16 @@ try {
     if (defaultSend) await enter.click();
     await mode(!defaultSend);
     await other.close();
+    // Reassign the mock account and tear down the context only after
+    // each tab's initial inbox fetch has finished and the stream opened.
+    await page.waitForFunction(() => window.connected);
     user.id = 'u2';
     await page.reload();
+    await page.waitForFunction(() => window.connected);
     assert.equal(await enter.isChecked(), defaultSend);
     user.id = 'u1';
     await page.reload();
+    await page.waitForFunction(() => window.connected);
     assert.equal(await enter.isChecked(), !defaultSend);
     await context.close();
   }

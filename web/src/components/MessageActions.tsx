@@ -76,8 +76,8 @@ function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; rep
   );
 }
 
-export function MessageFooter({ m, author, showMeta, inspectThread, copy, reply, detail, receipt }: {
-  m: Message; author?: string; showMeta: boolean; inspectThread?: Thread; copy?: MessageCopy;
+export function MessageFooter({ m, author, quickActions, showMeta, inspectThread, copy, reply, detail, receipt }: {
+  m: Message; author?: string; quickActions?: boolean; showMeta: boolean; inspectThread?: Thread; copy?: MessageCopy;
   reply?: Reply; detail?: ReactNode; receipt?: ReactNode;
 }) {
   const actions = useContext(Actions);
@@ -87,6 +87,19 @@ export function MessageFooter({ m, author, showMeta, inspectThread, copy, reply,
   const outgoing = m.sender === "user";
   const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
   const tools = { message: m, copy, inspectThread };
+  const menuButton = menu && <MenuButton {...tools} author={author} open={actions.open} reply={reply} />;
+  const replyButton = reply && (
+    <button type="button" className="message-action labeled" data-reply aria-label={reply.label}
+      title="Reply to the message or selected text" onMouseDown={e => e.preventDefault()}
+      onClick={e => {
+        const quote = messageQuote(e.currentTarget, reply.fallback);
+        if (!quote) return;
+        window.getSelection()?.removeAllRanges();
+        reply.onReply(quote);
+      }}>
+      <IconReply aria-hidden /> Reply
+    </button>
+  );
   const meta = (
     <div className={`msg-meta${showMeta ? "" : " intermediate"}`} title={fullDateTime(m.created_at)}>
       {showMeta && detail}
@@ -98,21 +111,19 @@ export function MessageFooter({ m, author, showMeta, inspectThread, copy, reply,
       {receipt}
       {!outgoing && meta}
       <div role="group" aria-label="Message actions" className="message-actions">
-        {menu ? <MenuButton {...tools} author={author} open={actions.open} reply={reply} /> : (
+        {menu && actions.direct && quickActions ? (
+          <div className="message-byline">
+            {menuButton}
+            <div className="byline-tools">
+              {bookmark}
+              {replyButton}
+              <Copies {...tools} />
+            </div>
+          </div>
+        ) : menuButton || (
           <>
             {!outgoing && bookmark}
-            {reply && (
-              <button type="button" className="message-action labeled" data-reply aria-label={reply.label}
-                title="Reply to the message or selected text" onMouseDown={e => e.preventDefault()}
-                onClick={e => {
-                  const quote = messageQuote(e.currentTarget, reply.fallback);
-                  if (!quote) return;
-                  window.getSelection()?.removeAllRanges();
-                  reply.onReply(quote);
-                }}>
-                <IconReply aria-hidden /> Reply
-              </button>
-            )}
+            {replyButton}
             <Copies {...tools} />
             {actions && !outgoing && (
               <button className="message-action mark-unread" type="button" title="Mark unread from here"

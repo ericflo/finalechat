@@ -1003,7 +1003,7 @@ function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread
         {hasBody && <MessageBody message={m} searchHit={searchHit} />}
         {attachments.length > 0 && <AttachmentList items={attachments} onOpen={onOpen} />}
       </div>
-      <MessageFooter m={m} author={author} showMeta={showMeta} inspectThread={inspectThread}
+      <MessageFooter m={m} author={author} quickActions showMeta={showMeta} inspectThread={inspectThread}
         copy={hasBody ? { text: m.body, label: "Copy message" } : undefined}
         receipt={m.sender === "user" && receipt && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}
         detail={<>

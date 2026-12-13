@@ -40,6 +40,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', colorScheme: name === 'tablet' ? 'dark' : 'light' });
     page.setDefaultTimeout(5500);
     page.on('pageerror', error => errors.push(error.message));
+    let body = message;
     await page.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -51,7 +52,7 @@ try {
       const json = data => route.fulfill({ json: data });
       const now = new Date().toISOString();
       if (url.pathname.endsWith('/threads/thread')) return json({ thread: { id: 'thread', title: 'Release notes', agent: 'Codex', meta: {}, last_activity_at: now } });
-      if (url.pathname.endsWith('/messages')) return json({ messages: [{ id: 'm', thread_id: 'thread', sender: 'agent', format: 'markdown', body: message, attachments: [file], meta: {}, created_at: now }], has_more: false });
+      if (url.pathname.endsWith('/messages')) return json({ messages: [{ id: 'm', thread_id: 'thread', sender: 'agent', format: 'markdown', body, attachments: [file], meta: {}, created_at: now }], has_more: false });
       return json({ questions: [], artifacts: [], resources: [] });
     });
     const capture = async state => {
@@ -111,10 +112,49 @@ try {
     await less.waitFor();
     await page.locator('[data-find-match]').waitFor();
     await capture('search');
+
+    // Switch back to the original width and use a message taller than
+    // the viewport. Actions should stay in reach without covering text.
+    body = Array(5).fill(message).join('\n\n');
+    await resize(width);
+    await page.evaluate(() => localStorage.setItem('fc.chatLayout', 'Transcript'));
+    await page.reload();
+    const byline = page.locator('.transcript-line .message-more');
+    await read.click();
+    await less.waitFor();
+    await bubble.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await page.waitForFunction(() => document.querySelector('.bubble').getBoundingClientRect().top < -100);
+    const header = await page.locator('.topbar').boundingBox();
+    const pos = await byline.boundingBox();
+    assert.ok(Math.abs(pos.y - header.y - header.height) <= 1, JSON.stringify({ name, pos, header }));
+    assert.ok(pos.x + pos.width <= (await bubble.boundingBox()).x + 1);
+    const before = await bubble.boundingBox();
+    const hover = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))').matches);
+    const tools = page.locator('.byline-tools');
+    if (hover) {
+      await page.mouse.move(width / 2, height / 2);
+      await tools.getByRole('button', { name: 'Reply to message' }).waitFor();
+      assert.equal(await tools.evaluate(el => getComputedStyle(el).opacity), '1');
+      assert.ok((await tools.boundingBox()).y >= pos.y + pos.height - 1);
+      assert.deepEqual(await bubble.boundingBox(), before);
+    } else {
+      assert.equal(await tools.count(), 0);
+    }
+    await capture('byline');
+    await byline.click();
+    await page.getByRole('dialog', { name: 'Message actions' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    assert.ok(Math.abs((await bubble.boundingBox()).y - before.y) <= 1);
+    if (hover) {
+      await tools.getByRole('button', { name: 'Reply to message' }).click();
+      assert.equal(await page.locator('#quoted-text').innerText(), 'Release notes');
+      assert.equal(await page.locator('.composer textarea').inputValue(), '');
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS responsive message folding, explicit expansion, attachment order and hidden link focus');
+  console.log('PASS responsive folding, attachment order, link focus, sticky bylines and transcript replies');
 } finally {
   await browser.close();
   await server.close();
