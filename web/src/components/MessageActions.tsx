@@ -7,14 +7,14 @@ import { markUnread, onMessageRemoved, toast } from "../lib/store";
 import { fullDateTime, shortTime } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
 import { CopyButton, ManualCopy, Sheet } from "./Common";
-import { IconBookmark, IconClose, IconLink, IconMore, IconReply, IconUnread } from "./Icons";
+import { IconBookmark, IconCheck, IconClose, IconLink, IconMore, IconReply, IconUnread } from "./Icons";
 import { InspectMessage } from "./InspectMessage";
 import { messagePath } from "./LinkedMessage";
 import "./message-actions.css";
 
 type Reply = { onReply: (quote: string) => void; label: string; fallback: string };
 type MessageCopy = { text: string; label: string };
-type Tools = { message: Message; copy?: MessageCopy; inspectThread?: Thread };
+type Tools = { message: Message; copy?: MessageCopy; inspectThread?: Thread; delivery?: string };
 export type MessageMenu = Tools & { mode: "more" | "unread"; selection?: string; reply?: { label: string; run: () => void } };
 type Open = (menu: MessageMenu) => void;
 const Actions = createContext<{ direct: boolean; open: Open } | null>(null);
@@ -51,10 +51,10 @@ function Copies({ message, copy, onResult }: Tools & { onResult?: (fallback: str
 }
 
 function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; reply?: Reply; author?: string }) {
-  const { message } = tools;
+  const { message, delivery } = tools;
   const saved = useBookmark(message.id, message.saved);
   const time = fullDateTime(message.created_at);
-  const description = author ? author + " · " + time : time;
+  const description = [author, time, delivery].filter(Boolean).join(" · ");
   return (
     <button type="button" className="message-action message-more" aria-label="More message actions"
       aria-description={saved ? "Saved · " + description : description}
@@ -68,6 +68,7 @@ function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; rep
       }}>
       <span>
         {author && <bdi>{author}</bdi>}
+        {delivery && <IconCheck className="delivery-check" aria-hidden />}
         {saved && <IconBookmark className="saved-mark" aria-hidden fill="currentColor" />}
         {(!author || !saved) && <IconMore aria-hidden />}
       </span>
@@ -76,18 +77,19 @@ function MenuButton({ open, reply, author, ...tools }: Tools & { open: Open; rep
   );
 }
 
-export function MessageFooter({ m, author, quickActions, showMeta, inspectThread, copy, reply, detail, receipt }: {
+export function MessageFooter({ m, author, quickActions, showMeta, inspectThread, copy, reply, detail, receipt, delivery }: {
   m: Message; author?: string; quickActions?: boolean; showMeta: boolean; inspectThread?: Thread; copy?: MessageCopy;
-  reply?: Reply; detail?: ReactNode; receipt?: ReactNode;
+  reply?: Reply; detail?: ReactNode; receipt?: ReactNode; delivery?: string;
 }) {
   const actions = useContext(Actions);
   // The transcript uses its byline as a single menu target on every
   // device, leaving the full remaining width for the message.
   const menu = actions && (!actions.direct || !!author);
   const outgoing = m.sender === "user";
+  const terminal = outgoing && m.origin === "token";
   const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
-  const tools = { message: m, copy, inspectThread };
-  const menuButton = menu && <MenuButton {...tools} author={author} open={actions.open} reply={reply} />;
+  const tools = { message: m, copy, inspectThread, delivery };
+  const menuButton = menu && <MenuButton {...tools} author={author || (terminal ? "Terminal" : undefined)} open={actions.open} reply={reply} />;
   const replyButton = reply && (
     <button type="button" className="message-action labeled" data-reply aria-label={reply.label}
       title="Reply to the message or selected text" onMouseDown={e => e.preventDefault()}
@@ -103,7 +105,11 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
   const meta = (
     <div className={`msg-meta${showMeta ? "" : " intermediate"}`} title={fullDateTime(m.created_at)}>
       {showMeta && detail}
-      {!menu && <time dateTime={m.created_at}>{shortTime(m.created_at)}</time>}
+      {!menu && <>
+        {terminal && <span>Terminal</span>}
+        {delivery && <span className="delivery-check" role="img" aria-label={delivery} title={delivery}><IconCheck aria-hidden /></span>}
+        <time dateTime={m.created_at}>{shortTime(m.created_at)}</time>
+      </>}
     </div>
   );
   return (
@@ -197,6 +203,7 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
             <div>
               <h2>{selection ? "Selected text" : label}</h2>
               <time dateTime={message.created_at}>{fullDateTime(message.created_at)}</time>
+              {menu.delivery && <span className="delivery-detail"><IconCheck aria-hidden />{menu.delivery}</span>}
             </div>
             <button type="button" className="icon-btn" aria-label="Cancel" disabled={busy} onClick={onClose}>
               <IconClose aria-hidden />

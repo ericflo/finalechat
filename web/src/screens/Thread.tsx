@@ -956,11 +956,11 @@ function RelayScreenBubble({ m, grouped, showMeta, inspectThread }: BubbleProps)
 }
 
 /** Under the user's own message in a relay thread: where it got to. */
-function Receipt({ m, status, agent, host, onRetry }: { m: Message; status: RelayReceipt; agent: string; host: string; onRetry?: (m: Message) => void }) {
+function Receipt({ m, status, agent, host, onRetry }: { m: Message; status: Exclude<RelayReceipt, "delivered">; agent: string; host: string; onRetry?: (m: Message) => void }) {
   const [retried, setRetried] = useState(false);
   const who = agent || "The agent";
   // The receipt state "eagent" is protocol: the host kept the message.
-  const text = { sent: `→ ${who}`, delivered: `✓ ${who} has it`, held: "Held for the end of its turn", eagent: `Kept for ${host || "the host"}`, failed: "Not delivered" }[status];
+  const text = { sent: `→ ${who}`, held: "Held for the end of its turn", eagent: `Kept for ${host || "the host"}`, failed: "Not delivered" }[status];
   const canRetry = status === "failed" && !!onRetry && m.body.trim() !== "";
   return (
     <span className={`receipt ${status}`}>
@@ -997,8 +997,10 @@ function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread
   const author = transcriptAgent && m.sender !== "system"
     ? m.sender === "user" ? replySource(m.origin) : transcriptAgent
     : undefined;
-  // Keep full width for media, longer writing, and delivery information.
-  const inline = !author && m.sender !== "system" && !mirrored && !receipt && !via && !attachments.length &&
+  // A confirmed delivery fits beside the time. Keep all other states,
+  // including the Retry action, on a full-width line.
+  const delivery = m.sender === "user" && receipt === "delivered" ? `${relayName || "The agent"} has it` : undefined;
+  const inline = !author && m.sender !== "system" && (!receipt || delivery) && (!via || mirrored) && !attachments.length &&
     kind !== "notification" && m.importance !== "important" && m.body.length <= 240;
   return (
     <div id={`message-${m.id}`} className={`msg ${m.sender} ${author ? "transcript-line" : inline ? "inline-tools" : ""} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
@@ -1009,10 +1011,10 @@ function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread
       </div>
       <MessageFooter m={m} author={author} quickActions showMeta={showMeta} inspectThread={inspectThread}
         copy={hasBody ? { text: m.body, label: "Copy message" } : undefined}
-        receipt={m.sender === "user" && receipt && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}
+        delivery={delivery}
+        receipt={m.sender === "user" && receipt && receipt !== "delivered" && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}
         detail={<>
           {kind === "notification" && <span>needs attention</span>}
-          {mirrored && !author && <span>from the terminal</span>}
           {!mirrored && via && <span>via {via}</span>}
         </>}
         reply={onReply && m.sender === "agent" && (hasBody || attachments.length > 0)

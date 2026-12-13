@@ -93,3 +93,15 @@
 .messages .msg.transcript-line:has(.message-actions :focus-visible) {
   box-shadow: inset -3px 0 var(--accent);
 }
+
+.message-footer .msg-meta .delivery-check,
+.messages .message-footer .message-more svg.delivery-check,
+.message-options .delivery-detail {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--green-text); transform: none;
+}
+.message-footer .delivery-check svg,
+.messages .message-footer .message-more svg.delivery-check,
+.message-options .delivery-detail svg {
+  width: 13px; height: 13px; flex: none;
+}
+.message-options .delivery-detail { font-size: 12px; font-weight: 550; overflow-wrap: anywhere; }

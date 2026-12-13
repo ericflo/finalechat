@@ -79,7 +79,7 @@
     flex-direction: row-reverse; min-height: 32px; height: 32px; gap: 9px; align-items: center;
   }
   .transcript .message-more time { flex: 0 0 49px; text-align: right; }
-  .transcript .message-more:not(:hover, :focus-visible) svg:not(.saved-mark) { visibility: hidden; }
+  .transcript .message-more:not(:hover, :focus-visible) svg:not(.saved-mark, .delivery-check) { visibility: hidden; }
   .transcript .report-card .report-toggle { min-height: 32px; }
 }
 
