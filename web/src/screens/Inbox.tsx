@@ -78,7 +78,6 @@ function touchOrder() {
 export function Inbox({ filter, view }: { filter: string | null; view: InboxView }) {
   const threads = useStore((s) => s.threads);
   const pending = useStore((s) => s.pending);
-  const counts = useStore((s) => s.counts);
   const inboxLoaded = useStore((s) => s.inboxLoaded);
   const inboxProblem = useStore(s => s.inboxProblem);
   const fromSnapshot = useStore((s) => s.fromSnapshot);
@@ -99,6 +98,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     navigate("/search", { searchQuery: term });
   };
   const wide = useWideLayout();
+  const brand = useRef<HTMLSpanElement>(null);
   const [quickSearch, setQuickSearch] = useState(false);
   const [revealQuestions, setRevealQuestions] = useState(false);
   const hasAnswerDraft = useStore(s => s.pending.some(q => {
@@ -289,21 +289,6 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     else toast("These threads are no longer available.", "info");
   };
 
-  const summary = useMemo(() => {
-    const parts: string[] = [];
-    // The same source as the "Needs you" section below, so the two agree.
-    if (pending.length > 0)
-      parts.push(
-        `${pending.length} need${pending.length === 1 ? "s" : ""} you`,
-      );
-    if (counts.unread_threads > 0)
-      parts.push(`${counts.unread_threads} unread`);
-    // Working means working: an agent waiting on the user is not counted.
-    const working = all.filter((t) => !t.archived_at && isWorking(t, now)).length;
-    if (working > 0) parts.push(`${working} working`);
-    return parts.join(" · ");
-  }, [counts, pending, all, now]);
-
   const toggleRemote = () =>
     updatePreference("remote_mode", !remote.on)
       .then(saved => saved &&
@@ -343,13 +328,9 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     <div className={`page inbox${pending.length > 0 && showThreads ? " with-questions" : ""}`}>
       <TopBar
         big
-        title={<><img src="/icons/icon-192.png" width="28" height="28" alt="" />Finalechat</>}
-        subtitle={
-          summary &&
-          !(inboxLoaded && tab === "active" && list.length === 0 && !searching)
-            ? summary
-            : undefined
-        }
+        title={<><img src="/icons/icon-192.png" width="36" height="36" alt="" /><span ref={brand} tabIndex={-1}>Finalechat</span></>}
+        subtitle={<InboxSummary questions={pending.length} unread={viewCounts.unread} working={viewCounts.working}
+          onReturn={() => brand.current?.focus({ preventScroll: true })} />}
         right={
           <>
             <button
@@ -365,12 +346,12 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               }
               onClick={toggleRemote}
             >
-              <span className="dot" />
+              <span className="remote-indicator" aria-hidden />
               {remote.saving ? "Saving…" : remote.on ? "Remote on" : "Remote off"}
             </button>
             {start && (
               <button type="button" className="icon-btn new-session" aria-label="New session" title="Start a new agent session" onClick={() => navigate(start)}>
-                <IconPlus />
+                <IconPlus aria-hidden /><span>New session</span>
               </button>
             )}
             <Link href="/settings" className="icon-btn" aria-label="Settings">
@@ -719,6 +700,40 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         />
       )}
     </div>
+  );
+}
+
+// Use the same counts as the filters, including waiting questions in
+// Unread. The app badge counts only unmuted threads across all pages.
+function InboxSummary({ questions, unread, working, onReturn }: {
+  questions: number; unread: number; working: number; onReturn: () => void;
+}) {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const update = () => setAway(window.scrollY > 128);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+  if (away) {
+    return (
+      <button type="button" className="inbox-to-top" onClick={() => {
+        // The button disappears as we scroll. Keep the next Tab at the top.
+        onReturn();
+        const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
+      }}>
+        <IconChevron aria-hidden /> Back to top
+      </button>
+    );
+  }
+  if (!questions && !unread && !working) return null;
+  return (
+    <span className="inbox-summary">
+      {questions > 0 && <span className="questions">{questions} question{questions === 1 ? "" : "s"}</span>}
+      {unread > 0 && <span>{unread} unread</span>}
+      {working > 0 && <span className="working">{working} working</span>}
+    </span>
   );
 }
 

@@ -179,9 +179,34 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 /* Put questions alongside the inbox when both columns can stay readable.
    Keep their DOM order (and unfinished answers) across size changes. */
 .inbox .topbar-inner { max-width: none; min-height: 64px; height: auto; }
-.inbox .topbar-title h1 { display: flex; gap: 9px; align-items: center; font-size: 21px; }
-.inbox .topbar-title img { border-radius: 8px; }
-.inbox .new-session { color: var(--accent); background: var(--accent-soft); }
+.inbox .topbar-title { position: relative; container-type: inline-size; min-height: 50px; }
+.inbox .topbar-title h1 { font-size: 20px; font-weight: 720; line-height: 1.3; }
+.inbox .topbar-title img { display: none; position: absolute; left: 5px; top: calc(50% - 18px); border-radius: 10px; }
+@container (min-width: 147px) {
+  .inbox .topbar-title h1, .inbox .topbar-title .sub { padding-left: 45px; }
+  .inbox .topbar-title img { display: block; }
+}
+/* Only show complete counts. The same controls can share the header with
+   an online session starter, so viewport width alone can't predict space. */
+.inbox-summary { display: flex; flex-wrap: wrap; gap: 0 14px; height: 18px; line-height: 18px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.inbox-summary > span { position: relative; font-weight: 550; }
+.inbox-summary > span + span::before { content: ""; position: absolute; top: 8px; left: -8px; border-radius: 50%; background: var(--text-3); width: 2px; height: 2px; }
+.inbox-summary .questions { color: var(--amber-text); }
+.inbox-summary .working { color: var(--green-text); }
+.inbox-to-top { display: flex; align-items: center; gap: 3px; line-height: 18px; color: var(--accent-strong); font-weight: 650; }
+.inbox-to-top svg { transform: rotate(-90deg); width: 14px; height: 14px; }
+.inbox-to-top::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.inbox-to-top:hover::after { background: var(--accent-soft); }
+.inbox-to-top:focus-visible { outline: none; }
+.inbox-to-top:focus-visible::after { outline: 2px solid var(--accent); }
+.inbox .new-session { color: var(--accent-strong); background: var(--accent-soft); }
+.inbox .new-session span { display: none; }
+@media (min-width: 630px) {
+  .inbox .new-session { gap: 5px; width: auto; padding-inline: 12px 15px; font-size: 14px; font-weight: 650; background: var(--accent); color: var(--accent-text); }
+  .inbox .new-session span { display: inline; }
+  .inbox .new-session svg { width: 18px; height: 18px; }
+  .inbox .new-session:hover { background: var(--accent-strong); }
+}
 .inbox-columns { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .inbox-threads { min-width: 0; container-type: inline-size; }
 .inbox-questions { min-width: 0; }
@@ -216,9 +241,9 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 }
 @media (max-width: 520px) {
   .inbox .topbar-inner { gap: 4px; }
-  .inbox .topbar-title img, .inbox-tools .select-toggle .label { display: none; }
+  .inbox-tools .select-toggle .label { display: none; }
   .inbox .topbar-big .sub { font-size: 12px; }
-  .inbox .remote-chip { font-size: 12px; padding: 7px 8px; }
+  .inbox .remote-chip { font-size: 12px; padding: 7px 6px; }
   .inbox-tools .select-toggle { min-width: 44px; }
 }
 
@@ -847,10 +872,17 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .status-strip { display: flex; width: 100%; justify-content: center; align-items: center; gap: 14px; font-size: 13px; min-height: 40px; padding: 4px 10px; background: var(--amber-soft); color: var(--amber-text); font-weight: 600; }
 .status-strip span { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
 .status-strip svg { width: 15px; height: 15px; }
-.remote-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); }
-.remote-chip.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-.remote-chip .dot { width: 8px; height: 8px; background: var(--border-strong); }
-.remote-chip.on .dot { background: currentColor; }
+.remote-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.remote-chip:hover { background: var(--surface); }
+.remote-chip.on { color: var(--accent-strong); }
+.remote-indicator { width: 23px; height: 14px; border-radius: 999px; padding: 2px; background: var(--text-3); }
+.remote-indicator::before { content: ""; display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); transition: transform .18s var(--ease); }
+.remote-chip.on .remote-indicator { background: currentColor; }
+.remote-chip.on .remote-indicator::before { transform: translateX(9px); }
+@media (max-width: 345px) {
+  .inbox .topbar-inner { padding-inline: 6px; gap: 2px; }
+  .inbox .remote-chip { gap: 4px; padding-inline: 4px; }
+}
 
 .skeleton { background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 10px; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
@@ -860,7 +892,11 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  /* A tiny positive duration on every element makes even layout changes
+     transition for one frame, including text wrapping on rotation. */
+  *, *::before, *::after { animation: none !important; transition-duration: 0s !important; transition-delay: 0s !important; }
+  /* The viewer releases its off-screen slides on transitionend. */
+  .viewer-track { transition-duration: .01ms !important; }
   .act-dots i { opacity: 0.7; }
 }
 

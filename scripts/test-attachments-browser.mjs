@@ -34,6 +34,7 @@ const messages = [1, 3, 8, 2].map((count, i) => ({
 try {
   for (const [width, height] of [[320, 680], [820, 1180], [1280, 900]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 900, serviceWorkers: 'block' });
+    if (width === 820) await page.emulateMedia({ reducedMotion: 'reduce' });
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => {
@@ -73,6 +74,14 @@ try {
     assert.equal(await position.innerText(), '1 / 8');
     await page.keyboard.press('ArrowRight');
     assert.equal(await position.innerText(), '2 / 8');
+    if (width === 820) {
+      // Even without visible motion, advancing across the strip must
+      // release previously visible slides after the transition.
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(() => document.querySelectorAll('.viewer-slide').length === 3);
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForFunction(() => document.querySelectorAll('.viewer-slide').length === 3);
+    }
     await button('Zoom in').click();
     assert.equal(await scale.innerText(), '150%');
     await button('Compare images').click();

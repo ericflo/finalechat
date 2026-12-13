@@ -66,7 +66,7 @@ try {
     let threads = makeThreads();
     let lists = 0;
     const bulkWrites = [];
-    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: name === 'phone', deviceScaleFactor: 1, serviceWorkers: 'block' });
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.route('**/*', async (route) => {
@@ -536,6 +536,49 @@ try {
       }));
       assert.deepEqual(visible, Array(6).fill('staging'), 'visible matches at ' + w);
       await page.screenshot({path: path.join(shots, w + '-matches.png'), fullPage: true, animations: 'disabled'});
+    }
+    // Give the sticky header every control, then leave the filters far
+    // behind. Returning should preserve work and place Tab at the top.
+    const connector = { id: 'dev', name: 'Development', provider: 'eagent', state: 'active', online: true, last_seen_at: ago(0) };
+    const resource = { id: 'dev', label: 'Development', scope: 'project', descriptor: { actions: [{ operation: 'session.start' }] }, snapshot: { context: '/home/dev' } };
+    await page.route('**/api/v1/connectors', route => route.fulfill({ json: { connectors: [connector] } }));
+    await page.route('**/api/v1/connectors/dev', route => route.fulfill({ json: { connector, online: true, resources: [resource] } }));
+    threads = [...makeThreads(), ...Array.from({ length: 30 }, (_, i) => thread('extra' + i, 'Build ' + (500 - i), { preview: 'Checks passed.', last_activity_at: ago(i + 60) }))];
+    await page.emulateMedia({ colorScheme: name === 'tablet' ? 'dark' : 'light', reducedMotion: name === 'phone' ? 'reduce' : 'no-preference' });
+    await page.goto(base + '/');
+    await row('Build 500').waitFor();
+    await page.locator('.topbar .new-session').waitFor();
+    const summary = page.locator('.inbox-summary');
+    assert.equal(await summary.getByText('2 unread').count(), 1);
+    assert.equal(await chip('Unread').locator('.n').textContent(), '2');
+    await answer.fill('Review the release notes before shipping.');
+    for (const w of name === 'phone' ? [320, width] : [width]) {
+      await page.setViewportSize({ width: w, height });
+      const header = await page.locator('.topbar h1').evaluate(el => ({
+        wordmark: el.querySelector('span').getBoundingClientRect().right,
+        edge: el.getBoundingClientRect().right,
+        client: el.clientWidth,
+        width: el.scrollWidth,
+      }));
+      assert.ok(header.wordmark <= header.edge && header.width <= header.client, JSON.stringify(header));
+      assert.ok(await summary.evaluate(el => el.firstChild.getBoundingClientRect().right <= el.getBoundingClientRect().right));
+      await page.waitForFunction(() => {
+        const field = document.querySelector('.q-free textarea');
+        return field.scrollHeight <= field.clientHeight + 1;
+      });
+      await page.screenshot({ path: path.join(shots, w + '-header.png'), animations: 'disabled' });
+      await page.evaluate(() => window.scrollTo(0, 850));
+      const jump = page.getByRole('button', { name: 'Back to top' });
+      await jump.waitFor();
+      await page.screenshot({ path: path.join(shots, w + '-return.png'), animations: 'disabled' });
+      if (name === 'desktop') await jump.press('Enter');
+      else if (name === 'phone') await page.touchscreen.tap(45, 22);
+      else await jump.click();
+      await page.waitForFunction(() => window.scrollY === 0);
+      assert.equal(await answer.inputValue(), 'Review the release notes before shipping.');
+      await jump.waitFor({ state: 'detached' });
+      await page.keyboard.press('Tab');
+      assert.ok(await page.locator('.remote-chip').evaluate(el => el === document.activeElement));
     }
     await page.close();
   }
