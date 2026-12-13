@@ -171,6 +171,7 @@ export const api = {
   subscribePush: (sub: PushSubscriptionJSON) => request<{ subscription: PushSubscriptionInfo }>("POST", `${base}/push/subscriptions`, sub),
   unsubscribePush: (endpoint: string) => request<{ ok: true }>("DELETE", `${base}/push/subscriptions`, { endpoint }),
   listPushSubscriptions: () => request<{ subscriptions: PushSubscriptionInfo[] }>("GET", `${base}/push/subscriptions`),
+  testPushDevice: (id: string) => request<{ ok: true; devices: number }>("POST", `${base}/push/subscriptions/${encodeURIComponent(id)}/test`, {}),
   testPush: () => request<{ ok: true; devices: number }>("POST", `${base}/push/test`, {}),
 
   messenger: () => request<MessengerStatus>("GET", `${base}/messenger`),

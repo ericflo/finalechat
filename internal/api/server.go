@@ -236,6 +236,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /api/v1/push/subscriptions", s.sessionOnly(s.handleListSubscriptions))
 	authed.HandleFunc("POST /api/v1/push/subscriptions", s.sessionOnly(s.handleSubscribe))
 	authed.HandleFunc("DELETE /api/v1/push/subscriptions", s.sessionOnly(s.handleUnsubscribe))
+	authed.HandleFunc("POST /api/v1/push/subscriptions/{id}/test", s.sessionOnly(s.handlePushTest))
 	authed.HandleFunc("POST /api/v1/push/test", s.sessionOnly(s.handlePushTest))
 
 	// Linking Messenger grants the app's authority to a chat, so only the

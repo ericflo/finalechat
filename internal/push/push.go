@@ -80,6 +80,16 @@ func (s *Sender) PublicKey() string { return s.publicKey }
 // Send delivers a notification to every subscription of the user. Delivery
 // happens in the background; the call returns immediately.
 func (s *Sender) Send(userID uuid.UUID, n Notification) {
+	s.queue(userID, nil, n)
+}
+
+// SendToDevice queues a notification for only the named subscription.
+// Recheck ownership at delivery, even if the caller already checked it.
+func (s *Sender) SendToDevice(userID, subscriptionID uuid.UUID, n Notification) {
+	s.queue(userID, &subscriptionID, n)
+}
+
+func (s *Sender) queue(userID uuid.UUID, only *uuid.UUID, n Notification) {
 	if !s.enabled {
 		return
 	}
@@ -109,6 +119,9 @@ func (s *Sender) Send(userID uuid.UUID, n Notification) {
 		}
 		var wg sync.WaitGroup
 		for _, sub := range subs {
+			if only != nil && sub.ID != *only {
+				continue
+			}
 			wg.Add(1)
 			go func(sub *store.PushSubscription) {
 				defer wg.Done()

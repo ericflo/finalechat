@@ -661,11 +661,6 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .toggle.on { background: var(--accent); }
 .toggle.on::after { transform: translateX(20px); }
 .toggle:disabled { opacity: 0.5; }
-.device-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); }
-.device-row .name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.device-row .meta { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-.device-row .meta.bad { color: var(--red); }
-
 .snippet-wrap { position: relative; margin-top: 8px; }
 .snippet { margin: 0; background: var(--code-bg); color: var(--code-text); padding: 12px 44px 12px 14px; border-radius: 12px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; white-space: pre; overflow-x: auto; -webkit-overflow-scrolling: touch; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), rgba(0,0,0,0.25)); mask-image: linear-gradient(to right, #000 calc(100% - 44px), rgba(0,0,0,0.25)); }
 .snippet-wrap .copy { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #cfcfe0; background: rgba(255,255,255,0.12); }

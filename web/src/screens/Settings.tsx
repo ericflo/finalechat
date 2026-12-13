@@ -2,13 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
 import { IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconPhone, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
+import { NotificationDevices } from "../components/NotificationDevices";
 import { AppearancePicker } from "../components/AppearancePicker";
 import { TopBar } from "../components/TopBar";
-import { currentPushEndpoint, getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
+import { getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
 import { navigate } from "../lib/router";
 import { accountDeleted, setUser, signOut, toast, updateSettings, useStore } from "../lib/store";
 import { relativeTime } from "../lib/time";
-import type { Me, MessengerStatus, PushSubscriptionInfo } from "../lib/types";
+import type { Me, MessengerStatus } from "../lib/types";
 import { ConnectorsCard } from "./Connectors";
 
 import "./settings.css";
@@ -165,6 +166,7 @@ function notificationHint(enabled: boolean, push: PushState | null) {
 function GeneralSettings() {
   const settings = useStore((s) => s.settings);
   const pushEnabled = useStore((s) => s.pushEnabled);
+  const [changing, setChanging] = useState(false);
   const [push, setPush] = useState<PushState | null>(null);
 
   useEffect(() => {
@@ -172,6 +174,7 @@ function GeneralSettings() {
   }, []);
 
   const enable = async () => {
+    setChanging(true);
     try {
       const st = await subscribeToPush();
       setPush(st);
@@ -179,23 +182,20 @@ function GeneralSettings() {
       else if (st === "denied") toast("Notifications are blocked for this site. Allow them in your browser or system settings.", "error");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not enable notifications", "error");
+    } finally {
+      setChanging(false);
     }
   };
   const disable = async () => {
+    setChanging(true);
     try {
       const state = await unsubscribeFromPush();
       setPush(state);
       if (state === "unsubscribed") toast("Notifications off on this device");
     } catch {
       toast("Could not turn off notifications. Please try again.", "error");
-    }
-  };
-  const test = async () => {
-    try {
-      const r = await api.testPush();
-      toast(`Test sent to ${r.devices} device${r.devices === 1 ? "" : "s"}`, "success");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not send a test", "error");
+    } finally {
+      setChanging(false);
     }
   };
 
@@ -216,23 +216,12 @@ function GeneralSettings() {
                 void getPushState().then(setPush);
               }}>Retry</button>
             ) : push === "subscribed" ? (
-              <Toggle on onChange={disable} label="Push notifications" />
+              <Toggle on disabled={changing} onChange={disable} label="Push notifications" />
             ) : (
-              <Toggle on={false} disabled={!pushEnabled || (isIOS() && !isStandalone()) || push === "unsupported" || push === "denied" || push === "insecure" || push === null} onChange={enable} label="Push notifications" />
+              <Toggle on={false} disabled={changing || !pushEnabled || (isIOS() && !isStandalone()) || push === "unsupported" || push === "denied" || push === "insecure" || push === null} onChange={enable} label="Push notifications" />
             )}
           </div>
         </div>
-        {push === "subscribed" && (
-          <div className="setting">
-            <div>
-              <div className="label">Send a test</div>
-              <div className="desc">Send a test notification to every subscribed device.</div>
-            </div>
-            <button type="button" className="btn small" onClick={test}>
-              Test
-            </button>
-          </div>
-        )}
         <div className="setting">
           <div>
             <div className="label">Notify for every message</div>
@@ -241,6 +230,8 @@ function GeneralSettings() {
           <Toggle on={settings.notify_all_messages} onChange={(v) => updateSettings({ notify_all_messages: v }).catch((e) => toast(e.message, "error"))} label="Notify for every message" />
         </div>
       </div>
+
+      {pushEnabled && <NotificationDevices push={push} changing={changing} onDisable={disable} />}
 
       <h2 className="section-title">Agent replies</h2>
       <div className="card settings-list">
@@ -253,62 +244,7 @@ function GeneralSettings() {
         </div>
       </div>
 
-      {pushEnabled && <DevicesCard push={push} />}
-
       <MessengerCard />
-    </>
-  );
-}
-
-/** Every device registered for notifications, with its delivery health. */
-function DevicesCard({ push }: { push: PushState | null }) {
-  const [devices, setDevices] = useState<PushSubscriptionInfo[] | null>(null);
-  const [mine, setMine] = useState<string | null>(null);
-  useEffect(() => {
-    api
-      .listPushSubscriptions()
-      .then((r) => setDevices(r.subscriptions))
-      .catch(() => setDevices([]));
-    void currentPushEndpoint().then(setMine);
-  }, [push]);
-  if (devices === null || devices.length === 0) return null;
-  const remove = async (d: PushSubscriptionInfo) => {
-    try {
-      await api.unsubscribePush(d.endpoint);
-      setDevices((cur) => (cur ?? []).filter((x) => x.id !== d.id));
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not remove", "error");
-    }
-  };
-  return (
-    <>
-      <h2 className="section-title">Devices</h2>
-      <div className="card settings-list">
-        {devices.map((d) => {
-          const failing = d.failure_count > 0;
-          return (
-            <div key={d.id} className="device-row">
-              <div>
-                <div className="name">
-                  <IconPhone style={{ width: 16, height: 16, color: "var(--text-3)" }} />
-                  {describeDevice(d.user_agent)}
-                  {d.endpoint === mine && <span className="pill accent">This device</span>}
-                </div>
-                <div className={`meta ${failing ? "bad" : ""}`}>
-                  {failing
-                    ? `${d.failure_count} failed deliver${d.failure_count === 1 ? "y" : "ies"} since the last success`
-                    : d.last_success_at
-                      ? `Last delivered ${relativeTime(d.last_success_at)}`
-                      : `Registered ${relativeTime(d.created_at)} · nothing delivered yet`}
-                </div>
-              </div>
-              <button type="button" className="icon-btn" aria-label="Remove device" onClick={() => remove(d)}>
-                <IconTrash />
-              </button>
-            </div>
-          );
-        })}
-      </div>
     </>
   );
 }
@@ -431,16 +367,6 @@ function MessengerCard() {
       )}
     </>
   );
-}
-
-function describeDevice(ua: string): string {
-  if (/iPhone/.test(ua)) return "iPhone";
-  if (/iPad/.test(ua)) return "iPad";
-  if (/Android/.test(ua)) return "Android";
-  if (/Macintosh/.test(ua)) return "Mac";
-  if (/Windows/.test(ua)) return "Windows";
-  if (/Linux/.test(ua)) return "Linux";
-  return "Device";
 }
 
 function AccountCard() {

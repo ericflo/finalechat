@@ -1164,6 +1164,13 @@ same endpoint updates it. `503 push_disabled` when push is not configured.
 
 `{"endpoint": "https://…"}` removes that device. Returns `{"ok": true}`.
 
+### POST /push/subscriptions/{id}/test
+
+Queues a test for one device from `GET /push/subscriptions`. Requires the
+browser session. Returns `202 {"ok": true, "devices": 1}` when queued,
+`404 not_found` for an unknown subscription, or `503 push_disabled`.
+The response confirms queueing. Refresh the list to check delivery.
+
 ### POST /push/test
 
 Sends a test notification to every subscribed device. Returns `202 {"ok":

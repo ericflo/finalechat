@@ -122,6 +122,9 @@ func (s *Server) handleListSubscriptions(w http.ResponseWriter, r *http.Request)
 }
 
 // POST /api/v1/push/test
+// POST /api/v1/push/subscriptions/{id}/test
+// A distinct route keeps a single-device test from broadcasting if the
+// client reaches an older replica during a rolling deploy.
 func (s *Server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if !s.push.Enabled() {
@@ -133,16 +136,33 @@ func (s *Server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if len(subs) == 0 {
-		writeError(w, &apiError{Status: http.StatusConflict, Code: "no_subscriptions", Message: "This account has no devices subscribed to notifications yet."})
-		return
-	}
-	s.push.Send(p.user.ID, push.Notification{
+	notification := push.Notification{
 		Type:  "test",
 		Title: "Finalechat is connected",
 		Body:  "This is what a notification from an agent looks like.",
 		URL:   s.cfg.BaseURL + "/",
 		Tag:   "test",
-	})
+	}
+	if raw := r.PathValue("id"); raw != "" {
+		id, err := parseUUID(raw)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		for _, sub := range subs {
+			if sub.ID == id {
+				s.push.SendToDevice(p.user.ID, id, notification)
+				writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "devices": 1})
+				return
+			}
+		}
+		writeError(w, store.ErrNotFound)
+		return
+	}
+	if len(subs) == 0 {
+		writeError(w, &apiError{Status: http.StatusConflict, Code: "no_subscriptions", Message: "This account has no devices subscribed to notifications yet."})
+		return
+	}
+	s.push.Send(p.user.ID, notification)
 	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "devices": len(subs)})
 }

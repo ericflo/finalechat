@@ -1,0 +1,32 @@
+.device-tools, .device-actions, .device-info .name, .device-info .meta { display: flex; gap: 6px; align-items: center; }
+.device-tools { margin: 16px 0 5px; }
+.device-tools .section-title { flex: 1; margin: 0 4px; }
+.device-tools .btn, .device-actions .btn { color: var(--accent-strong); border-color: transparent; min-height: 38px; white-space: nowrap; }
+.device-tools .btn { background: transparent; }
+.device-actions .btn { background: var(--accent-soft); }
+.device-tools .btn:hover, .device-actions .btn:hover { border-color: var(--accent); }
+.device-row {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px;
+  align-items: center; padding: 14px 12px; border-top: 1px solid var(--border);
+}
+.device-icon { border-radius: 12px; background: var(--surface-2); color: var(--text-2); height: 38px; display: grid; place-items: center; }
+.device-icon svg { width: 20px; height: 20px; }
+.device-info .name { font-size: 15px; font-weight: 600; flex-wrap: wrap; line-height: 1.25; }
+.device-info .meta { font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.device-info .meta.bad { color: var(--amber-text); }
+.device-info .meta svg { width: 15px; height: 15px; flex: none; }
+.device-actions .icon-btn svg, .device-tools .icon-btn svg { width: 18px; height: 18px; }
+.device-hint { font-size: 13px; line-height: 1.5; margin: 8px 4px 0; color: var(--text-2); }
+.device-error { display: flex; align-items: center; justify-content: space-between; padding: 14px; gap: 10px; color: var(--text-2); font-size: 14px; }
+@media (max-width: 520px) {
+  .device-row { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; }
+  .device-icon { height: 32px; border-radius: 10px; }
+  .device-info .name { font-size: 14px; }
+  .device-info .meta { font-size: 12.5px; }
+  .device-actions { gap: 2px; margin-right: -6px; }
+  .device-actions .btn, .device-tools .btn { font-size: 13px; padding: 0 9px; }
+}
+@media (max-width: 360px) {
+  .device-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .device-icon { display: none; }
+}

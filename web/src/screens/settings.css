@@ -18,7 +18,7 @@
   scroll-margin-top: calc(var(--topbar-h, var(--header-h)) + var(--settings-nav) + 8px);
 }
 .settings-content > .section-title { color: var(--text-2); }
-.settings-content .setting, .settings-content .device-row { grid-template-columns: minmax(0, 1fr) auto; }
+.settings-content .setting { grid-template-columns: minmax(0, 1fr) auto; }
 .settings-content .setting.stack { grid-template-columns: minmax(0, 1fr); }
 .settings-content .label { display: flex; gap: 8px; align-items: center; }
 .settings-content .label svg { height: 18px; width: 18px; color: var(--text-3); flex: none; }

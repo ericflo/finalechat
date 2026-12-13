@@ -63,6 +63,9 @@ export const IconQuestion = (p: P) => (
 export const IconBolt = (p: P) => (
   <svg {...base} {...p}><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" /></svg>
 );
+export const IconMonitor = (p: P) => (
+  <svg {...base} {...p}><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M12 17v4m-4 0h8" /></svg>
+);
 export const IconPhone = (p: P) => (
   <svg {...base} {...p}><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>
 );

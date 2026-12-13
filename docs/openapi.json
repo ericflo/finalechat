@@ -3407,6 +3407,84 @@
         }
       }
     },
+    "/push/subscriptions/{id}/test": {
+      "post": {
+        "tags": [
+          "Push"
+        ],
+        "summary": "Queue a test notification for one subscribed device",
+        "description": "Requires a browser session. Acceptance confirms queueing. Refresh the device list to check delivery.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "devices": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "devices"
+                  ]
+                },
+                "example": {
+                  "ok": true,
+                  "devices": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subscription not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/push/test": {
       "post": {
         "tags": [
