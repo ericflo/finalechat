@@ -8,7 +8,7 @@ const threshold = 64;
 
 /** One gesture handler for the whole transcript, including older pages.
  * Let the browser own scroll, text selection, pinch and edge navigation. */
-export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement | null>; onReply?: (quote: string) => void }) {
+export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement | null>; onReply?: (quote: string, messageId: string) => void }) {
   const cue = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const root = list.current;
@@ -72,7 +72,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
           // reply button and manages its own sample quote.
           if (onReply) {
             const quote = messageQuote(reply, "");
-            if (quote) onReply(quote);
+            if (quote && reply.dataset.reply) onReply(quote, reply.dataset.reply);
           } else reply.click();
         }
       };

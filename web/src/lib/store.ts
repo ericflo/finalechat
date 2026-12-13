@@ -28,6 +28,7 @@ export type ThreadLoad = "ok" | "missing" | "error";
 export interface ReplyDraft {
   text: string;
   quote: string;
+  replyTo?: string;
   route: EagentRoute | null;
   revision: number;
   attempt?: ReplyAttempt;
@@ -118,9 +119,9 @@ function readSnapshot(): Snapshot | null {
 }
 
 function readDrafts(owner: string): Record<string, ReplyDraft> {
-  const { replies, legacy } = readReplies(owner);
+  const { replies, legacy, quotes } = readReplies(owner);
   legacyDrafts = legacy;
-  return Object.fromEntries(Array.from(replies, ([id, text]) => [id, { ...emptyReply, text }]));
+  return Object.fromEntries(Array.from(replies, ([id, text]) => [id, { ...emptyReply, text, ...quotes.get(id) }]));
 }
 
 // Only hydrate the cached inbox after resolving the account. Until then
@@ -879,15 +880,15 @@ export class AlreadyPostedError extends Error {
   }
 }
 
-export async function sendMessage(threadId: string, body: string, attachments: string[] = [], clientKey?: string, routing?: MessageRouting): Promise<void> {
+export async function sendMessage(threadId: string, body: string, attachments: string[] = [], clientKey?: string, routing?: MessageRouting, replyTo?: string): Promise<void> {
   const source = rest();
-  const res = await api.sendMessage(threadId, body, attachments, clientKey, routing);
+  const res = await api.sendMessage(threadId, body, attachments, clientKey, routing, replyTo);
   if (source.session !== session) return;
   appendMessage(res.message);
   upsertThreads([res.thread], source);
   // A replay of an earlier post: if what was typed differs, the server holds
   // the old text and this send must not look like a success.
-  if (res.created === false && res.message.body !== body) throw new AlreadyPostedError();
+  if (res.created === false && (res.message.body !== body || res.message.meta["finalechat.reply_to"] !== replyTo)) throw new AlreadyPostedError();
 }
 
 // Redelivery makes a separate message. It never borrows the composer's
@@ -1196,17 +1197,19 @@ export function setQuestionDraft(id: string, draft: QuestionDraft | null) {
   set({ questionDrafts });
 }
 
-// Persist only editable Markdown. Routing, quote presentation, in-flight
+// Persist editable Markdown and its quote link. Routing, in-flight
 // sends and retry keys are shared within the tab across thread switches.
 export function saveReplyText(threadId: string) {
   if (!state.user || !state.threads[threadId]) return;
-  storeReply(state.user.id, threadId, state.drafts[threadId]?.text ?? "");
+  const draft = state.drafts[threadId];
+  storeReply(state.user.id, threadId, draft?.text ?? "", draft);
 }
 
 export function editReply(threadId: string, patch: Partial<Omit<ReplyDraft, "revision">>) {
   const previous = state.drafts[threadId] ?? emptyReply;
   const next = { ...previous, ...patch };
-  if (patch.text !== undefined) next.revision++;
+  if (!next.quote) next.replyTo = undefined;
+  if (patch.text !== undefined || next.replyTo !== previous.replyTo) next.revision++;
   const drafts = { ...state.drafts };
   if (next.text || next.route || next.attempt) drafts[threadId] = next;
   else delete drafts[threadId];

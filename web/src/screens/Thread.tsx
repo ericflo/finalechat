@@ -1,5 +1,6 @@
 import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { OriginalMessage } from "../components/OriginalMessage";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
@@ -10,7 +11,7 @@ import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
 import { useReplyKeys } from "../lib/replyKeys";
 import { ReplyFailure } from "../components/ReplyFailure";
-import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib/reply";
+import { quotePrefix, replySummary, retryState, type LinkedQuote, type ReplyAttempt } from "../lib/reply";
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
@@ -77,6 +78,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const optionsButton = useRef<HTMLButtonElement>(null);
   const [switching, setSwitching] = useState<"keyboard" | "pointer" | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [original, setOriginal] = useState<LinkedQuote | null>(null);
   const [jumpedTo, setJumpedTo] = useState<string>();
   const [index, setIndex] = useState<{ at: string; row?: string; days: boolean } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -427,7 +429,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
   const canJump = loaded && !!items.length && (hasOlder || !sameDay(items[0]!.at, items[items.length - 1]!.at) ||
     items.some(it => it.kind === "message" && (it.m.sender === "user" || it.m.meta.kind === "relay_report" || it.m.importance === "important")));
-  const jumpToPrompt = useCallback((messageId: string) => {
+  const jumpToMessage = useCallback((messageId: string) => {
     const list = listRef.current;
     if (!list || !document.getElementById("message-" + messageId)) return;
     flushSync(() => setJumpedTo(messageId));
@@ -492,11 +494,15 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const relayTarget = relay?.target || relay?.agent || relay?.name || "";
   const retryReceipt = useCallback((m: Message) => retryRelayMessage(m, relayTarget), [relayTarget]);
   const reuseText = useCallback((text: string) => composer.current?.reuse(text), []);
-  const quoteReply = useCallback((line: string) => composer.current?.quote(line), []);
+  const quoteReply = useCallback((line: string, messageId: string) => composer.current?.quote(line, messageId), []);
   const openViewer = useCallback((items: Attachment[], index: number) => setViewing({ items, index }), []);
 
-  const goToFileMessage = (message: string) => {
-    setFilesOpen(false);
+  const showInThread = (message: string) => {
+    flushSync(() => {
+      setOriginal(null);
+      setFilesOpen(false);
+      setJumpedTo(message);
+    });
     if (finding) closeFind();
     // A visible message is already available offline. Older messages use
     // the same standalone view as a deep link from a notification.
@@ -592,7 +598,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           <>
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
             {filesLink}
-            <FindButton button={findButton} items={items} finding={finding} onJump={jumpToPrompt}
+            <FindButton button={findButton} items={items} finding={finding} onJump={jumpToMessage}
               onIndex={canJump ? openIndex : undefined} onClick={() => finding ? closeFind() : setSearchThread(id)} />
             <button type="button" className="icon-btn" aria-label="Settings" title="Thread settings" onClick={() => navigate(`/t/${id}?panel=settings`)}><IconSettings aria-hidden="true" /></button>
             <button ref={optionsButton} type="button" className="icon-btn" aria-label="Thread options" onClick={() => setMenu(true)}><IconMore /></button>
@@ -630,7 +636,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
               }}
               render={(m, selected) => (
                 <MessageBubble transcriptAgent={transcriptAgent} key={m.id} m={m} grouped={false} showMeta searchHit={selected}
-                  inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} onReply={quoteReply} />
+                  inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} onQuote={setOriginal} onReply={quoteReply} />
               )}
             />
           )}
@@ -678,7 +684,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
                     )}
                   </div>
                 )}
-                {it.kind === "message" ? <MessageBubble transcriptAgent={transcriptAgent} m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id || jumpedTo === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={retried.has(it.m.id) ? "retried" : receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
+                {it.kind === "message" ? <MessageBubble transcriptAgent={transcriptAgent} m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id || jumpedTo === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={retried.has(it.m.id) ? "retried" : receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onQuote={setOriginal} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
               </div>
             );
           })}
@@ -686,9 +692,10 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
-      {loaded && !finding && <PromptNavigation items={items} list={listRef} onJump={jumpToPrompt} />}
+      {loaded && !finding && <PromptNavigation items={items} list={listRef} onJump={jumpToMessage} />}
       <SwipeBack list={listRef} to={backTo} />
       <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
+      {original && <OriginalMessage thread={id} source={original} onJump={showInThread} onClose={() => setOriginal(null)} />}
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}
       {index && <ThreadIndex list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined}
         loading={loadingOlder} reading={index} onClose={messageId => { setJumpedTo(messageId); setIndex(null); }} />}
@@ -708,7 +715,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       {stopOpen && stoppable && <StopSessionSheet session={stoppable} archive={stopOpen === "archive"} onClose={() => setStopOpen(false)} onArchived={() => { if (window.location.pathname === `/t/${id}`) goBack("/"); }} />}
       {viewing && <ImageViewer items={viewing.items} index={viewing.index} onClose={() => setViewing(null)} />}
 
-      {filesOpen && <ThreadFiles thread={id} title={title} onClose={() => setFilesOpen(false)} onMessage={goToFileMessage} />}
+      {filesOpen && <ThreadFiles thread={id} title={title} onClose={() => setFilesOpen(false)} onMessage={showInThread} />}
 
       {historyOpen && (
         <QuestionHistory questions={questions ?? []} onClose={() => setHistoryOpen(false)} onJump={q => {
@@ -794,7 +801,8 @@ type BubbleProps = {
   /** The host agent's name (the thread's agent), for receipts. */
   hostName?: string;
   onRetry?: (m: Message) => Promise<void>;
-  onReply?: (quote: string) => void;
+  onQuote: (quote: LinkedQuote) => void;
+  onReply?: (quote: string, messageId: string) => void;
   searchHit?: boolean;
 };
 
@@ -998,7 +1006,7 @@ function Receipt({ m, status, agent, host, onRetry }: {
   );
 }
 
-function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply, searchHit }: BubbleProps) {
+function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply, onQuote, searchHit }: BubbleProps) {
   const kind = typeof m.meta.kind === "string" ? m.meta.kind : "";
   const via = typeof m.meta.via === "string" ? m.meta.via : "";
   const attachments = m.attachments ?? [];
@@ -1019,7 +1027,7 @@ function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread
       {important && !author && !inline && <span className="important-chip">Important</span>}
       <div className={`bubble ${m.sender === "system" ? "" : "md"} ${hasMedia ? "has-media" : ""}`}>
         {important && inline && <span className="important-flag" role="img" aria-label="Important" title="Important"><IconBolt aria-hidden /></span>}
-        {hasBody && <MessageBody message={m} searchHit={searchHit} />}
+        {hasBody && <MessageBody message={m} searchHit={searchHit} onQuote={onQuote} />}
         {attachments.length > 0 && <AttachmentList items={attachments} onOpen={onOpen} />}
       </div>
       <MessageFooter m={m} author={author} quickActions showMeta={showMeta} inspectThread={inspectThread}
@@ -1080,7 +1088,7 @@ function SendingStatus({ recipient }: { recipient: string }) {
 }
 
 /** What the thread can ask of its composer. */
-type ComposerHandle = { quote: (line: string) => void; reuse: (text: string) => void };
+type ComposerHandle = { quote: (line: string, messageId: string) => void; reuse: (text: string) => void };
 
 function Composer({ navigation, threadId, ended, relay, host, onSending, onCommand, handle }: { navigation?: ReactNode; threadId: string; ended: boolean; relay: ThreadRelay | null; host: string; onSending: (sending: boolean) => void; onCommand: (command: string) => void; handle: React.MutableRefObject<ComposerHandle | null> }) {
   const attachmentsEnabled = useStore((s) => s.attachmentsEnabled);
@@ -1219,8 +1227,8 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
 
   useGrowingTextarea(ref, replyText);
 
-  const update = (value: string, nextQuote = quote) => {
-    editReply(threadId, { text: value, quote: nextQuote });
+  const update = (value: string, nextQuote = quote, replyTo = draft.replyTo) => {
+    editReply(threadId, { text: value, quote: nextQuote, replyTo });
     window.clearTimeout(draftTimer.current);
     draftTimer.current = window.setTimeout(flushDraft, 300);
   };
@@ -1266,8 +1274,8 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
         });
         focusReply();
       },
-      quote: (line) => {
-        update(quotePrefix(line) + replyText, line);
+      quote: (line, messageId) => {
+        update(quotePrefix(line) + replyText, line, messageId);
         focusReply();
       },
     };
@@ -1312,7 +1320,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
     attempt.target === (attempt.routing.route === "eagent" ? host : agentTarget);
   const routingFor = (delivery?: EagentDelivery | null): MessageRouting | undefined =>
     live && (!delivery || toAgent) ? { route: delivery ? "agent" : route, delivery: delivery ?? null } : undefined;
-  const retry = attempt?.error ? retryState(attempt, target, routingFor(attempt.routing?.delivery), text, uploads) : null;
+  const retry = attempt?.error ? retryState(attempt, target, routingFor(attempt.routing?.delivery), text, uploads, draft.replyTo) : null;
 
   const deliver = async (request: ReplyAttempt) => {
     // Reject a stale action or double tap before issuing another request.
@@ -1321,7 +1329,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
     editReply(threadId, { attempt: request });
     onSending(true);
     try {
-      await sendMessage(threadId, request.body, request.files.map(f => f.id), request.key, request.routing);
+      await sendMessage(threadId, request.body, request.files.map(f => f.id), request.key, request.routing, request.replyTo);
       confirmReply(threadId, request, draft);
       removeUploads(threadId, new Set(request.files.map(f => f.key)));
     } catch (e) {
@@ -1342,10 +1350,10 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
   const send = (delivery?: EagentDelivery) => {
     if (!canSend || (delivery && !toAgent)) return;
     const routing = routingFor(delivery);
-    const same = attempt && retryState(attempt, target, routing, text, uploads) === "same";
+    const same = attempt && retryState(attempt, target, routing, text, uploads, draft.replyTo) === "same";
     return deliver({
       key: same ? attempt.key : newKey(),
-      body: text.trim(), target, recipient: toAgent ? agent : host, routing,
+      body: text.trim(), replyTo: draft.replyTo, target, recipient: toAgent ? agent : host, routing,
       files: ready.map(u => ({ key: u.key, id: u.attachment!.id, name: u.file.name })),
       summary: replySummary(replyText, ready),
     });
@@ -1406,7 +1414,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
           <ReplyExtras threadId={threadId} quote={quote} uploads={uploads}
             onEdit={() => {
               // Editing moves the quoted text into the field before selecting it.
-              flushSync(() => editReply(threadId, { quote: "" }));
+              flushSync(() => update(text, ""));
               focusReply(2, 2 + quote.length);
             }}
             onRemove={() => { update(replyText, ""); focusReply(); }} />

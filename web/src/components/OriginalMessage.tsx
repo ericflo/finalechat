@@ -1,0 +1,137 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { api, APIError } from "../lib/api";
+import { renderMarkdown, renderText } from "../lib/markdown";
+import type { LinkedQuote } from "../lib/reply";
+import { getState, onMessageRemoved } from "../lib/store";
+import { fullDateTime } from "../lib/time";
+import type { Attachment, Message } from "../lib/types";
+import { AttachmentList, ImageViewer } from "./Attachments";
+import { Sheet, Spinner } from "./Common";
+import { IconChevron, IconClose } from "./Icons";
+import { useMarkdownActions } from "./MarkdownActions";
+import "./original-message.css";
+
+type Props = {
+  thread: string;
+  source: LinkedQuote;
+  onClose: () => void;
+  onJump: (id: string) => void;
+};
+
+function available(m: Message, thread: string, id: string) {
+  return !m.deleted && m.id === id && m.thread_id === thread && m.sender === "agent";
+}
+
+// Fetch an older source independently of history. A stale response must
+// never replace a removal event or appear over the next conversation.
+export function OriginalMessage({ thread, source, onClose, onJump }: Props) {
+  const { replyTo, quote } = source;
+  const [result, setResult] = useState<Message | "missing" | "error" | undefined>(
+    () => getState().messages[thread]?.find(m => available(m, thread, replyTo)),
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const unsubscribe = onMessageRemoved((owner, id) => {
+      if (owner !== thread || id !== replyTo) return;
+      controller.abort();
+      setResult("missing");
+    });
+    if (!result) {
+      void api.getMessage(replyTo, signal).then(({ message }) => {
+        if (!signal.aborted) setResult(available(message, thread, replyTo) ? message : "missing");
+      }).catch(error => {
+        if (!signal.aborted) setResult(error instanceof APIError && error.status === 404 ? "missing" : "error");
+      });
+    }
+    return () => { controller.abort(); unsubscribe(); };
+  }, [thread, replyTo, result]);
+
+  const message = typeof result === "object" ? result : undefined;
+  return (
+    <Sheet className="original-message" label="Original message" onClose={onClose}>
+      <div className="sheet-title">
+        <div>Original message
+          {message && <time dateTime={message.created_at}>{fullDateTime(message.created_at)}</time>}
+        </div>
+        <button className="icon-btn" type="button" aria-label="Close" onClick={onClose}><IconClose aria-hidden /></button>
+      </div>
+      {message ? (
+        <>
+          <OriginalContent message={message} quote={quote} />
+          <button className="original-jump" type="button" onClick={() => onJump(replyTo)}>
+            Show in thread <IconChevron aria-hidden />
+          </button>
+        </>
+      ) : (
+        <div role="status">
+          {!result && <Spinner />}
+          {result === "missing" && "The original message is no longer available in this thread."}
+          {result === "error" && <>Couldn’t load this message. <button className="btn" onClick={() => setResult(undefined)}>Retry</button></>}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function OriginalContent({ message, quote }: { message: Message; quote: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const markdown = useMarkdownActions();
+  const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
+  const html = useMemo(() => ({
+    __html: message.format === "markdown" ? renderMarkdown(message.body) : renderText(message.body),
+  }), [message]);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const marks = markPassage(el, quote);
+    if (!marks.length) return;
+    const rect = marks[0]!.getBoundingClientRect();
+    const bounds = el.getBoundingClientRect();
+    if (rect.bottom > bounds.bottom) el.scrollTop += rect.top - bounds.top - bounds.height / 3;
+    return () => { for (const mark of marks) mark.replaceWith(...mark.childNodes); };
+  }, [quote, html]);
+
+  return (
+    <>
+      <div ref={ref} className="original-content" onClick={markdown.onClick}>
+        <div className="md" dir={message.format === "text" ? "auto" : undefined} dangerouslySetInnerHTML={html} />
+        {!!message.attachments?.length && <AttachmentList items={message.attachments} onOpen={(items, index) => setViewing({ items, index })} />}
+      </div>
+      {markdown.reader}
+      {viewing && <ImageViewer {...viewing} onClose={() => setViewing(null)} />}
+    </>
+  );
+}
+
+// Match across inline formatting. Use one mark per text node so links,
+// emphasis and the reader controls keep their structure. Never parse the
+// selected text as HTML or change the transcript's cached markup.
+function markPassage(el: HTMLElement, quote: string) {
+  const text = quote.endsWith("…") ? quote.slice(0, -1) : quote;
+  const marks: HTMLElement[] = [];
+  if (!text) return marks;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const parts: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof Text && !node.parentElement?.closest(".code-head, .table-head")) parts.push(node);
+  }
+  const match = parts.map(node => node.data).join("").indexOf(text);
+  if (match < 0) return marks;
+  const end = match + text.length;
+  let offset = 0;
+  for (const node of parts) {
+    const next = offset + node.length;
+    if (next > match && node.length) {
+      const range = document.createRange();
+      range.setStart(node, Math.max(0, match - offset));
+      range.setEnd(node, Math.min(node.length, end - offset));
+      const mark = document.createElement("mark");
+      mark.className = "quoted-passage";
+      range.surroundContents(mark);
+      marks.push(mark);
+    }
+    if (end <= next) break;
+    offset = next;
+  }
+  return marks;
+}

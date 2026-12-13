@@ -385,6 +385,9 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
     sheetListeners.forEach(notify => notify());
     const onKey = (e: KeyboardEvent) => {
       if (sheetStack[sheetStack.length - 1] !== me) return;
+      // A native modal opened from this sheet owns Escape and Tab until
+      // its cancel handler closes it (image viewer, file preview).
+      if (e.target instanceof Element && e.target.closest("dialog[open]")) return;
       if (e.key === "Escape") onCloseRef.current();
       if (e.key === "Tab" && ref.current) {
         const items = sheetControls(ref.current);

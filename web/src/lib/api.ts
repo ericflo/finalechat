@@ -137,13 +137,14 @@ export const api = {
     if (params.cursor) qs.set("cursor", params.cursor);
     return request<{ attachments: Attachment[]; next_cursor?: string }>("GET", `${base}/threads/${threadId}/attachments?${qs}`, undefined, { signal });
   },
-  sendMessage: (threadId: string, body: string, attachments: string[] = [], clientKey?: string, routing?: MessageRouting) => {
+  sendMessage: (threadId: string, body: string, attachments: string[] = [], clientKey?: string, routing?: MessageRouting, replyTo?: string) => {
     // Declares the eagent capability handshake (v1), and in a relay thread
     // who the message is for and when, if the user chose; omitted entirely
     // when there is nothing to say, so the send is unchanged.
     const caps = clientCapsMeta();
     const routed = routingMeta(routing);
-    const meta = caps || routed ? { ...caps, ...routed } : undefined;
+    const source = replyTo ? { "finalechat.reply_to": replyTo } : undefined;
+    const meta = caps || routed || source ? { ...caps, ...routed, ...source } : undefined;
     return request<{ message: Message; thread: Thread; created?: boolean }>("POST", `${base}/threads/${threadId}/messages`, {
       body,
       format: "markdown",

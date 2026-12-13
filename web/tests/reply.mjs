@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { replySummary, retryState } from '../src/lib/reply.ts';
+import { readReplies, storeReply } from "../src/lib/replyStorage.ts";
+import { linkedQuote, replySummary, retryState } from '../src/lib/reply.ts';
 
 describe('failed message recovery', () => {
   const routing = { route: 'agent', delivery: 'after_turn' };
@@ -20,6 +21,12 @@ describe('failed message recovery', () => {
     assert.equal(compare('Hi', uploads, 'session-1', { ...routing, delivery: 'interrupt' }), 'recipient');
     assert.equal(retryState(failed, failed.target, undefined, 'Hello', uploads), 'recipient');
   });
+  it('compares source IDs even when both excerpts are identical', () => {
+    const attempt = { ...failed, replyTo: 'old' };
+    assert.equal(retryState(attempt, failed.target, routing, 'Hello', uploads, 'old'), 'same');
+    assert.equal(retryState(attempt, failed.target, routing, 'Hello', uploads, 'new'), 'edited');
+    assert.equal(retryState(attempt, failed.target, routing, 'Hello', uploads), 'edited');
+  });
   it('blocks retry after removal, expiration or reupload', () => {
     assert.equal(compare('Hello', uploads.slice(1)), 'missing-file');
     for (const attachment of [null, {id: 'replacement'}]) {
@@ -29,5 +36,44 @@ describe('failed message recovery', () => {
   it('bounds long excerpts without splitting surrogate pairs and counts attached files', () => {
     assert.equal(replySummary('🌟'.repeat(400), uploads), '2 files · ' + '🌟'.repeat(320));
     assert.equal(replySummary('', uploads.slice(0, 1)), 'result.txt');
+  });
+});
+
+describe('linked quotes', () => {
+  const source = { quote: 'How fast?', replyTo: 'abc' };
+  const body = '> How fast?\n\nAbout 20 ms';
+  const sent = { body, id: 'def', origin: 'session', format: 'markdown', sender: 'user', meta: { 'finalechat.reply_to': 'abc' } };
+  it('only links explicit session replies with a safe source and the generated quote prefix', () => {
+    assert.deepEqual(linkedQuote(sent), source);
+    assert.deepEqual(linkedQuote({ ...sent, body: '> How fast?' }), source);
+    for (const patch of [{ meta: {} }, { sender: 'agent' }, { origin: 'token' }, { id: 'abc' },
+      { body: 'Just a message' }, { body: '> Hello\n> again' }, { format: 'text' },
+      { meta: { 'finalechat.reply_to': '../other' } }]) {
+      assert.equal(linkedQuote({ ...sent, ...patch }), undefined);
+    }
+  });
+  it('restores links only with their matching text, account, and thread', t => {
+    const data = new Map();
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      get length() { return data.size; }, key: index => [...data.keys()][index],
+      getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key),
+    } });
+    t.after(() => {
+      if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+      else delete globalThis.localStorage;
+    });
+    storeReply('me', 'here', body, source);
+    storeReply('me', 'elsewhere', body);
+    storeReply('other', 'here', body);
+    assert.deepEqual([...readReplies('me').quotes], [['here', source]]);
+    assert.equal(readReplies('other').quotes.size, 0);
+    data.set('fc.draft.reply.me.here', 'Changed');
+    assert.equal(readReplies('me').quotes.size, 0);
+    data.set('fc.draft.quote.me.here', 'bad');
+    assert.equal(readReplies('me').replies.get('here'), 'Changed');
+    assert.equal(readReplies('me').replies.get('elsewhere'), body);
+    storeReply('me', 'here', '');
+    assert.equal(data.has('fc.draft.quote.me.here'), false);
   });
 });

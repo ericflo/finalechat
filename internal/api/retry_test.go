@@ -22,10 +22,11 @@ func TestRelayRetry(t *testing.T) {
 		return str(out["attachments"].([]any)[0].(map[string]any), "id")
 	}
 	files := []string{upload("a.txt", "one"), upload("b.txt", "two")}
+	source := "01a07a60-a438-78f0-9a26-138cf1ecfa9d"
 	body := "Please compare\n\nthe files."
 	post := sub(b.must(201, "POST", ref+"/messages", map[string]any{
 		"body": body, "format": "text", "attachments": files,
-		"meta": map[string]any{"eagent.client": map[string]any{"v": 1}, "other": true},
+		"meta": map[string]any{"eagent.client": map[string]any{"v": 1}, "finalechat.reply_to": source, "other": true},
 	}), "message")
 	id := str(post, "id")
 	path := "/api/v1/messages/" + id + "/retry"
@@ -79,7 +80,7 @@ func TestRelayRetry(t *testing.T) {
 		t.Fatalf("retry mismatch: %v", results)
 	}
 	meta := sub(retried, "meta")
-	if meta["eagent.route"] != "agent" || meta["finalechat.retry_of"] != id || meta["eagent.client"] == nil || meta["other"] != nil {
+	if meta["eagent.route"] != "agent" || meta["finalechat.retry_of"] != id || meta["eagent.client"] == nil || meta["finalechat.reply_to"] != source || meta["other"] != nil {
 		t.Fatalf("unexpected retry metadata %v", meta)
 	}
 	attachments, err := testAPI.store.ListThreadAttachments(ctx, user, threadID)

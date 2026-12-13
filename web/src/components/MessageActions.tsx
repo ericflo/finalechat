@@ -12,7 +12,7 @@ import { InspectMessage } from "./InspectMessage";
 import { messagePath } from "./LinkedMessage";
 import "./message-actions.css";
 
-type Reply = { onReply: (quote: string) => void; label: string; fallback: string };
+type Reply = { onReply: (quote: string, messageId: string) => void; label: string; fallback: string };
 type MessageCopy = { text: string; label: string };
 type Reuse = (text: string) => void;
 type Tools = { message: Message; copy?: MessageCopy; inspectThread?: Thread; delivery?: string; reuse?: Reuse };
@@ -60,12 +60,12 @@ function MenuButton({ open, reply, author, flag, ...tools }: Tools & { open: Ope
     <button type="button" className="message-action message-more" aria-label="More message actions"
       aria-description={saved ? "Saved · " + description : description}
       title={description} aria-haspopup="dialog"
-      data-reply={reply ? "" : undefined} onMouseDown={e => e.preventDefault()} onClick={e => {
+      data-reply={reply ? message.id : undefined} onMouseDown={e => e.preventDefault()} onClick={e => {
         // Opening a modal moves focus. Capture any selected passage first.
         const selection = selectedPassage(e.currentTarget);
         const quote = reply && messageQuote(e.currentTarget, reply.fallback, selection);
         open({ ...tools, mode: "more", selection, message: { ...message, saved },
-          reply: reply && quote ? { label: reply.label, run: () => reply.onReply(quote) } : undefined });
+          reply: reply && quote ? { label: reply.label, run: () => reply.onReply(quote, message.id) } : undefined });
       }}>
       <span>
         {author && <bdi>{author}</bdi>}
@@ -97,13 +97,13 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
       flag={!!author && quickActions && m.importance === "important"} open={actions.open} reply={reply} />
   );
   const replyButton = reply && (
-    <button type="button" className="message-action labeled" data-reply aria-label={reply.label}
+    <button type="button" className="message-action labeled" data-reply={m.id} aria-label={reply.label}
       title="Reply to the message or selected text" onMouseDown={e => e.preventDefault()}
       onClick={e => {
         const quote = messageQuote(e.currentTarget, reply.fallback);
         if (!quote) return;
         window.getSelection()?.removeAllRanges();
-        reply.onReply(quote);
+        reply.onReply(quote, m.id);
       }}>
       <IconReply aria-hidden /> Reply
     </button>

@@ -33,3 +33,13 @@
 .msg.user:not(.mirrored) .snippet-line .code-copy { color: inherit; border-color: rgb(255 255 255 / 25%); }
 .snippet-line .code-copy[aria-label="Copied"] path:first-child,
 .snippet-line .code-copy[aria-label="Copy snippet"] path:last-child { display: none; }
+
+.msg.user:not(.mirrored) .body.md blockquote.linked-quote { padding: 0; }
+.linked-quote button {
+  display: flex; width: 100%; min-height: 36px; align-items: center; justify-content: space-between;
+  gap: 6px; padding: 5px 8px 5px 10px; color: inherit; text-align: start; line-height: inherit;
+  border-radius: inherit; overflow-wrap: anywhere;
+}
+.linked-quote svg { width: 15px; height: 15px; flex: none; opacity: .8; }
+.linked-quote button:is(:hover, :focus-visible) { background: rgb(0 0 0 / 8%); }
+.linked-quote button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

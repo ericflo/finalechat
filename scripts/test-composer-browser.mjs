@@ -67,7 +67,7 @@ try {
         if (sent.length === 1) await delay;
         if (holdSend) await holdSend;
         if (fail) return json({ error: { message: 'Could not deliver', code: 'busy' } }, 503);
-        const message = { ...messages[1], format: 'markdown', id: 'sent' + sent.length, body: body.body, created_at: now() };
+        const message = { ...messages[1], origin: 'session', meta: body.meta ?? {}, format: 'markdown', id: 'sent' + sent.length, body: body.body, created_at: now() };
         return json({ message, thread: threads.work, created: true }, 201);
       }
       if (m) return json({ messages, has_more: false });
@@ -213,6 +213,7 @@ try {
     release();
     await page.locator('#message-sent1').waitFor();
     assert.equal(sent[0].body, 'First message');
+    assert.equal(sent[0].meta?.['finalechat.reply_to'], undefined, 'editing a quote must detach its link');
     assert.deepEqual(sent[0].attachments, ['file1']);
     assert.equal(await input.inputValue(), 'What about queries with punctuation?');
     assert.deepEqual(await page.locator('.upload-name').allTextContents(), ['next.txt']);
@@ -290,11 +291,27 @@ try {
     console.log(`${shots}/${name}-quoted-reply.png`);
     await send.click();
     await page.locator('#message-sent7').waitFor();
+    assert.equal(sent[6].meta['finalechat.reply_to'], 'c');
     assert.equal(sent[6].body, `> ${selected}\n\nHow fast were they before?`);
     assert.equal(await page.locator('#message-sent7 blockquote').innerText(), selected);
     assert.equal(await quote.count(), 0);
     await page.screenshot({ path: `${shots}/${name}-sent-reply.png` });
     console.log(`${shots}/${name}-sent-reply.png`);
+
+    const sourceButton = page.locator('#message-sent7').getByRole('button', { name: /^View original message/ });
+    const sourceSheet = page.getByRole('dialog', { name: 'Original message' });
+    const position = await page.evaluate(() => scrollY);
+    await sourceButton.click();
+    await sourceSheet.getByText('All 42 tests passed.').waitFor();
+    await sourceSheet.getByText(selected).waitFor();
+    assert.equal((await sourceSheet.locator('mark.quoted-passage').allTextContents()).join(''), selected);
+    await page.screenshot({ path: `${shots}/${name}-original.png`, animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await sourceSheet.waitFor({ state: 'detached' });
+    assert.ok(Math.abs(await page.evaluate(() => scrollY) - position) < 2);
+    await sourceButton.click();
+    await sourceSheet.getByRole('button', { name: 'Show in thread' }).click();
+    await page.waitForFunction(() => document.activeElement.id === 'message-c');
 
     // A keyboard user can choose a recipient, review delivery, and leave
     // either menu without triggering any request.
@@ -393,7 +410,10 @@ try {
     threads.work.activity = { kind: 'working', text: 'Checking ranking changes', since: ago(2), at: now(), expires_at: ago(-10) };
     await page.reload();
     await page.locator('#message-c').waitFor();
-    assert.equal(await input.inputValue(), saved);
+    assert.equal(await input.inputValue(), 'Unsent follow-up');
+    assert.equal(await quote.innerText(), 'search_results.csv');
+    assert.equal(await page.evaluate(async () => (await import('/src/lib/store.ts')).getState().drafts.work.replyTo), 'f');
+    await remove.click();
 
     // Files belong to this draft. One failed upload must not silently
     // remove the file from the send, even with a keyboard shortcut.
@@ -568,6 +588,7 @@ try {
     finishSend();
     await page.locator('#message-sent13').waitFor();
     assert.equal(sent[11].client_key, sent[12].client_key);
+    assert.equal(sent[12].meta['finalechat.reply_to'], 'c');
     assert.equal(await input.inputValue(), 'A new follow-up');
 
     // Failure after the next edit. Retry only the original contents,

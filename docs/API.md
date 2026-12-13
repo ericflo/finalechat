@@ -873,6 +873,11 @@ output that should never have reached the phone.
 The message above is the transcript entry the server writes when a question
 is answered: `meta.kind` is `answer` and `meta.question_id` links it.
 
+When you reply to an agent using the web app, the message keeps the quoted
+passage as a Markdown blockquote and adds the source message id in
+`meta["finalechat.reply_to"]`. The app opens the original only if it belongs
+to the same thread. A manually typed blockquote has no such link.
+
 ### POST /messages/{id}/retry
 
 A browser session can retry its own reply when the relay reports a failed
@@ -882,6 +887,7 @@ If the relay omits its target, use its `agent` or, failing that, its `name`.
 The server posts the original body and independent copies of all attachments
 to the agent in the same thread. The copies count toward the storage quota.
 The new message carries `meta["finalechat.retry_of"]` with the original id.
+It preserves `meta["finalechat.reply_to"]` if the reply quoted a message.
 The response contains `message`, `thread`, and `created`. HTTP 201 means the
 retry was posted. HTTP 200 returns the existing retry. HTTP 409 can indicate
 that delivery status or the recipient changed before the retry.

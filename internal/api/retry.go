@@ -72,6 +72,9 @@ func (s *Server) handleRetryMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta := store.JSON{"eagent.route": "agent", "finalechat.retry_of": id.String()}
+	if source, ok := m.Meta["finalechat.reply_to"].(string); ok {
+		meta["finalechat.reply_to"] = source
+	}
 	if client, ok := m.Meta["eagent.client"]; ok {
 		meta["eagent.client"] = client
 	}

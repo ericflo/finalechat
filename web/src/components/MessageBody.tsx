@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { renderMarkdown, renderText } from "../lib/markdown";
+import { linkedQuote, quotePrefix, type LinkedQuote } from "../lib/reply";
 import type { Message } from "../lib/types";
 import { IconChevron } from "./Icons";
 import "./message-body.css";
@@ -11,8 +12,12 @@ const measurements = new WeakMap<Element, (tall: boolean) => void>();
 const foldAbove = 600;
 let observer: ResizeObserver | undefined;
 
-export function MessageBody({ message, searchHit }: { message: Message; searchHit?: boolean }) {
-  const { format, body, sender } = message;
+export function MessageBody({ message, searchHit, onQuote }: {
+  message: Message; searchHit?: boolean; onQuote: (source: LinkedQuote) => void;
+}) {
+  const { format, sender } = message;
+  const source = linkedQuote(message);
+  const body = source ? message.body.slice(quotePrefix(source.quote).length) : message.body;
   // A new innerHTML assignment would destroy focused links, selections
   // and local code toolbar state on each fold or resize.
   const html = useMemo(() => ({
@@ -53,8 +58,20 @@ export function MessageBody({ message, searchHit }: { message: Message; searchHi
           if (document.activeElement === target) target.scrollIntoView({ block: "center" });
         });
       }}>
-        <div id={id} ref={ref} dir={format === "text" ? "auto" : undefined}
-          className={sender === "system" ? "body" : "md body"} dangerouslySetInnerHTML={html} />
+        {source ? (
+          <div id={id} ref={ref} className="md body">
+            <blockquote className="linked-quote">
+              <button type="button" aria-haspopup="dialog" title="View original message"
+                aria-label={`View original message — ${source.quote}`} onClick={() => onQuote(source)}>
+                <bdi>{source.quote}</bdi><IconChevron aria-hidden />
+              </button>
+            </blockquote>
+            {body && <div className="md" dangerouslySetInnerHTML={html} />}
+          </div>
+        ) : (
+          <div id={id} ref={ref} dir={format === "text" ? "auto" : undefined}
+            className={sender === "system" ? "body" : "md body"} dangerouslySetInnerHTML={html} />
+        )}
       </div>
       {tall && (
         <button type="button" className="message-fold" aria-controls={id} aria-expanded={expanded}
