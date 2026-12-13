@@ -32,6 +32,7 @@ import { SessionMark, StopSessionSheet } from "../components/Session";
 import { ThreadArtifacts } from "./Artifacts";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { relayBlocked } from "../lib/inbox";
+import { useLinkedQuestion } from "../components/LinkedQuestion";
 import { LinkedMessage, locateMessage, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
@@ -57,12 +58,13 @@ function groupedWith(a: Item | undefined, b: Item | undefined): boolean {
 export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, settingsOpen = false, backTo = "/" }: { id: string; backTo?: "/" | "/saved" | "/search"; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
   const thread = useStore((s) => s.threads[id]);
   const messages = useStore((s) => s.messages[id]);
-  const questions = useStore((s) => s.threadQuestions[id]);
+  const recentQuestions = useStore((s) => s.threadQuestions[id]);
   const loaded = useStore((s) => s.threadLoaded[id]);
   const hasOlder = useStore((s) => s.hasOlder[id]);
   const error = useStore((s) => s.threadError[id]);
   const boundary = useStore(s => s.readBoundary?.thread === id ? s.readBoundary : null);
   const unreadMarker = boundary?.after;
+  const { questions, notice: questionNotice } = useLinkedQuestion(id, loaded && boundary ? highlightQuestion : null, recentQuestions);
   const [load, setLoad] = useState<ThreadLoad | null>(null);
   const [menu, setMenu] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -575,6 +577,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
               )}
             />
           )}
+          {questionNotice}
           {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
           {hasOlder && !moreUnread && (
             <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={() => void loadOlder()}>
@@ -584,7 +587,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           {!loaded && (load === "error" && error
             ? <ThreadRecovery error={error} retry={retry} />
             : <ThreadLoading />)}
-          {loaded && items.length === 0 && (
+          {loaded && !questionNotice && !held.length && !focusedMessage && items.length === 0 && (
             <div className="empty">
               <h2>Nothing here yet</h2>
               <p>Messages from the agent will appear here, and you can reply below.</p>

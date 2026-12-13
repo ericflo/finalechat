@@ -47,6 +47,18 @@ try {
       'Arrow keys move through the results, and Enter opens a conversation.',
       'Can we test it with dark mode?',
     ].forEach((body, i) => { messages[38 + i].body = body; });
+    const original = {
+      id: 'original', thread_id: 'a', prompt: 'Which result should appear first?',
+      options: [{ label: 'Exact title', description: 'Prefer a match in the conversation title.' }, { label: 'Newest' }],
+      allow_freeform: false, multi_select: false, status: 'pending', answer: null, meta: {},
+      created_at: ago(590), answered_at: null, expires_at: new Date(Date.now() + 3600000).toISOString(),
+    };
+    const recent = Array.from({ length: 500 }, (_, i) => ({
+      ...original, id: 'recent-' + i, prompt: 'Sort by name?', status: 'cancelled', created_at: ago(570 - i),
+    }));
+    let link = '';
+    const lookups = [];
+    let replies = 0;
     let mode = 'wait';
     let release;
     const hold = () => new Promise(resolve => { release = resolve; });
@@ -60,6 +72,7 @@ try {
       const json = data => route.fulfill({ json: data });
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: { unread_threads: 0 }, features: [] });
+      if (p === '/counts') return json({ counts: { pending_questions: 0, unread_threads: 0, attention: 0 } });
       if (p === '/threads') return json({ threads: [project] });
       if (p === '/threads/a') return json({ thread: project });
       if (p === '/threads/a/messages') {
@@ -68,7 +81,25 @@ try {
         if (mode === 'fail') return route.fulfill({ status: 503, json: { error: { message: 'Temporarily unavailable' } } });
         const after = url.searchParams.get('after');
         const from = after ? messages.findIndex(m => m.id === after) + 1 : 0;
-        return json({ messages: messages.slice(from), has_more: false });
+        return json({ messages: messages.slice(from), has_more: !!link });
+      }
+      if (p === '/threads/a/questions') return json({ questions: link ? recent : [] });
+      if (p === '/questions/original/answer') {
+        replies++;
+        const answer = route.request().postDataJSON();
+        assert.deepEqual(answer.selected, ['Exact title']);
+        return json({
+          question: { ...original, status: 'answered', answer, answered_at: ago(0) }, thread: project,
+          message: { ...messages[1], id: 'reply', body: 'Exact title', meta: { kind: 'answer', question_id: 'original' }, created_at: ago(0) },
+        });
+      }
+      if (p.startsWith('/questions/')) {
+        lookups.push(p);
+        if (link === 'failed') return route.fulfill({ status: 503, json: { error: { message: 'Unavailable' } } });
+        if (link === 'other') return json({ question: { ...original, thread_id: 'b', prompt: 'Wrong thread' } });
+        if (link === 'missing') return route.fulfill({ status: 404, json: {} });
+        if (link === 'wait') await gate;
+        return json({ question: original });
       }
       return json({ questions: [], sessions: [], resources: [], connectors: [], artifacts: [], subscriptions: [], tokens: [] });
     });
@@ -125,10 +156,65 @@ try {
     await button('Read 1 new message').click();
     await capture('caught-up');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+    // Most links should open without an extra request. Older links may
+    // need a fetch even before the first page of messages is expanded.
+    const linked = base + '/t/a?q=original';
+    const card = page.locator('[data-question-id=original]');
+    const notice = page.locator('.linked-question-state');
+    link = 'recent';
+    await page.goto(base + '/t/a?q=recent-17');
+    await page.locator('[data-question-id=recent-17].highlight').waitFor();
+    assert.deepEqual(lookups, []);
+    link = 'failed';
+    await page.goto(linked);
+    await notice.getByRole('button', { name: 'Retry' }).waitFor();
+    await capture('question-retry');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    link = 'ok';
+    await button('Retry').click();
+    await card.getByRole('radio').first().waitFor();
+    await capture('linked-question');
+    assert.ok(await card.evaluate(el => el.getBoundingClientRect().bottom <= document.querySelector('.composer').getBoundingClientRect().top));
+    assert.deepEqual(lookups, ['/questions/original', '/questions/original']);
+    await card.getByRole('radio').first().click();
+    await card.locator('.q-send').click();
+    await card.locator('.q-answer').waitFor();
+    assert.equal(replies, 1);
+    assert.equal(await card.count(), 1);
+    assert.equal(await page.locator('#message-reply').count(), 0);
+    await capture('linked-answer');
+    for (link of ['other', 'missing']) {
+      await page.goto(linked);
+      await notice.getByText(/isn’t available/).waitFor();
+      assert.equal(await card.count(), 0);
+      assert.equal(await page.getByText('Wrong thread').count(), 0);
+      assert.equal(await button('Retry').count(), 0);
+      await button('Close question link').click();
+      await page.waitForURL(base + '/t/a');
+      await notice.waitFor({ state: 'detached' });
+    }
+    link = 'wait';
+    gate = hold();
+    const pending = page.waitForRequest(base + '/api/v1/questions/original');
+    await page.goto(linked);
+    await pending;
+    await notice.getByText(/Loading linked/).waitFor();
+    await page.waitForFunction(() => window.stream);
+    await page.evaluate(question => {
+      window.stream.dispatchEvent(new MessageEvent('question.cancelled', {
+        data: JSON.stringify({ question: { ...question, status: 'cancelled' } }),
+      }));
+    }, original);
+    await card.getByText('The agent withdrew this question.').waitFor();
+    release();
+    await notice.waitFor({ state: 'detached' });
+    assert.equal(await card.count(), 1);
+    assert.equal(await card.getByRole('radio').count(), 0);
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS loading, failed transcript refresh, retry, reading position and draft');
+  console.log('PASS loading, failed transcript refresh, retry, drafts, older question links and live resolutions');
 } finally {
   await browser.close();
   await server.close();

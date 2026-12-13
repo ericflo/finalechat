@@ -1,0 +1,7 @@
+.linked-question-state {
+  display: flex; align-items: center; gap: 8px; color: var(--text-2); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 14px; font-size: 14px; padding: 8px 4px 8px 12px;
+}
+.linked-question-state > :first-child { flex: none; color: var(--accent-strong); }
+.linked-question-state [role=status] { flex: 1; }
+.linked-question-state .btn { color: var(--accent-strong); min-height: 42px; }

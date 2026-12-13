@@ -182,6 +182,7 @@ export const api = {
       xhr.send(form);
     }),
 
+  getQuestion: (id: string, signal?: AbortSignal) => request<{ question: Question }>("GET", `${base}/questions/${encodeURIComponent(id)}`, undefined, { signal }),
   listThreadQuestions: (threadId: string) => request<{ questions: Question[] }>("GET", `${base}/threads/${threadId}/questions`),
   listPendingQuestions: () => request<{ questions: Question[] }>("GET", `${base}/questions?status=pending&attention=true`),
   answerQuestion: (id: string, answer: { selected: string[]; text?: string }) => {
