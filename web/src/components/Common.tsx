@@ -123,6 +123,7 @@ async function copyForFeedback(text: string): Promise<boolean | null> {
 }
 
 type CopyButtonProps = {
+  children?: ReactNode;
   text: string;
   className?: string;
   label?: string;
@@ -132,7 +133,7 @@ type CopyButtonProps = {
   onResult?: (copied: boolean) => void;
 };
 
-export function CopyButton({ text, className = "copy", label = "Copy", showLabel = false, icon, confirmation, onResult }: CopyButtonProps) {
+export function CopyButton({ text, className = "copy", label = "Copy", showLabel = false, icon, confirmation, onResult, children }: CopyButtonProps) {
   const [copiedAt, setCopiedAt] = useState<number | null>(null);
   const done = copiedAt !== null;
   useEffect(() => {
@@ -168,7 +169,7 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
       }}
     >
       {done ? <IconCheck /> : icon ?? <IconCopy />}
-      {showLabel && (done ? "Copied" : label)}
+      {children ?? (showLabel && (done ? "Copied" : label))}
     </button>
   );
 }

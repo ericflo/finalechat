@@ -30,11 +30,12 @@ try {
     page.setDefaultTimeout(6000);
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async s => { window.copied = s; } } });
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async s => { if (window.denyCopy) throw Error("Clipboard unavailable"); window.copied = s; } } });
       window.EventSource = class extends EventTarget { close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
     });
     const subject = thread('first', 'Release checklist', {
+      external_id: 'eagent:1794096000123',
       unread_count: 5, description: 'The tablet and phone checks are complete. Desktop testing is next.',
       preview: 'All 71 tests passed.', last_activity_at: ago(3),
     });
@@ -99,9 +100,24 @@ try {
     assert.equal(subject.unread_count, 5);
     assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     await capture('actions');
+    const copySession = action('Copy eagent session ID');
+    assert.match(await copySession.innerText(), /1794096000123/);
+    await copySession.click();
+    assert.equal(await page.evaluate(() => window.copied), '1794096000123');
+    assert.equal(subject.unread_count, 5);
+    assert.deepEqual(writes, [], 'copying a session ID does not open or mark the thread read');
     await action('Copy thread link').click();
     await action('Copied').waitFor();
     assert.equal(await page.evaluate(() => window.copied), base + '/t/first');
+    await page.evaluate(() => { window.denyCopy = true; });
+    await copySession.click();
+    const manual = sheet.getByRole('textbox');
+    await page.waitForFunction(() => document.activeElement?.selectionEnd === 13);
+    assert.equal(await manual.inputValue(), '1794096000123');
+    await capture('manual');
+    await page.evaluate(() => { window.denyCopy = false; });
+    await copySession.click();
+    await manual.waitFor({ state: 'detached' });
     await action('Mark as read').click();
     await sheet.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.unread-count').count(), 0);
