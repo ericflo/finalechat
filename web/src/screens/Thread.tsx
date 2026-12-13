@@ -664,7 +664,8 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
             const grouped = !showDay && i !== newIndex && groupedWith(prev, it);
             const showMeta = i + 1 === newIndex || !groupedWith(it, next);
             return (
-              <div key={itemKey(it)} style={{ display: "contents" }}>
+              <div key={itemKey(it)} style={{ display: "contents" }}
+                data-linked={it.kind === "message" && it.m.id === focusedMessage?.id ? "" : undefined}>
                 {showDay && (canJump ? (
                   <button type="button" className="day-divider" data-thread-day={it.at} aria-haspopup="dialog"
                     aria-label={"Jump to day, " + dayLabel(it.at)} title="Jump to day" onClick={() => openIndex(it.at)}>

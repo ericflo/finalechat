@@ -73,6 +73,7 @@ function Keyboard() {
       ["Move between actions", "←", "→"],
       ["Return to the search field", "Esc"],
       ["Search messages from inbox search", "Enter"],
+      ["Search messages from the thread list", "Shift", "Enter"],
       ["Switch threads outside a text field", "Alt", "↓"],
       ["Resume previous thread", "Alt", "↓", "Enter"],
       ["Preview an inbox or sidebar thread", "Hold Space"],

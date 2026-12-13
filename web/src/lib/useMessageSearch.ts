@@ -1,0 +1,78 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { api } from "./api";
+import { rememberSearch, searchPosition } from "./searchMemory";
+import { onBookmarkChange, onMessageRemoved, onThreadRemoved } from "./store";
+import type { MessageFilters, MessageHit } from "./types";
+
+type Results = { messages: MessageHit[]; next?: string; through?: string };
+const empty: Results = { messages: [] };
+
+// Only the full search screen restores pages from navigation history.
+// An embedded list owns its results for as long as it stays mounted.
+export function useMessageSearch(term: string, filters: MessageFilters, key?: string, attempt = 0) {
+  const [result, setResult] = useState<Results>(empty);
+  const [busy, setBusy] = useState(!!term);
+  const [error, setError] = useState(false);
+  const load = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    setResult(empty);
+    setError(false);
+    setBusy(!!term);
+    if (!term) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const removed = new Set<string>();
+    const deletedThreads = new Set<string>();
+    const bookmarks = new Map<string, boolean>();
+    const visible = (m: MessageHit) => !removed.has(m.id) && !deletedThreads.has(m.thread_id);
+    const drop = () => setResult(old => ({ ...old, messages: old.messages.filter(visible) }));
+    const offMessage = onMessageRemoved((_thread, id) => { removed.add(id); drop(); });
+    const offThread = onThreadRemoved(id => { deletedThreads.add(id); drop(); });
+    const offSave = onBookmarkChange(({ id, saved }) => { bookmarks.set(id, saved); });
+
+    // A page with no hits can have a cursor. Restore the number of pages
+    // searched, including those gaps, on a trip to a message and Back.
+    const target = key ? searchPosition(key).count : 0;
+    let pages = 0;
+    let cursor: string | undefined;
+    let pending = false;
+    const read = async () => {
+      if (pending || signal.aborted) return;
+      pending = true;
+      setBusy(true);
+      setError(false);
+      try {
+        do {
+          const response = await api.searchMessages(term, filters, cursor, signal);
+          if (signal.aborted) return;
+          if (cursor && response.next_cursor === cursor) throw new Error("Repeated message search cursor");
+          cursor = response.next_cursor;
+          pages++;
+          if (key) rememberSearch(key, term, pages, filters);
+          setResult(old => {
+            const seen = new Set(old.messages.map(m => m.id));
+            const added = response.messages.filter(m => visible(m) && !seen.has(m.id))
+              .map(m => ({ ...m, saved: bookmarks.get(m.id) ?? m.saved }));
+            return { messages: [...old.messages, ...added], next: response.next_cursor, through: response.searched_through };
+          });
+        } while (cursor && pages < target);
+      } catch {
+        if (!signal.aborted) setError(true);
+      } finally {
+        pending = false;
+        if (!signal.aborted) setBusy(false);
+      }
+    };
+    load.current = read;
+    const timer = window.setTimeout(read, 0);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      offMessage();
+      offThread();
+      offSave();
+    };
+  }, [key, term, filters, attempt]);
+
+  return { result, busy, error, loadMore: () => load.current() };
+}

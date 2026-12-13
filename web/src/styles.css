@@ -1556,7 +1556,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .thread-switcher .sheet-title { padding: 0 4px 8px; margin: 0; border-bottom: 0; font-size: 17px; color: var(--text); }
 .thread-switcher .sheet-title button { margin-left: auto; margin-right: -6px; }
 .thread-switcher .search input { font-size: 16px; }
-.thread-switcher .sidebar-list { flex-basis: 180px; min-height: 0; }
+.thread-switcher .sidebar-list { flex-basis: var(--switch-height, 220px); min-height: 0; }
 .thread-switcher .sidebar-row:focus-visible { outline-offset: -2px; }
 .thread-switcher .sidebar-inbox { color: var(--accent-strong); }
 /* The keyboard can shrink the backdrop without resizing the layout viewport. */
@@ -1565,7 +1565,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   .thread-switcher .grabber, .thread-switcher .sidebar-inbox { display: none; }
   .thread-switcher .older-matches.empty-filter { padding-top: 0; }
 }
-@container switcher (max-height: 310px) {
+@container switcher (max-height: 400px) {
   .thread-switcher .older-matches > svg { display: none; }
   .thread-switcher .older-matches { margin-block: 6px; }
 }

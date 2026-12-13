@@ -14,7 +14,9 @@ export function messagePath(thread: string, id: string) {
 // message benefits from enough room on either side to see the conversation.
 export function locateMessage(node: HTMLElement) {
   node.tabIndex = -1;
-  node.focus({ preventScroll: true });
+  // A persistent search list can open many hits by keyboard. Don't pull
+  // focus out from under the next ArrowDown, even on a slow lookup.
+  if (!document.activeElement?.closest(".thread-sidebar")) node.focus({ preventScroll: true });
   const tall = node.offsetHeight > innerHeight * .6;
   node.scrollIntoView({ block: tall ? "start" : "center" });
 }

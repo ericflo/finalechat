@@ -4,6 +4,9 @@ import { lastReadingEntry, previousThread, readingPosition } from "../lib/thread
 import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMessageSearch } from "../lib/useMessageSearch";
+import { MessageFilterBar } from "./MessageResults";
+import { SidebarMessages } from "./SidebarMessages";
 import { ThreadStar } from "./ThreadStar";
 import { SidebarDivider } from "./SidebarDivider";
 import { ThreadPreview } from "./ThreadPreview";
@@ -13,7 +16,7 @@ import { highlightMatch } from "./highlightMatch";
 import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, replySource, rowState, sessionMatch, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
-import type { Thread } from "../lib/types";
+import type { MessageFilters, Thread } from "../lib/types";
 import { LiveProblem, useLiveStatus } from "./LiveInbox";
 import { Link, Sheet } from "./Common";
 import { IconArchive, IconChevron, IconClose, IconInbox, IconPanel, IconSearch, IconTerminal } from "./Icons";
@@ -139,6 +142,8 @@ function useOlderMatches(term: string) {
   return { page, status, load };
 }
 
+const noFilters: MessageFilters = {};
+
 const filters = [
   ["all", "All", "All recent threads"],
   ["unread", "Unread", "Unread threads and pending questions"],
@@ -166,6 +171,15 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
   const liveStatus = useLiveStatus(filter === "live");
   const term = query.trim();
   const pattern = useSearchPattern(term);
+  // Opt in for each phrase. Editing or clearing the field returns to local
+  // filtering and cancels any pending search, including older result pages.
+  const [senders, setSenders] = useState<MessageFilters | null>(null);
+  const changeQuery = (value: string) => {
+    setSenders(null);
+    onQuery(value);
+  };
+  const messages = useMessageSearch(senders ? term : "", senders ?? noFilters);
+  const canSearch = term.length > 0 && Array.from(term).length <= 200;
   const { page, status, load } = useOlderMatches(term);
   const more = !page || !!(page.active || page.archived);
   const latest = useMemo(() => Object.values(threads)
@@ -211,14 +225,14 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
   useLayoutEffect(() => {
     const box = list.current;
     if (!inSheet || !box || !loaded) return;
-    box.style.flexBasis = box.scrollHeight + "px";
+    box.style.setProperty("--switch-height", Math.max(220, box.scrollHeight) + "px");
   }, [inSheet, loaded]);
 
   // Start a new filter at the top, but keep that list in place as the
   // reader opens its results. scrollIntoView would move the transcript too.
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
-  }, [term, filter]);
+  }, [term, filter, senders]);
   useLayoutEffect(() => {
     const box = list.current;
     if (!box || term || inSheet || filter !== "all") return;
@@ -247,17 +261,25 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
           data-sheet-focus={keyboard ? "" : undefined}
           aria-label="Filter threads"
           placeholder="Filter threads"
-          enterKeyHint={shown === 1 ? "go" : "search"}
+          aria-keyshortcuts="Shift+Enter"
+          enterKeyHint={senders ? "next" : shown === 1 ? "go" : "search"}
           autoComplete="off"
           value={query}
-          onChange={e => onQuery(e.target.value)}
+          onChange={e => changeQuery(e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             if (e.key === "Escape" && (query || filter !== "all")) {
               e.stopPropagation();
               e.preventDefault();
-              if (query) onQuery("");
+              if (senders) setSenders(null);
+              else if (query) changeQuery("");
               else setFilter("all");
+            }
+            if (e.key === "Enter" && (senders || (e.shiftKey && canSearch))) {
+              e.preventDefault();
+              if (senders) firstResult();
+              else setSenders(noFilters);
+              return;
             }
             if (e.key === "Enter" && !term && previous) {
               e.preventDefault();
@@ -274,9 +296,22 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
             }
           }}
         />
-        {query && <button type="button" aria-label="Clear thread filter" onClick={() => { onQuery(""); input.current?.focus(); }}><IconClose /></button>}
+        {query && <button type="button" aria-label="Clear thread filter" onClick={() => { changeQuery(""); input.current?.focus(); }}><IconClose /></button>}
       </div>
-      <div className="switch-filters" role="group" aria-label="Show threads">
+      {canSearch && (
+        <div className="switch-scopes" role="group" aria-label="Search in">
+          <button type="button" aria-pressed={!senders} onClick={() => setSenders(null)}>
+            Threads <span>{counts.all}</span>
+          </button>
+          <button type="button" aria-pressed={!!senders} title="Search messages and filenames in all threads (Shift+Enter)"
+            aria-label="Search messages and filenames" onClick={() => setSenders(senders ?? noFilters)}>
+            Messages {senders && !messages.busy && !messages.error && <span>{messages.result.messages.length}{messages.result.next && "+"}</span>}
+          </button>
+        </div>
+      )}
+      {senders ? (
+        <div className="switch-senders"><MessageFilterBar filters={senders} onChange={setSenders} /></div>
+      ) : <div className="switch-filters" role="group" aria-label="Show threads">
         {filters.map(([key, label, description], index) => (
           <button type="button" key={key} aria-pressed={filter === key}
             title={description} onClick={() => setFilter(key)} onKeyDown={e => {
@@ -294,7 +329,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
             {label}{key !== "all" && <span>{counts[key] > 99 ? "99+" : counts[key]}</span>}
           </button>
         ))}
-      </div>
+      </div>}
       <div ref={list} className="sidebar-list" data-compact={compact || undefined} onPointerEnter={touch} onPointerDown={touch} onFocus={touch} onScroll={touch} onKeyDown={e => {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -309,39 +344,43 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
         if (at === 0 && e.key === "ArrowUp") input.current?.focus();
         else links[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
-        {(liveStatus === "unavailable" || liveStatus === "partial") &&
-          <LiveProblem partial={liveStatus === "partial"} hasRows={!!shown} />}
-        {previous && visit && <>
-          <h2>Previous thread {keyboard && <kbd aria-hidden>Enter ↵</kbd>}</h2>
-          <SidebarRow thread={previous} current={false} pattern={null} now={now} state={rowState(previous, now, live)}
-            onPick={onPick} resume={visit.entry} />
-        </>}
-        {rows("Needs you", waiting)}
-        {rows("Starred", starred)}
-        {rows(term ? "Filtered threads" : "Recent", recent)}
-        {rows("Archived", archived)}
-        {filter !== "all" && !shown && (liveStatus === "ready" || liveStatus === "loading") &&
-          <div className="older-matches">
-            <p role="status">{!loaded || liveStatus === "loading" ? "Checking threads…" : term ? "No matches in this view"
-              : filter === "unread" ? "No unread threads" : filter === "working" ? "No agents working" : "No active sessions"}</p>
-            <button type="button" onClick={() => { setFilter("all"); input.current?.focus(); }}>
-              {term ? "Search all threads" : "Show all threads"}
-            </button>
-          </div>}
-        {filter === "all" && !order.ids.length && !term && <p role="status">{loaded ? "No recent threads" : "Loading threads…"}</p>}
-        {filter === "all" && term && <div className={order.ids.length ? "older-matches" : "older-matches empty-filter"}>
-          {!order.ids.length && <>
-            <IconSearch aria-hidden />
-            <strong>{page ? "No matching threads" : "No recent matches"}</strong>
+        {senders ? (
+          <SidebarMessages search={messages} pattern={pattern} now={now} files={!!senders.with_files} onPick={onPick} />
+        ) : <>
+          {(liveStatus === "unavailable" || liveStatus === "partial") &&
+            <LiveProblem partial={liveStatus === "partial"} hasRows={!!shown} />}
+          {previous && visit && <>
+            <h2>Previous thread {keyboard && <kbd aria-hidden>Enter ↵</kbd>}</h2>
+            <SidebarRow thread={previous} current={false} pattern={null} now={now} state={rowState(previous, now, live)}
+              onPick={onPick} resume={visit.entry} />
           </>}
-          {status === "error" && <p role="alert">Couldn’t search older threads.</p>}
-          {more ? (
-            <button type="button" onClick={load} disabled={status === "loading"}>
-              <IconArchive aria-hidden />
-              {status === "loading" ? "Searching…" : status === "error" ? "Retry search" : page ? "Load more matches" : "Search older & archived"}
-            </button>
-          ) : <p role="status">Searched inbox and archive</p>}
-        </div>}
+          {rows("Needs you", waiting)}
+          {rows("Starred", starred)}
+          {rows(term ? "Filtered threads" : "Recent", recent)}
+          {rows("Archived", archived)}
+          {filter !== "all" && !shown && (liveStatus === "ready" || liveStatus === "loading") &&
+            <div className="older-matches">
+              <p role="status">{!loaded || liveStatus === "loading" ? "Checking threads…" : term ? "No matches in this view"
+                : filter === "unread" ? "No unread threads" : filter === "working" ? "No agents working" : "No active sessions"}</p>
+              <button type="button" onClick={() => { setFilter("all"); input.current?.focus(); }}>
+                {term ? "Search all threads" : "Show all threads"}
+              </button>
+            </div>}
+          {filter === "all" && !order.ids.length && !term && <p role="status">{loaded ? "No recent threads" : "Loading threads…"}</p>}
+          {filter === "all" && term && <div className={order.ids.length ? "older-matches" : "older-matches empty-filter"}>
+            {!order.ids.length && <>
+              <IconSearch aria-hidden />
+              <strong>{page ? "No matching threads" : "No recent matches"}</strong>
+            </>}
+            {status === "error" && <p role="alert">Couldn’t search older threads.</p>}
+            {more ? (
+              <button type="button" onClick={load} disabled={status === "loading"}>
+                <IconArchive aria-hidden />
+                {status === "loading" ? "Searching…" : status === "error" ? "Retry search" : page ? "Load more matches" : "Search older & archived"}
+              </button>
+            ) : <p role="status">Searched inbox and archive</p>}
+          </div>}
+        </>}
       </div>
       {!inSheet && <ThreadPreview key={current} list={list} />}
     </>

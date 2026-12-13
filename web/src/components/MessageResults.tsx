@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { replySource } from "../lib/inbox";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { fullDateTime, relativeTime, useNow } from "../lib/time";
@@ -19,12 +20,13 @@ const senders = [
 ] as const;
 
 export function MessageFilterBar({ filters, onChange }: { filters: MessageFilters; onChange: (next: MessageFilters) => void }) {
+  const group = useId();
   return (
     <div className="message-filters">
       <div className="message-senders" role="radiogroup" aria-label="Sender">
         {senders.map(([from, label, title]) => (
           <label key={label} title={title}>
-            <input type="radio" name="sender" checked={filters.from === from} aria-description={title}
+            <input type="radio" name={group} checked={filters.from === from} aria-description={title}
               onChange={() => onChange({ ...filters, from })} />
             <span>{label}</span>
           </label>

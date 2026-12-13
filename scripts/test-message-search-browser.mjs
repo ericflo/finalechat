@@ -244,6 +244,96 @@ try {
     await threads.waitFor();
     assert.equal(await threads.inputValue(), 'installation steps');
     assert.ok(!await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state]).includes('installation steps')));
+    // Keep a cross-thread search beside the selected passage on larger
+    // screens. The same controls fit in the switcher above a phone keyboard.
+    await page.setViewportSize({ width, height });
+    await page.goto(base + '/t/6');
+    await page.locator('#message-m6').waitFor();
+    const draft = page.locator('.composer textarea');
+    await draft.fill('What about the tablet?');
+    if (name === 'phone') {
+      await button('Back').press('Alt+ArrowDown');
+    } else if (name === 'tablet') {
+      await button('Show thread list').tap();
+      await page.getByRole('separator', { name: 'Thread list width' }).press('Home');
+    }
+    const list = name === 'phone' ? page.getByRole('dialog', { name: 'Switch threads' })
+      : page.getByRole('navigation', { name: 'Thread list' });
+    const query = list.getByRole('searchbox');
+    const results = list.locator('.sidebar-message');
+    const scope = list.getByRole('button', { name: 'Search messages and filenames' });
+    searches.length = 0;
+    await list.evaluate(el => Promise.allSettled(el.getAnimations().map(animation => animation.finished)));
+    const top = (await query.boundingBox()).y;
+    await query.fill('installation steps');
+    await scope.waitFor();
+    assert.equal(searches.length, 0);
+    await capture('switch-offer');
+    if (name === 'desktop') await query.press('Shift+Enter');
+    else await scope.tap();
+    await results.nth(2).waitFor();
+    assert.equal(await results.locator('mark').count(), 3);
+    assert.equal(await results.locator('.sidebar-file bdi').textContent(), 'mobile-installation steps.png');
+    assert.ok(await list.locator('.message-filters').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(await results.evaluateAll(rows => rows.every(el => el.scrollWidth <= el.clientWidth + 1)));
+    assert.ok(Math.abs((await query.boundingBox()).y - top) <= 2, 'typing moved the field');
+    await capture('switch-messages');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 360 });
+      await capture('switch-keyboard');
+      const first = await results.first().boundingBox();
+      assert.ok(first.y + first.height <= 360);
+      await page.setViewportSize({ width, height });
+    }
+    await files.click();
+    await results.nth(1).waitFor({ state: 'detached' });
+    await results.first().locator('.sidebar-file').waitFor();
+    await files.click();
+    await results.nth(2).waitFor();
+    failPage = true;
+    await button('Search older messages').click();
+    await button('Retry').waitFor();
+    failPage = false;
+    await button('Retry').click();
+    await results.nth(3).waitFor();
+    const requests = searches.length;
+    await query.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.locator('#message-m0').waitFor();
+    assert.equal(new URL(page.url()).search, '?m=m0');
+    if (name === 'phone') {
+      await list.waitFor({ state: 'detached' });
+    } else {
+      await page.locator('#message-m0[tabindex="-1"]').waitFor();
+      assert.ok(await results.first().evaluate(el => document.activeElement === el));
+      assert.equal(await page.locator('#message-m0 .bubble').evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+      await page.keyboard.press('ArrowDown');
+      assert.ok(await results.nth(1).evaluate(el => document.activeElement === el));
+      await page.keyboard.press('ArrowUp');
+      assert.equal(await results.first().getAttribute('aria-current'), 'location');
+      await results.nth(3).click();
+      await page.locator('#message-m4').waitFor();
+      await capture('switch-selected');
+      await page.goBack();
+      await page.locator('#message-m0').waitFor();
+      assert.equal(await results.count(), 4);
+      assert.equal(searches.length, requests, 'switching must not restart the search');
+      await event('message.deleted', { thread: entries[4], message_id: 'm4' });
+      await results.nth(3).waitFor({ state: 'detached' });
+      await query.fill('slow');
+      const started = page.waitForRequest(req => req.url().endsWith('/messages/search') && req.postDataJSON().q === 'slow');
+      await scope.click();
+      await list.getByText('Searching messages…').waitFor();
+      await started;
+      await query.fill('design review');
+      await list.getByRole('link', { name: /Design review/ }).click();
+      await page.locator('#message-m6').waitFor();
+      assert.equal(await draft.inputValue(), 'What about the tablet?');
+      await page.waitForTimeout(1050);
+      assert.equal(await results.count(), 0);
+      assert.equal(searches.at(-1), 'slow');
+    }
+    assert.ok(!await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state]).includes('installation steps')));
     await page.close();
   }
   assert.deepEqual(errors, []);

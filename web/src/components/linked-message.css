@@ -1,6 +1,7 @@
 /* The selected message can be a regular bubble, a report, or a terminal snapshot. */
 .msg[id]:focus { outline: none; }
 .msg[id]:focus > :is(.bubble, .report-card, .screen-card, .relay-bubble),
+.thread-sidebar:focus-within + .thread-page [data-linked] > .msg > :is(.bubble, .report-card, .screen-card, .relay-bubble),
 .linked-message > .msg > :is(.bubble, .report-card, .screen-card, .relay-bubble) {
   outline: 2px solid var(--accent); outline-offset: -1px; box-shadow: 0 0 0 4px var(--accent-soft);
 }
