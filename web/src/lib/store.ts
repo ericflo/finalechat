@@ -40,6 +40,9 @@ export interface State {
   fromSnapshot: boolean;
   threads: Record<string, Thread>;
   archivedLoaded: boolean;
+  archivedCursor: string | null;
+  /** A page requested by the reader should appear below the rows already shown. */
+  olderThreadIds?: ReadonlySet<string>;
   inboxLoaded: boolean;
   inboxCursor: string | null;
   /** The user paged to the end of the inbox; a refresh must not offer "Load older" again. */
@@ -122,6 +125,7 @@ let state: State = {
   fromSnapshot: !!snapshot,
   threads: Object.fromEntries((snapshot?.threads ?? []).map((t) => [t.id, t])),
   archivedLoaded: false,
+  archivedCursor: null,
   inboxLoaded: !!snapshot,
   inboxCursor: null,
   inboxExhausted: false,
@@ -259,7 +263,10 @@ function markSignedOut() {
   signedOut = true;
   sessionStarters.forget();
   saveStartDraft(null);
-  set({ user: false, fromSnapshot: false, threads: {}, live: {}, inboxLoaded: false, inboxExhausted: false });
+  set({
+    user: false, fromSnapshot: false, threads: {}, live: {}, inboxLoaded: false, inboxExhausted: false,
+    archivedLoaded: false, archivedCursor: null, inboxCursor: null, olderThreadIds: undefined,
+  });
 }
 
 export async function bootstrap(): Promise<void> {
@@ -354,6 +361,9 @@ async function forgetAccount(): Promise<void> {
     inboxLoaded: false,
     inboxExhausted: false,
     archivedLoaded: false,
+    archivedCursor: null,
+    inboxCursor: null,
+    olderThreadIds: undefined,
     live: {},
     counts: emptyCounts,
   });
@@ -426,7 +436,7 @@ function mergeActivity(s: State, t: Thread, source: Source): { thread: Thread; s
   return { thread: t };
 }
 
-function upsertThreads(list: Thread[], source: Source) {
+function upsertThreads(list: Thread[], source: Source, older = false) {
   set((s) => {
     const threads = { ...s.threads };
     const activitySeen = { ...s.activitySeen };
@@ -435,7 +445,7 @@ function upsertThreads(list: Thread[], source: Source) {
       threads[t.id] = m.thread;
       if (m.seen !== undefined) activitySeen[t.id] = Math.max(activitySeen[t.id] ?? 0, m.seen);
     }
-    return { threads, activitySeen };
+    return { threads, activitySeen, olderThreadIds: older ? new Set(list.map(t => t.id)) : undefined };
   });
 }
 
@@ -501,36 +511,32 @@ export async function loadInbox(): Promise<void> {
   }
 }
 
-export async function loadMoreThreads(): Promise<void> {
-  const cursor = state.inboxCursor;
-  if (!cursor) return;
+export async function loadMoreThreads(archived: boolean, signal: AbortSignal): Promise<void> {
+  const cursor = archived ? state.archivedCursor : state.inboxCursor;
+  if (!cursor && (!archived || state.archivedLoaded)) return;
   const source = rest();
-  const res = await api.listThreads({ limit: 100, cursor });
-  upsertThreads(res.threads, source);
-  set({ inboxCursor: res.next_cursor ?? null, inboxExhausted: !res.next_cursor });
+  const res = await api.listThreads({ archived, limit: 100, cursor: cursor ?? undefined }, signal);
+  if (signal.aborted) return;
+  upsertThreads(res.threads, source, !!cursor);
+  if (archived) set({ archivedLoaded: true, archivedCursor: res.next_cursor ?? null });
+  else set({ inboxCursor: res.next_cursor ?? null, inboxExhausted: !res.next_cursor });
 }
 
-export async function loadArchived(): Promise<void> {
-  const source = rest();
-  const res = await api.listThreads({ archived: true, limit: 200 });
-  upsertThreads(res.threads, source);
-  set({ archivedLoaded: true });
-}
+type SearchPage = { ids: Set<string>; active?: string; archived?: string };
 
-/** Load matches outside the current inbox page. A newer search or leaving
- * the inbox cancels both requests before they can update the shared store. */
-export async function searchThreads(q: string, signal: AbortSignal) {
+/** Keep the two cursors independent. A missing next cursor means that
+ * source is exhausted and must not start over when the other advances. */
+export async function searchThreads(q: string, signal: AbortSignal, previous?: SearchPage): Promise<SearchPage> {
   const source = rest();
   const [active, archived] = await Promise.all([
-    api.listThreads({ q, limit: 100 }, signal),
-    api.listThreads({ q, archived: true, limit: 100 }, signal),
+    !previous || previous.active ? api.listThreads({ q, cursor: previous?.active, limit: 100 }, signal) : null,
+    !previous || previous.archived ? api.listThreads({ q, archived: true, cursor: previous?.archived, limit: 100 }, signal) : null,
   ]);
-  const hits = [...active.threads, ...archived.threads];
-  if (!signal.aborted) upsertThreads(hits, source);
-  return {
-    ids: new Set(hits.map((t) => t.id)),
-    partial: !!active.next_cursor || !!archived.next_cursor,
-  };
+  const hits = [...(active?.threads ?? []), ...(archived?.threads ?? [])];
+  if (!signal.aborted) upsertThreads(hits, source, !!previous);
+  const ids = new Set(previous?.ids);
+  for (const t of hits) ids.add(t.id);
+  return { ids, active: active?.next_cursor, archived: archived?.next_cursor };
 }
 
 // ---------------------------------------------------------------------------

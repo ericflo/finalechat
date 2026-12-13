@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// Verify inbox, archive and search pagination with isolated short pages.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-inbox-pages';
+await mkdir(shots, { recursive: true });
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const thread = (id, title, over = {}) => ({
+  id, external_id: `demo:${id}`, title, agent: 'eagent', meta: {}, created_at: ago(600), updated_at: ago(1), last_activity_at: ago(1), last_read_at: ago(0),
+  archived_at: null, muted: false, preview: '', preview_sender: 'agent', unread_count: 0, pending_questions: 0, description: '', summary: '', title_pinned: false, description_pinned: false, activity: null, ...over,
+});
+const user = { id: 'u1', email: 'u@example.com', display_name: 'U', settings: { notify_all_messages: false, remote_mode: false }, created_at: ago(9000) };
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+const errors = [];
+try {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block', colorScheme: engine === 'webkit' ? 'dark' : 'light' });
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventTarget { close() {} };
+      localStorage.setItem('fc.setup.dismissed', '1');
+    });
+    const entries = ['Launch day', 'Billing dashboard', 'Launch checklist', 'Settings review', 'Launch notes', 'Launch rehearsal', 'Launch preview', 'Launch planning']
+      .map((title, i) => thread(String(i), title, { last_activity_at: ago(20 * (i + 1)), archived_at: i > 3 ? ago(60) : null,
+        preview: ['We’re ready for the rollout.', 'Charts are updated.', 'Confirm the release branch.', 'Keyboard navigation works.',
+          'All tests passed.', 'The dress rehearsal is complete.', 'The preview is available.', 'The original plan is ready.'][i] }));
+    let fail = false;
+    let delay = false;
+    const requests = [];
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      assert.equal(url.origin, base);
+      if (!url.pathname.startsWith('/api/v1')) return route.continue();
+      const p = url.pathname.slice(7);
+      const json = (data, status = 200) => route.fulfill({ json: data, status });
+      if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
+      if (p === '/me') return json({ user, counts: {}, features: [] });
+      if (p === '/threads') {
+        const archived = url.searchParams.has('archived');
+        const q = url.searchParams.get('q') || '';
+        const offset = Number(url.searchParams.get('cursor') || 0);
+        requests.push({ archived, q, offset });
+        if (fail) return json({ error: { message: 'Unavailable' } }, 503);
+        if (delay && offset) {
+          await new Promise(resolve => setTimeout(resolve, 650));
+          return json({ threads: [thread('stale', 'Late response')] });
+        }
+        const found = entries.filter(t => !!t.archived_at === archived && t.title.includes(q));
+        return json({ threads: found.slice(offset, offset + 2), next_cursor: found.length > offset + 2 ? String(offset + 2) : undefined });
+      }
+      return json({ questions: [], sessions: [], resources: [], connectors: [], subscriptions: [] });
+    });
+    const capture = async state => {
+      const file = path.join(shots, name + '-' + state + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    const button = name => page.getByRole('button', { name, exact: true });
+    const titles = () => page.locator('.thread-title').evaluateAll(els => els.map(el => el.textContent));
+    await page.goto(base + '/');
+    await button('Load older threads').click();
+    await page.getByText('Settings review').waitFor();
+    assert.deepEqual(await titles(), entries.slice(0, 4).map(t => t.title));
+    fail = true;
+    await page.getByRole('button', { name: /^Archived/ }).click();
+    await page.getByText('Couldn’t load archived threads.').waitFor();
+    fail = false;
+    await button('Retry').click();
+    await page.getByText('Launch notes').waitFor();
+    await capture('archive');
+    await page.getByRole('button', { name: /^All/ }).click();
+    const search = page.getByPlaceholder('Search threads');
+    const next = button('Load more matches');
+    await search.fill('Launch');
+    await next.waitFor();
+    await capture('search');
+    assert.deepEqual(await titles(), ['Launch day', 'Launch checklist', 'Launch notes', 'Launch rehearsal']);
+    fail = true;
+    await next.click();
+    await page.getByText('Couldn’t load search results.').waitFor();
+    assert.equal((await titles()).length, 4, 'keep loaded results when a page fails');
+    await capture('retry');
+    fail = false;
+    await button('Retry').click();
+    await page.getByText('6 matches · Includes archived').waitFor();
+    assert.deepEqual(await titles(), entries.filter(t => t.title.includes('Launch')).map(t => t.title));
+    assert.deepEqual(requests.filter(r => r.q === 'Launch' && !r.archived).map(r => r.offset), [0]);
+    assert.deepEqual(requests.filter(r => r.q === 'Launch' && r.archived).map(r => r.offset), [0, 2, 2]);
+    await capture('complete');
+    await search.fill('');
+    await page.getByRole('button', { name: /^Archived/ }).click();
+    await button('Load older archived threads').click();
+    await button('Load older archived threads').waitFor({ state: 'detached' });
+    assert.deepEqual(await titles(), entries.slice(4).map(t => t.title), 'no duplicates from previous search');
+    await page.getByRole('button', { name: /^All/ }).click();
+    delay = true;
+    await search.fill('Launch');
+    await next.click();
+    await button('Loading…').waitFor();
+    await search.fill('Billing');
+    await page.getByText('1 match · Includes archived').waitFor();
+    await page.waitForTimeout(700);
+    await search.fill('');
+    assert.equal(await page.getByText('Late response').count(), 0);
+    assert.equal(await page.getByRole('alert').count(), 0);
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS archive, search pagination, retries, ordering and cancellation');
+} finally {
+  await browser.close();
+  await server.close();
+}

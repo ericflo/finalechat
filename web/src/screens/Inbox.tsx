@@ -30,8 +30,6 @@ import {
   bulkDeleteThreads,
   bulkUpdateThreads,
   deleteThread,
-  loadArchived,
-  loadMoreThreads,
   toast,
   updatePreference,
   usePreference,
@@ -74,13 +72,15 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const counts = useStore((s) => s.counts);
   const inboxLoaded = useStore((s) => s.inboxLoaded);
   const fromSnapshot = useStore((s) => s.fromSnapshot);
-  const archivedLoaded = useStore((s) => s.archivedLoaded);
-  const cursor = useStore((s) => s.inboxCursor);
+  const older = useStore(s => s.olderThreadIds);
   const remote = usePreference("remote_mode");
   const live = useStore((s) => s.live);
   const tab = view === "archived" ? "archived" : "active";
   const all = useMemo(() => Object.values(threads), [threads]);
-  const { query, setQuery, searchInput, term, searching, searchDone, match, matches, status } = useInboxSearch(all, view);
+  const {
+    query, setQuery, searchInput, term, searching, searchDone, match, matches, status,
+    more, archivePending, loadNext, loadingPage, pageFailed,
+  } = useInboxSearch(all, view);
   const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
   const [showAllPending, setShowAllPending] = useState(false);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
@@ -96,10 +96,6 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const rangeAnchor = useRef<string | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
   const needsYou = filter === "needs-you";
-
-  useEffect(() => {
-    if (tab === "archived" && !archivedLoaded) void loadArchived();
-  }, [tab, archivedLoaded]);
 
   // Bulk selection lives here (not in the store): it clears whenever the
   // visible set changes meaning — tab switch, new search — or after delete.
@@ -197,10 +193,11 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
       `${view}|${needsYou ? "needs" : ""}|${term.toLowerCase()}`,
       latest.map((t) => t.id),
       serverNow(),
+      older,
     );
     const byId = new Map(latest.map((t) => [t.id, t]));
     return orderHold.ids.flatMap((id) => byId.get(id) ?? []);
-  }, [matches, view, term, searching, needsYou, now, live]);
+  }, [matches, view, term, searching, needsYou, now, live, older]);
 
   const selectedIds = useMemo(() => [...selected], [selected]);
   // Indeterminate state for the header select-all checkbox.
@@ -564,7 +561,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   )}
                 </div>
               )}
-              {!inboxLoaded || (searching && !searchDone && !list.length) || (tab === "archived" && !archivedLoaded && !searching) ? (
+              {!inboxLoaded || (searching && !searchDone && !list.length) || (archivePending && !list.length) ? (
                 <div className="thread-list">
                   {[0, 1, 2].map((i) => (
                     <div key={i} className="skeleton" style={{ height: 84 }} />
@@ -573,7 +570,9 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               ) : view === "all" && !all.length && !pending.length && !searching && !fromSnapshot ? (
                 <InboxWelcome start={start} />
               ) : list.length === 0 ? (
-                <EmptyThreads view={view} searching={searching} />
+                pageFailed || loadingPage ? null : more ? (
+                  <p className="page-hint">No matches in the threads loaded so far.</p>
+                ) : <EmptyThreads view={view} searching={searching} />
               ) : (
                 <div
                   className={`thread-list grouped ${fromSnapshot ? "stale" : ""}`}
@@ -601,24 +600,17 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   ))}
                 </div>
               )}
-              {view === "all" &&
-                cursor &&
-                !searching &&
-                inboxLoaded &&
-                list.length > 0 && (
-                  <button
-                    type="button"
-                    className="btn block"
-                    style={{ marginTop: 10 }}
-                    onClick={() =>
-                      loadMoreThreads().catch(() =>
-                        toast("Could not load more", "error"),
-                      )
-                    }
-                  >
-                    Load older threads
+              {inboxLoaded && (more || pageFailed || loadingPage) && (
+                <div className="inbox-pages">
+                  {pageFailed && (
+                    <p role="alert">Couldn’t load {searching ? "search results" : tab === "archived" ? "archived threads" : "older threads"}.</p>
+                  )}
+                  <button type="button" className="btn" disabled={loadingPage} onClick={loadNext}>
+                    {loadingPage ? "Loading…" : pageFailed ? "Retry" :
+                      searching ? "Load more matches" : tab === "archived" ? "Load older archived threads" : "Load older threads"}
                   </button>
-                )}
+                </div>
+              )}
               {inboxLoaded && !fromSnapshot && !needsYou && !searching && !selectMode && view === "all" && (
                 <DeviceTip />
               )}

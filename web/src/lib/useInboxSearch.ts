@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { threadSummary, type InboxView } from "./inbox";
 import { historyEntryKey } from "./router";
-import { searchThreads, useStore } from "./store";
+import { loadMoreThreads, searchThreads, useStore } from "./store";
 import type { Thread } from "./types";
 
 // Restore search on Back without putting private search terms in the page URL or local storage.
@@ -14,6 +14,12 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
     lastSearch?.key === historyEntryKey() && lastSearch.user === user ? lastSearch.query : "",
   );
   const [result, setResult] = useState<SearchResult | null>(null);
+  const [loadingPage, setLoadingPage] = useState(false);
+  const [pageFailed, setPageFailed] = useState(false);
+  const scope = useRef<AbortController | null>(null);
+  const archived = view === "archived";
+  const archiveReady = useStore(s => s.archivedLoaded);
+  const cursor = useStore(s => archived ? s.archivedCursor : s.inboxCursor);
   const searchInput = useRef<HTMLInputElement>(null);
   const term = query.trim();
   const searching = term.length > 0;
@@ -22,22 +28,52 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
     lastSearch = user && term ? { key: historyEntryKey(), user, query } : undefined;
   }, [query, term, user, view]);
 
-  // Local matches appear immediately. Ignore cancelled requests even if
-  // the fetch has already resolved when a new query comes in.
+  // A search covers both lists, so changing its filter does not refetch
+  // the first page. Leaving that query cancels subsequent pages too.
+  const browseArchive = !searching && archived;
   useEffect(() => {
     setResult(null);
-    if (!term) return;
+    setLoadingPage(false);
+    setPageFailed(false);
     const controller = new AbortController();
+    scope.current = controller;
     const { signal } = controller;
-    const timer = window.setTimeout(async () => {
-      const hits = await searchThreads(term, signal).catch(() => null);
-      if (!signal.aborted) setResult({ query: term, hits });
-    }, 250);
+    let timer: number | undefined;
+    if (term) {
+      timer = window.setTimeout(async () => {
+        const hits = await searchThreads(term, signal).catch(() => null);
+        if (!signal.aborted) {
+          setResult({ query: term, hits });
+          setPageFailed(!hits);
+        }
+      }, 250);
+    } else if (browseArchive && !archiveReady) {
+      void loadMoreThreads(true, signal).catch(() => { if (!signal.aborted) setPageFailed(true); });
+    }
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [term]);
+  }, [term, browseArchive, archiveReady, user]);
+
+  const loadNext = async () => {
+    const signal = scope.current?.signal;
+    if (!signal || signal.aborted || loadingPage) return;
+    setLoadingPage(true);
+    setPageFailed(false);
+    try {
+      if (term) {
+        const hits = await searchThreads(term, signal, result?.hits ?? undefined);
+        if (!signal.aborted) setResult({ query: term, hits });
+      } else {
+        await loadMoreThreads(archived, signal);
+      }
+    } catch {
+      if (!signal.aborted) setPageFailed(true);
+    } finally {
+      if (!signal.aborted) setLoadingPage(false);
+    }
+  };
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -64,10 +100,12 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
     );
   }, [all, match, result, searchDone]);
 
+  const more = searching ? searchDone && !!(result.hits?.active || result.hits?.archived) : !!cursor;
+  const archivePending = browseArchive && !archiveReady && !pageFailed && !loadingPage;
   const status = !searchDone ? "Searching…"
     : !result.hits ? "Only loaded threads"
-    : result.hits.partial ? "Refine to see more"
+    : more ? "More available"
     : view === "all" ? "Includes archived"
     : "";
-  return { query, setQuery, searchInput, term, searching, searchDone, match, matches, status };
+  return { query, setQuery, searchInput, term, searching, searchDone, match, matches, status, more, archivePending, loadNext, loadingPage, pageFailed };
 }

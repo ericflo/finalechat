@@ -129,7 +129,7 @@ export interface OrderHold {
  * While the hold is fresh, threads keep the places they had and threads the
  * hold has not seen go on top; otherwise `latest` is taken as it is.
  */
-export function heldOrder(hold: OrderHold | null, view: string, latest: string[], now: number): OrderHold {
+export function heldOrder(hold: OrderHold | null, view: string, latest: string[], now: number, older?: ReadonlySet<string>): OrderHold {
   // Another list starts from the latest order. The reader is still the same
   // reader, so the time they last touched the screen carries over.
   if (!hold || hold.view !== view) return { view, ids: latest, touchedAt: hold?.touchedAt ?? 0 };
@@ -138,7 +138,10 @@ export function heldOrder(hold: OrderHold | null, view: string, latest: string[]
   const known = new Set(hold.ids);
   const kept = hold.ids.filter((id) => present.has(id));
   const fresh = latest.filter((id) => !known.has(id));
-  return { view, ids: [...fresh, ...kept], touchedAt: hold.touchedAt };
+  // A new live thread goes first. A deliberately loaded history page
+  // follows the current list, keeping the reader at the page boundary.
+  const ids = older ? [...fresh.filter(id => !older.has(id)), ...kept, ...fresh.filter(id => older.has(id))] : [...fresh, ...kept];
+  return { view, ids, touchedAt: hold.touchedAt };
 }
 
 /** True when two orders list the same ids in the same places. */

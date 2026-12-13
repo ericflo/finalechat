@@ -164,6 +164,12 @@ describe("order", () => {
     assert.equal(hold.touchedAt, now);
   });
 
+  it("appends deliberately loaded history while keeping a new live arrival on top", () => {
+    const held = { ...heldOrder(null, "all", ["a", "b"], now), touchedAt: now };
+    const next = heldOrder(held, "all", ["b", "c", "a", "live", "d"], now + 1000, new Set(["c", "d", "a"]));
+    assert.deepEqual(next.ids, ["live", "a", "b", "c", "d"]);
+  });
+
   it("catches up once the list has been left alone", () => {
     const held = { ...heldOrder(null, "all", ["a", "b", "c"], now), touchedAt: now };
     assert.deepEqual(heldOrder(held, "all", ["b", "a", "c"], now + orderHoldMs - 1).ids, ["a", "b", "c"]);
