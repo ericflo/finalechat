@@ -27,6 +27,7 @@ import {
   IconTrash,
 } from "../components/Icons";
 import { useSessionStarters } from "../components/NewSession";
+import { PendingQuestions } from "../components/PendingQuestions";
 import { QuestionCard } from "../components/QuestionCard";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
@@ -441,6 +442,11 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     <IconChevron aria-hidden className="disclosure" />
                   </button>
                 </h2>
+                <PendingQuestions questions={pending} onReveal={q => {
+                  setCollapsedIds([]);
+                  if (finding) setRevealQuestions(true);
+                  if (!visiblePending.includes(q)) setShowAllPending(true);
+                }} />
                 {singleColumn && (finding || !collapsedQuestions) && (
                   <button className="questions-search" type="button" disabled={bulkBusy}
                     aria-label={finding ? "Close thread search" : "Go to thread search"}
@@ -448,7 +454,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       if (finding) finishSearch();
                       else searchInput.current?.focus({ preventScroll: true });
                     }}>
-                    {finding ? "Done" : <><IconSearch aria-hidden />Search</>}
+                    {finding ? "Done" : <><IconSearch aria-hidden /><span>Search</span></>}
                   </button>
                 )}
               </div>

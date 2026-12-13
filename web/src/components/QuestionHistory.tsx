@@ -1,11 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { questionLabels, questionStatus, useQuestionClock } from "../lib/questions";
 import { compactTime, fullDateTime, shortTime } from "../lib/time";
 import type { Question, QuestionStatus } from "../lib/types";
-import { useSearchPattern } from "../lib/useSearchPattern";
+import { useQuestionSearch } from "./useQuestionSearch";
 import { Sheet } from "./Common";
 import { highlightMatch } from "./highlightMatch";
-import { IconCheck, IconChevron, IconClose, IconQuestion, IconSearch } from "./Icons";
+import { IconCheck, IconChevron, IconClose, IconQuestion } from "./Icons";
 import "./question-history.css";
 
 const filters = ["All", "Answered", "Pending", "Closed"] as const;
@@ -22,12 +22,9 @@ type Props = {
 
 export function QuestionHistory({ questions, onClose, onJump }: Props) {
   const now = useQuestionClock(questions);
-  const [query, setQuery] = useState("");
+  const { match, list, field, clear, moveFocus } = useQuestionSearch("Search questions and answers");
   const [filter, setFilter] = useState<Filter>("All");
   const [limit, setLimit] = useState(pageSize);
-  const match = useSearchPattern(query.trim());
-  const search = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   // Live updates and the initial page can arrive in either order.
   const ordered = useMemo(() => [...questions]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -47,33 +44,13 @@ export function QuestionHistory({ questions, onClose, onJump }: Props) {
     setLimit(pageSize);
     list.current?.scrollTo(0, 0);
   }, [filter, match]);
-  const clear = () => {
-    setQuery("");
-    search.current?.focus();
-  };
   return (
     <Sheet className="question-history" label="Questions and answers" onClose={onClose} fitKeyboard>
       <div className="sheet-title">
         Questions and answers
         <button type="button" className="icon-btn" aria-label="Close question history" onClick={onClose}><IconClose /></button>
       </div>
-      <div className="search">
-        <IconSearch aria-hidden />
-        <input type="search" placeholder="Search questions and answers" aria-label="Search questions and answers"
-          ref={search} value={query} onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Escape" && query) {
-              event.preventDefault();
-              event.stopPropagation();
-              clear();
-            } else if (event.key === "ArrowDown" || event.key === "Enter") {
-              event.preventDefault();
-              list.current?.querySelector<HTMLButtonElement>(".history-question")?.focus();
-            }
-          }} />
-        {query && <button type="button" aria-label="Clear question search" onClick={clear}><IconClose aria-hidden /></button>}
-      </div>
+      {field}
       <div className="history-filters" role="group" aria-label="Question status">
         {filters.map(value => (
           <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>
@@ -87,14 +64,7 @@ export function QuestionHistory({ questions, onClose, onJump }: Props) {
       <div className="history-questions" ref={list}>
         {visible.map(({ q, status, answer }) => (
           <button key={q.id} className="history-question" type="button" onClick={() => onJump(q)}
-            onKeyDown={event => {
-              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-              event.preventDefault();
-              const down = event.key === "ArrowDown";
-              const next = down ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
-              if (next instanceof HTMLButtonElement) next.focus();
-              else if (!down) search.current?.focus();
-            }}>
+            onKeyDown={moveFocus}>
             <span className="history-label" data-status={status}>
               {status === "answered" ? <IconCheck aria-hidden /> : <IconQuestion aria-hidden />}
               {questionLabels[status]}

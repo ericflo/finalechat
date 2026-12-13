@@ -35,7 +35,7 @@ import { ThreadFiles } from "../components/ThreadFiles";
 import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
 import { QuestionHistory } from "../components/QuestionHistory";
-import { focusQuestion, ThreadQuestions } from "../components/ThreadQuestions";
+import { focusQuestion, PendingQuestions } from "../components/PendingQuestions";
 import { ThreadDays } from "../components/ThreadDays";
 import { ThreadJump } from "../components/ThreadJump";
 import { SwipeReply } from "../components/SwipeReply";
@@ -460,7 +460,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           <ThreadOverview thread={thread} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
             lead={pending?.length || relay ? (
               <>
-                {!!pending?.length && <ThreadQuestions questions={pending} />}
+                {!!pending?.length && <PendingQuestions questions={pending} />}
                 {relay && <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></>}
               </>
             ) : null} />
