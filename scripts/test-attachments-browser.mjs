@@ -169,6 +169,29 @@ try {
     assert.equal(await dialog.locator('.compare-label').first().locator('small').textContent(), '2 of 2');
     assert.equal(await dialog.locator('.compare-label').last().locator('small').textContent(), '1 of 2');
     assert.equal(await dialog.locator('.compare-picker').count(), 0);
+    await button('Split view').click();
+    await page.waitForFunction(() => {
+      const images = [...document.querySelectorAll('.compare-pane img')];
+      return images.length === 2 && images.every(el => el.complete && el.naturalWidth);
+    });
+    for (let step = 0; step < 6; step++) await page.keyboard.press('+');
+    assert.equal(await button('Fit both images').textContent(), '800%');
+    assert.equal(await button('Zoom both in').getAttribute('aria-disabled'), 'true');
+    // One landscape image, one long page. Both should land exactly on
+    // the selected edge despite the very different distances travelled.
+    for (const edge of ['End', 'Home']) {
+      await page.keyboard.press('Shift+' + edge);
+      const offsets = await page.evaluate(() => Array.from(document.querySelectorAll('.compare-pane img'), img => {
+        const { clientHeight, clientWidth } = img.parentElement;
+        const overflow = Math.min(clientHeight, clientWidth * img.naturalHeight / img.naturalWidth) * 8 - clientHeight;
+        return { overflow, translation: new DOMMatrixReadOnly(getComputedStyle(img).transform).f };
+      }));
+      for (const { overflow, translation } of offsets) {
+        assert.ok(overflow > 0);
+        assert.ok(Math.abs(translation - (edge === 'End' ? -1 : 1) * overflow / 2) < 1, JSON.stringify({ width, edge, offsets }));
+      }
+    }
+    await button('Fit both images').click();
     await button('Done').click();
     await button('Previous image').click();
     await button('Read screenshot').waitFor();

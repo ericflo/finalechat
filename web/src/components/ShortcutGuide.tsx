@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Route } from "../lib/router";
 import { Sheet } from "./Common";
-import { IconBack, IconBookmark, IconCheck, IconChevron, IconClose, IconInbox, IconKeyboard, IconMaximize, IconPhone, IconReply, IconSearch, IconSelect, IconSend } from "./Icons";
+import { IconBack, IconBookmark, IconCheck, IconChevron, IconClose, IconCompare, IconInbox, IconKeyboard, IconMaximize, IconPhone, IconReply, IconSearch, IconSelect, IconSend } from "./Icons";
 import { SwipeReply } from "./SwipeReply";
 import "./shortcuts.css";
 
@@ -92,6 +92,7 @@ function Keyboard() {
       ["Zoom in or out", "+", "−"],
       ["Pan while zoomed", "Shift", "Arrows"],
       ["Fit image", "0"],
+      ["Compare tops or bottoms", "Shift", "Home / End"],
     ] },
   ];
   return <div className="key-groups">
@@ -115,6 +116,7 @@ const tips = [
   { Icon: IconReply, title: "Quote just a passage", detail: "Select part of the text, then tap Reply." },
   { Icon: IconBookmark, title: "Save a message", detail: "Tap its bookmark to find it later in Saved." },
   { Icon: IconSend, title: "Choose when to send", detail: "In a live agent chat, hold Send for delivery options." },
+  { Icon: IconCompare, title: "Compare screenshots", detail: "Choose two images in Files. Zoom in, then drag either image to move both together." },
   { Icon: IconMaximize, title: "Inspect a screenshot", detail: "Double-tap to zoom. Choose Read to scroll through tall images. Swipe down to close when zoomed out." },
 ];
 

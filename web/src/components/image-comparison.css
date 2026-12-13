@@ -67,7 +67,7 @@
   display: grid;
   place-items: center;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  overflow: hidden;
+  overflow: clip;
   overflow-wrap: anywhere;
 }
 .compare-pane > * { grid-area: 1 / 1; }
@@ -155,4 +155,27 @@
 @media (max-height: 480px) {
   .compare-footer { flex-direction: row; gap: 12px; padding-block: 3px calc(3px + var(--sab)); }
   .compare-picker > span { display: none; }
+}
+.compare-tools, .compare-zoom { display: flex; align-items: center; flex: none; gap: 8px; }
+.compare-zoom { gap: 0; }
+.compare-zoom button {
+  display: grid; place-items: center; min-width: 44px; height: 44px; border-radius: 10px;
+  font-size: 14px; font-weight: 650; color: #d4d1ff; font-variant-numeric: tabular-nums;
+}
+.compare-zoom button[aria-disabled=true] { opacity: .42; cursor: default; }
+.compare-zoom button:hover:not([aria-disabled=true]) { background: #ffffff18; }
+.compare-zoom svg { width: 20px; height: 20px; }
+.compare-stage.enlarged { cursor: grab; touch-action: none; }
+.compare-stage.enlarged:active { cursor: grabbing; }
+.enlarged .compare-drag { pointer-events: none; }
+.enlarged .compare-line { pointer-events: auto; }
+.enlarged .compare-line::before { content: ""; position: absolute; inset: 0 -22px; }
+@media (min-width: 360px) and (max-width: 409px) {
+  .compare-modes button { padding-inline: 8px; gap: 4px; font-size: 13px; }
+}
+@media (max-width: 359px), (max-height: 480px) and (max-width: 680px) {
+  .compare-modes button { padding-inline: 12px; }
+  .compare-modes button span { display: none; }
+  .compare-modes svg { width: 20px; height: 20px; }
+  .compare-tools { gap: 18px; }
 }
