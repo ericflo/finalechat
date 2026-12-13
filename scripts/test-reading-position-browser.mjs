@@ -400,6 +400,44 @@ try {
     assert.ok(Math.abs(await position(marker) - 12) < 2);
     assert.ok((await position(page.locator('#message-update-0'))) > 12);
     await capture('backlog-first');
+    if (name === 'desktop') {
+      // Switch from deep in the backlog to a one-message thread. Taking a
+      // snapshot of the document here can briefly erase both desktop panes.
+      const sidebar = page.getByRole('navigation', { name: 'Thread list' });
+      const current = sidebar.locator('a[aria-current="page"]');
+      await page.evaluate(() => {
+        window.rootSnapshots = 0;
+        if (!document.startViewTransition) return;
+        const original = document.startViewTransition.bind(document);
+        document.startViewTransition = fn => { window.rootSnapshots++; return original(fn); };
+      });
+      await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+      assert.ok(await page.evaluate(() => scrollY > innerHeight * 5));
+      let resume;
+      const paused = new Promise(resolve => { resume = resolve; });
+      await page.route('**/api/v1/threads/b/messages*', async route => {
+        await paused;
+        await route.fallback();
+      });
+      await sidebar.locator('a[href="/t/b"]').click();
+      await page.locator('.thread-loading').waitFor();
+      assert.equal(await current.getAttribute('href'), '/t/b');
+      assert.ok(await current.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.left + 8, box.top + 8));
+      }), 'thread list stays interactive during a slow load');
+      resume();
+      await page.locator('#message-review').waitFor();
+      assert.equal(await page.evaluate(() => scrollY), 0);
+      await page.goBack();
+      await page.locator('#message-update-' + total).waitFor();
+      await page.waitForFunction(() => document.documentElement.scrollHeight - innerHeight - scrollY < 5);
+      assert.equal(await current.getAttribute('href'), '/t/a');
+      await page.goForward();
+      await page.locator('#message-review').waitFor();
+      assert.equal(await page.evaluate(() => window.rootSnapshots), 0);
+      await capture('sidebar-return');
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);
