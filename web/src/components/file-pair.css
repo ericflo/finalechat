@@ -17,7 +17,7 @@
 .files-scroll .files-grid article[data-slot] .file-tile { background: color-mix(in srgb, var(--slot) 22%, transparent); }
 .files-scroll .files-grid .file-tile[aria-disabled="true"] { opacity: .55; cursor: default; }
 .files-scroll[data-layout="grid"] .file-tile[aria-pressed] { padding-bottom: 11px; }
-.files-scroll[data-layout="grid"] article[data-slot] .file-preview { border-radius: 13px 13px 0 0; }
+.files-scroll[data-layout="grid"] article[data-slot] .file-preview { border-radius: 9px 9px 0 0; }
 .files-scroll[data-layout="grid"] article[data-slot] .file-preview::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; border: 3px solid var(--slot); border-bottom: none;
 }

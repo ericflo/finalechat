@@ -6,6 +6,9 @@ const base = { width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke
 export const IconActivity = (p: P) => (
   <svg {...base} {...p}><path d="M2 12h5l3-9 4 18 3-9h5" /></svg>
 );
+export const IconMessage = (p: P) => (
+  <svg {...base} {...p}><path d="M7 18l-4 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7zM8 8h8M8 13h5" /></svg>
+);
 export const IconGrid = (p: P) => (
   <svg {...base} {...p}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
 );

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { useSearchPattern } from "../lib/useSearchPattern";
+import { fileVariants } from "../lib/fileVariants";
 import { FileName } from "./FileName";
 import { api, APIError } from "../lib/api";
 import { getState, onMessageRemoved, useStore } from "../lib/store";
@@ -9,7 +10,7 @@ import type { Attachment } from "../lib/types";
 import { canPreviewText, TextPreviewButton } from "./TextPreview";
 import { PairTray, useFilePair, type Pair } from "./FilePair";
 import { humanSize, ImageViewer } from "./Attachments";
-import { IconBook, IconChevron, IconClose, IconCompare, IconDown, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconSearch } from "./Icons";
+import { IconBook, IconClose, IconCompare, IconDown, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconMessage, IconSearch } from "./Icons";
 import "./thread-files.css";
 
 const filters = [["", "All"], ["image", "Images"], ["file", "Other files"]] as const;
@@ -210,6 +211,8 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [thread, kind, term, cursor, attempt]);
 
+  const variants = useMemo(() => layout === "grid" && !match
+    ? fileVariants(files.map(file => file.filename)) : undefined, [files, layout, match]);
   const images = files.filter(a => a.kind === "image");
   const full = !!(pair?.[0] && pair[1]);
   let index = 0;
@@ -247,7 +250,7 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
         )}
         {days.map(day => (
           <section key={day.at}>
-            <h3>{dayLabel(day.at)}</h3>
+            <h3>{dayLabel(day.at)} <span title="Files shown">{day.files.length}</span></h3>
             <div className="files-grid">
               {day.files.map(file => {
                 const position = file.kind === "image" ? index++ : -1;
@@ -263,7 +266,7 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
                         : recent?.has(file.id) && <span className="file-new">New</span>}
                     </span>
                     <span className="file-details">
-                      <FileName className="file-name" name={file.filename} compact={layout === "grid"} match={match} />
+                      <FileName className="file-name" name={file.filename} compact={layout === "grid"} match={match} variant={variants?.get(file.filename)} />
                       {facts && <span id={facts} className="file-facts">
                         <time dateTime={file.created_at} title={fullDateTime(file.created_at)}>{shortTime(file.created_at)}</time>
                         <span>{humanSize(file.size)}</span>
@@ -294,9 +297,13 @@ function FileResults({ thread, kind, term, layout, onMessage, pair, pick }: Sear
                       </a>
                     )}
                     {!pair && <div className="file-actions">
-                      {layout === "grid" && <span title={fullDateTime(file.created_at)}>{humanSize(file.size)}</span>}
-                      {file.message_id && <button type="button" aria-label={`Go to message for ${file.filename}`} onClick={() => onMessage(file.message_id!)}>
-                        Message <IconChevron aria-hidden />
+                      {layout === "grid" && <span className="file-stamp" title={fullDateTime(file.created_at)}>
+                        <time dateTime={file.created_at}>{shortTime(file.created_at)}</time>
+                        <span>{humanSize(file.size)}</span>
+                      </span>}
+                      {file.message_id && <button type="button" title="Go to message"
+                        aria-label={`Go to message for ${file.filename}`} onClick={() => onMessage(file.message_id!)}>
+                        <IconMessage aria-hidden /><span>Message</span>
                       </button>}
                     </div>}
                   </article>

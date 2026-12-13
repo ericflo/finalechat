@@ -140,6 +140,28 @@ try {
       await page.waitForFunction(n => document.querySelectorAll('.files-grid article').length === n, n);
     };
     await count(14);
+    const visible = () => page.evaluate(() => {
+      const scroller = document.querySelector('.files-scroll');
+      const view = scroller.getBoundingClientRect();
+      return [...scroller.querySelectorAll('article')].filter(tile => {
+        const box = tile.getBoundingClientRect();
+        return box.top >= view.top && box.bottom <= view.bottom;
+      }).length;
+    });
+    const tilesShown = await visible();
+    console.log(name, 'visible tiles', tilesShown);
+    assert.ok(tilesShown >= ({phone: 12, tablet: 11, desktop: 12})[name]);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.files-grid article')].every(tile => {
+      const target = tile.querySelector('.file-actions button');
+      return target.clientWidth >= 44 && target.clientHeight >= 44 && tile.querySelector('time');
+    })));
+    for (const i of [8, 12]) {
+      const variant = grid.nth(i).locator('.file-variant');
+      assert.equal(await variant.textContent(), files[i].filename);
+      const number = variant.locator('span').nth(1);
+      assert.equal(await number.innerText(), String(i));
+      assert.ok(await number.evaluate(el => el.scrollWidth <= el.clientWidth), 'visible revision');
+    }
     // Select two files across searches and layouts. Closing the comparison
     // returns to the pair, and removal elsewhere clears only the affected slot.
     const pairSearch = panel.getByRole('searchbox');
@@ -229,6 +251,8 @@ try {
     assert.match(await grid.first().locator('.file-facts').textContent(), /1200 × 630/);
     assert.doesNotMatch(await grid.nth(2).locator('.file-facts').textContent(), /1200 × 630/);
     assert.equal(await grid.last().locator('.file-name').textContent(), files[13].filename);
+    console.log(name, 'visible list rows', await visible());
+    assert.ok(await visible() >= 10);
     await capture('list');
     if (name === 'desktop') {
       await page.keyboard.press('Control+k');

@@ -1,3 +1,9 @@
 bdi.file-split { display: flex; min-width: 0; }
 .file-split > span { white-space: pre; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .file-split > span + span { flex-shrink: 0; max-width: 72%; }
+
+bdi.file-variant { display: flex; min-width: 0; }
+.file-variant > span { min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.file-variant > span:nth-child(2) { flex: none; max-width: 42%; }
+.file-variant > span:nth-child(3) { flex-shrink: 4; min-width: 1em; }
+.file-variant > span:last-child { flex: none; max-width: 32%; }
