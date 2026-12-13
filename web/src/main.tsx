@@ -11,6 +11,7 @@ import { DocsScreen } from "./screens/Docs";
 import { HomeScreen } from "./screens/Home";
 import { Inbox } from "./screens/Inbox";
 import { AgentsScreen, SettingsScreen } from "./screens/Settings";
+import { ThreadSidebar } from "./components/ThreadSidebar";
 import { ThreadScreen } from "./screens/Thread";
 import { ArtifactScreen } from "./screens/Artifacts";
 import { ResourceSettingsScreen } from "./screens/Connectors";
@@ -97,9 +98,12 @@ function App() {
   const thread = match("/t/:id", path);
   if (thread) {
     return (
-      <ErrorBoundary key={thread.id}>
-        <ThreadScreen settingsOpen={route.search.get("panel") === "settings"} id={thread.id as string} highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
-      </ErrorBoundary>
+      <div className="thread-layout">
+        <ThreadSidebar current={thread.id!} />
+        <ErrorBoundary key={thread.id}>
+          <ThreadScreen settingsOpen={route.search.get("panel") === "settings"} id={thread.id!} highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
+        </ErrorBoundary>
+      </div>
     );
   }
   if (path === "/settings") return <SettingsScreen />;

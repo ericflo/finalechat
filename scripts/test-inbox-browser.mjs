@@ -14,7 +14,7 @@ import { createServer } from '../web/node_modules/vite/dist/node/index.js';
 import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { chromium } = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
 const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-inbox';
 await mkdir(shots, { recursive: true });
 
@@ -58,7 +58,8 @@ const question = { id: 'q1', thread_id: 'b', prompt: 'Promote to production?', o
 const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
 await server.listen();
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');
-const browser = await chromium.launch({ headless: true });
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 const errors = [];
 try {
   for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1280, 900]]) {
@@ -66,6 +67,7 @@ try {
     let lists = 0;
     const bulkWrites = [];
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+    page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
@@ -99,6 +101,20 @@ try {
       if (p === '/threads/e') return json({ thread: archived[0] });
       if (p === '/threads/e/messages') return json({ messages: [], has_more: false });
       if (p === '/threads/e/read') return json({ thread: { ...archived[0], unread_count: 0 } });
+      const routeThread = threads.find(t => p === '/threads/' + t.id || p.startsWith('/threads/' + t.id + '/'));
+      if (routeThread) {
+        const id = routeThread.id;
+        const message = (i, sender, body) => ({ id: id + i, thread_id: id, body, sender, format: 'markdown', meta: {}, created_at: ago(10 - i * 2) });
+        if (p.endsWith('/messages')) return json({ messages: id === 'a' ? [
+          message(1, 'agent', 'I found a race when a coupon is applied twice. Both requests were updating the same total.'),
+          message(2, 'user', 'Can we reproduce it in a test?'),
+          message(3, 'agent', '**Yes.** The new checkout test caught it every time.'),
+          message(4, 'agent', 'I added a lock around the update. Running the full suite now.'),
+        ] : [message(1, 'agent', routeThread.preview)], has_more: false });
+        if (p.endsWith('/questions')) return json({ questions: id === 'b' ? [question] : [] });
+        if (p.endsWith('/read')) return json({ thread: { ...routeThread, unread_count: 0 } });
+        if (p === '/threads/' + id) return json({ thread: routeThread });
+      }
       if (p === '/counts') return json({ counts: { pending_questions: 1, unread_threads: 1, attention: 2 } });
       if (p === '/questions') return json({ questions: [question] });
       if (p === '/live-sessions') return json({ sessions: liveSessions });
@@ -168,7 +184,8 @@ try {
           const bounds = bar.getBoundingClientRect();
           return bar.scrollWidth <= bar.clientWidth && [...bar.children].every((button) => {
             const r = button.getBoundingClientRect();
-            return r.left >= bounds.left && r.right <= bounds.right && r.width >= 44 && button.scrollWidth <= button.clientWidth;
+            // Gecko rounds grid edges independently, by up to 1/60 CSS pixel.
+            return r.left >= bounds.left - 0.1 && r.right <= bounds.right + 0.1 && r.width >= 44 && button.scrollWidth <= button.clientWidth;
           });
         });
         assert.ok(visible, 'all filters fit at ' + w);
@@ -292,6 +309,56 @@ try {
 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
     await page.screenshot({ path: `${shots}/${name}-inbox-held.png` });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await row('Checkout race fix').click();
+    await page.locator('#message-a4').waitFor();
+    const nav = page.getByRole('navigation', { name: 'Thread list' });
+    if (width < 960) {
+      assert.equal(await nav.count(), 0);
+    } else {
+      const filter = nav.getByRole('searchbox');
+      const input = page.locator('.composer textarea');
+      const current = nav.locator('[aria-current]');
+      const shot = async (kind) => {
+        const file = `${shots}/${kind}.png`;
+        await page.screenshot({ path: file, animations: 'disabled' });
+        console.log(file);
+      };
+      await nav.waitFor();
+      assert.match(await current.textContent(), /Checkout race fix/);
+      assert.equal(await nav.locator('.sidebar-row').count(), 7);
+      await shot('desktop-conversation');
+      await input.fill('What happens if both requests succeed?');
+      await filter.fill('Release');
+      assert.equal(await nav.locator('.sidebar-row').count(), 1);
+      await filter.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.locator('.messages [data-question-id=q1]').waitFor();
+      assert.equal(new URL(page.url()).search, '?q=q1');
+      assert.equal(await filter.inputValue(), 'Release');
+      await filter.press('Escape');
+      await nav.getByText('Draft ·').waitFor();
+      await page.setViewportSize({ width: 960, height: 820 });
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await shot('tablet-landscape-question');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await nav.getByRole('link', { name: /Checkout race fix/ }).click();
+      await page.locator('#message-a4').waitFor();
+      assert.equal(await input.inputValue(), 'What happens if both requests succeed?');
+      await page.setViewportSize({ width: 820, height: 1180 });
+      await nav.waitFor({ state: 'detached' });
+      assert.equal(await input.inputValue(), 'What happens if both requests succeed?');
+      await page.setViewportSize({ width, height });
+      await nav.getByRole('button', { name: 'Hide thread list' }).click();
+      await nav.waitFor({ state: 'detached' });
+      await page.reload();
+      await page.locator('#message-a4').waitFor();
+      assert.equal(await nav.count(), 0);
+      await page.getByRole('button', { name: 'Show thread list' }).click();
+      await nav.waitFor();
+      assert.equal(await input.inputValue(), 'What happens if both requests succeed?');
+      await shot('desktop-draft-dark');
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);

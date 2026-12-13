@@ -138,3 +138,7 @@ export const IconInfo = (p: P) => (
 export const IconReply = (p: P) => (
   <svg {...base} {...p}><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
 );
+
+export const IconPanel = (p: P) => (
+  <svg {...base} {...p}><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>
+);

@@ -1,0 +1,177 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
+import { useStore } from "../lib/store";
+import { compactTime, useNow } from "../lib/time";
+import type { Thread } from "../lib/types";
+import { Link } from "./Common";
+import { IconChevron, IconClose, IconInbox, IconPanel, IconSearch } from "./Icons";
+
+const hiddenKey = "fc.thread-list-collapsed";
+
+function readHidden() {
+  try {
+    return localStorage.getItem(hiddenKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** A quick switcher for the threads already in memory. It stays mounted
+ * across thread routes, so switching doesn't reset its filter or scroll. */
+export function ThreadSidebar({ current }: { current: string }) {
+  const [screen] = useState(() => window.matchMedia("(min-width: 960px)"));
+  const [wide, setWide] = useState(screen.matches);
+  const [hidden, setHidden] = useState(readHidden);
+  const [query, setQuery] = useState("");
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const resize = () => setWide(screen.matches);
+    screen.addEventListener("change", resize);
+    return () => screen.removeEventListener("change", resize);
+  }, [screen]);
+
+  if (!wide) return null;
+  const label = hidden ? "Show thread list" : "Hide thread list";
+  const button = (
+    <button
+      ref={toggle}
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-expanded={!hidden}
+      className={`icon-btn panel-toggle${hidden ? " collapsed" : ""}`}
+      onClick={() => {
+        setHidden(!hidden);
+        try {
+          localStorage.setItem(hiddenKey, hidden ? "0" : "1");
+        } catch { /* The in-memory choice still applies. */ }
+        requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
+      }}
+    >
+      <IconPanel aria-hidden="true" />
+    </button>
+  );
+  if (hidden) return button;
+  return (
+    <nav className="thread-sidebar" aria-label="Thread list">
+      <div className="sidebar-head">
+        <Link href="/" aria-label="Finalechat inbox">
+          <img src="/icons/icon-192.png" width="28" height="28" alt="" /> Finalechat
+        </Link>
+        {button}
+      </div>
+      <RecentThreads current={current} query={query} onQuery={setQuery} />
+      <Link href="/" className="sidebar-inbox"><IconInbox aria-hidden="true" /> Open inbox <IconChevron aria-hidden="true" /></Link>
+    </nav>
+  );
+}
+
+function RecentThreads({ current, query, onQuery }: { current: string; query: string; onQuery: (value: string) => void }) {
+  const threads = useStore(s => s.threads);
+  const live = useStore(s => s.live);
+  const loaded = useStore(s => s.inboxLoaded);
+  const now = useNow(15000);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const hold = useRef<OrderHold | null>(null);
+  const term = query.trim().toLowerCase();
+  const latest = useMemo(() => Object.values(threads)
+    .filter(t => (!t.archived_at || t.id === current) && (!term || [threadTitle(t), t.agent, threadSummary(t), t.preview].some(s => s?.toLowerCase().includes(term))))
+    .sort((a, b) => byAttentionThenActivity(a, b, now, live))
+    .map(t => t.id), [threads, current, term, now, live]);
+  const order = heldOrder(hold.current, term, latest, Date.now());
+  useLayoutEffect(() => { hold.current = order; });
+  const touch = () => { if (hold.current) hold.current.touchedAt = Date.now(); };
+  const waiting: Thread[] = [];
+  const recent: Thread[] = [];
+  for (const id of order.ids) {
+    const thread = threads[id]!;
+    (needsUser(thread, now, live) ? waiting : recent).push(thread);
+  }
+
+  // Scroll only the sidebar. scrollIntoView would also move the transcript.
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    if (term) {
+      box.scrollTop = 0;
+      return;
+    }
+    const row = box.querySelector("[aria-current]");
+    if (!row) return;
+    const bounds = box.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    if (item.top < bounds.top || item.bottom > bounds.bottom) box.scrollTop += item.top - bounds.top - bounds.height / 3;
+  }, [current, term, loaded]);
+
+  const rows = (title: string, group: Thread[]) => group.length > 0 && (
+    <>
+      <h2>{title} <span>{group.length}</span></h2>
+      {group.map(thread => (
+        <SidebarRow key={thread.id} thread={thread} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
+      ))}
+    </>
+  );
+  return (
+    <>
+      <div className="search">
+        <IconSearch aria-hidden="true" />
+        <input
+          type="search"
+          ref={input}
+          aria-label="Filter threads"
+          placeholder="Filter threads"
+          autoComplete="off"
+          value={query}
+          onChange={e => onQuery(e.target.value)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape") {
+              e.preventDefault();
+              onQuery("");
+            }
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              list.current?.querySelector("a")?.focus();
+            }
+          }}
+        />
+        {query && <button type="button" aria-label="Clear thread filter" onClick={() => { onQuery(""); input.current?.focus(); }}><IconClose /></button>}
+      </div>
+      <div ref={list} className="sidebar-list" onPointerEnter={touch} onPointerDown={touch} onFocus={touch} onScroll={touch} onKeyDown={e => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const links = Array.from(e.currentTarget.querySelectorAll("a"));
+        const at = links.indexOf(e.target as HTMLAnchorElement);
+        if (at === 0 && e.key === "ArrowUp") input.current?.focus();
+        else links[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+      }}>
+        {rows("Needs you", waiting)}
+        {rows(term ? "Filtered threads" : "Recent", recent)}
+        {!order.ids.length && <p role="status">{term ? "No matching threads" : loaded ? "No recent threads" : "Loading threads…"}</p>}
+      </div>
+    </>
+  );
+}
+
+function SidebarRow({ thread, current, state, now }: { thread: Thread; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
+  const draft = useStore(s => s.drafts[thread.id]);
+  const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
+  const urgent = state === "needs-you";
+  const preview = urgent ? pending?.prompt || thread.activity?.text || thread.preview :
+    draft || (state === "working" && thread.activity?.text) || thread.preview || threadSummary(thread) || thread.agent;
+  const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
+  return (
+    <Link href={path} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}>
+      <span className="sidebar-line">
+        <strong>{threadTitle(thread)}</strong>
+        {thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
+        <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
+      </span>
+      <span className="sidebar-detail">
+        {!urgent && draft ? <b>Draft · </b> : state === "working" ? <i className="dot" aria-label="Working" /> : null}
+        {preview}
+      </span>
+    </Link>
+  );
+}
