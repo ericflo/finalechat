@@ -217,8 +217,12 @@ try {
         'Long project names still fit.',
       ][n] || 'Reviewing the remaining layouts for build ' + (n + 500) + '.',
     }));
+    // Marking unread puts the boundary a microsecond before the target.
+    // A string comparison would put the shorter timestamp after the first message.
+    const markerTime = batch[0].created_at;
+    batch[0].created_at = markerTime.replace('Z', '001Z');
     messages.push(...batch);
-    Object.assign(project, { unread_count: batch.length, last_read_at: new Date(cutoff).toISOString(),
+    Object.assign(project, { unread_count: batch.length, last_read_at: markerTime,
       last_activity_at: batch.at(-1).created_at, activity: { kind: 'working', text: 'Checking the desktop layout',
         at: ago(0), since: ago(0), expires_at: ago(-5) } });
     await event('thread.updated', { thread: project });
@@ -242,6 +246,7 @@ try {
     const divider = page.locator('.new-divider');
     await divider.waitFor();
     assert.equal(await divider.textContent(), '28 new messages');
+    assert.ok(await divider.evaluate(el => Boolean(el.compareDocumentPosition(document.getElementById('message-arrival-0')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     assert.ok(Math.abs(await position(divider) - 12) < 2, 'show the first unread update even with live activity');
     assert.equal(readCount, 1);
     // A backlog spans multiple pages, including one mirrored user message.

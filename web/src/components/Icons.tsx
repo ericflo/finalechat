@@ -36,6 +36,9 @@ export const IconSelect = (p: P) => (
 export const IconSearch = (p: P) => (
   <svg {...base} {...p}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
 );
+export const IconUnread = (p: P) => (
+  <svg {...base} {...p}><path d="M12 5H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-6M3 7l9 7 4-3" /><circle cx="19" cy="5" r="3.5" fill="currentColor" stroke="none" /></svg>
+);
 export const IconInbox = (p: P) => (
   <svg {...base} {...p}><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z" /></svg>
 );

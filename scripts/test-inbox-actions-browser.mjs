@@ -57,6 +57,13 @@ try {
       if (p === '/me') return json({ user, counts, features: [] });
       if (p === '/counts') return json({ counts });
       if (p === '/threads') return json({ threads });
+      if (p === '/threads/first/unread') {
+        assert.equal(req.method(), 'POST');
+        assert.deepEqual(req.postDataJSON(), {});
+        if (fail) return json({ error: { code: 'busy', message: 'Try again in a moment.' } }, 503);
+        subject.unread_count = 1;
+        return json({ thread: subject });
+      }
       if (p === '/threads/bulk') {
         assert.deepEqual(req.postDataJSON(), { ids: ['first'], mark_read: true });
         subject.unread_count = 0;
@@ -98,6 +105,22 @@ try {
     await action('Mark as read').click();
     await sheet.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.unread-count').count(), 0);
+    await menu.click();
+    await action('Mark as unread').waitFor();
+    await capture('mark-unread');
+    fail = true;
+    await action('Mark as unread').click();
+    await sheet.getByRole('alert').waitFor();
+    assert.equal(await page.locator('.unread-count').count(), 0);
+    fail = false;
+    await action('Mark as unread').click();
+    await sheet.waitFor({ state: 'hidden' });
+    await page.getByText('Marked as unread', { exact: true }).waitFor();
+    assert.equal(await page.locator('.unread-count').textContent(), '1');
+    await capture('unread');
+    await menu.click();
+    await action('Mark as read').click();
+    await sheet.waitFor({ state: 'hidden' });
     await menu.click();
     fail = true;
     await action('Mute notifications').click();

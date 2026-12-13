@@ -407,6 +407,22 @@ func (s *Store) MarkThreadRead(ctx context.Context, userID, id uuid.UUID) (*Thre
 	return scanThread(s.pool.QueryRow(ctx, "UPDATE threads t SET last_read_at = now() WHERE t.id = $1 AND t.user_id = $2 RETURNING "+threadColumns, id, userID))
 }
 
+// MarkThreadUnread moves the read marker back to just before an incoming
+// message, defaulting to the most recent one. Never advance an existing
+// unread boundary, even if another message arrived during the request.
+func (s *Store) MarkThreadUnread(ctx context.Context, userID, id uuid.UUID, messageID *uuid.UUID) (*Thread, error) {
+	return scanThread(s.pool.QueryRow(ctx, `
+		WITH target AS (
+			SELECT created_at FROM messages
+			WHERE user_id=$1 AND thread_id=$2 AND sender <> 'user' AND deleted_at IS NULL
+				AND ($3::uuid IS NULL OR id=$3)
+			ORDER BY created_at DESC LIMIT 1
+		)
+		UPDATE threads t
+		SET last_read_at = LEAST(t.last_read_at, target.created_at - interval '1 microsecond')
+		FROM target WHERE t.user_id=$1 AND t.id=$2 RETURNING `+threadColumns, userID, id, messageID))
+}
+
 // BulkUpdateThreads applies one patch to every owned thread in ids in a
 // single statement. Ids the user does not own (missing or foreign) are
 // silently skipped: the call is idempotent and returns only affected rows,

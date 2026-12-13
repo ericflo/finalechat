@@ -1,11 +1,20 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { compactTime, dayLabel, relativeTime } from "../src/lib/time.ts";
+import { compareTimestamps, compactTime, dayLabel, relativeTime } from "../src/lib/time.ts";
 
 const now = new Date(2026, 2, 9, 12);
 const ago = seconds => new Date(+now - seconds * 1000).toISOString();
 
 describe("Conversation dates", () => {
+  it("orders a read marker one microsecond before a message, including trimmed fractions", () => {
+    const at = fraction => "2026-04-03T18:23:00" + fraction + "Z";
+    for (const [marker, message] of [["", ".000001"], [".123", ".123001"], [".12345", ".123451"], [".499999", ".5"]]) {
+      assert.ok(compareTimestamps(at(marker), at(message)) < 0);
+      assert.ok(compareTimestamps(at(message), at(marker)) > 0);
+    }
+    assert.equal(compareTimestamps(at(".123"), at(".123000")), 0);
+    assert.equal(compareTimestamps(at(".123"), "2026-04-03T11:23:00.123-07:00"), 0);
+  });
   it("rolls rounded minutes and hours into the next unit", () => {
     assert.equal(compactTime(ago(44), +now), "now");
     assert.equal(compactTime(ago(45), +now), "1m");

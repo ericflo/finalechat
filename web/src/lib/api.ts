@@ -118,6 +118,8 @@ export const api = {
   bulkThreads: (input: { ids: string[]; archived?: boolean; muted?: boolean; mark_read?: true; delete?: true }) =>
     request<{ threads: Thread[]; deleted: string[] }>("POST", `${base}/threads/bulk`, input),
   markRead: (id: string) => request<{ thread: Thread }>("POST", `${base}/threads/${id}/read`, {}),
+  markUnread: (id: string, message?: string) =>
+    request<{ thread: Thread }>("POST", `${base}/threads/${id}/unread`, { message_id: message }),
 
   listMessages: (threadId: string, params: { before?: string; after?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams();

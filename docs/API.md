@@ -718,6 +718,17 @@ Marks everything in the thread as read (`last_read_at` becomes now). Returns
 `{"thread": {...}}` and emits `thread.updated`. The app calls this; agents
 rarely need it.
 
+### POST /threads/{ref}/unread
+
+A browser session can send `{}` to mark the latest incoming message unread.
+Send `{"message_id":"<uuid>"}` to start at a specific agent or system message.
+Any earlier unread messages stay unread. Messages with the same timestamp
+share a read boundary. The thread keeps its activity time and archive state.
+
+Returns `{"thread": {...}}` and emits `thread.updated`. An empty thread or
+one with only user messages returns 422 when no message ID is supplied.
+A deleted, outgoing or unknown message ID returns 404.
+
 ### POST /threads/{ref}/activity
 
 Sets the agent's status line: what it is doing right now, shown in the app

@@ -14,6 +14,17 @@ export function serverNow(): number {
   return Date.now() + clockOffset;
 }
 
+// The server omits trailing zeroes in fractional seconds. Plain string
+// order puts .123Z after .123001Z, while Date alone loses microseconds.
+export function compareTimestamps(a: string, b: string) {
+  if (a === b) return 0;
+  if (a.length === b.length && a.endsWith("Z") && b.endsWith("Z")) return a < b ? -1 : 1;
+  const delta = Date.parse(a) - Date.parse(b);
+  if (delta) return delta;
+  const fraction = (iso: string) => Number("0." + (iso.match(/\.(\d+)/)?.[1] ?? "0"));
+  return fraction(a) - fraction(b);
+}
+
 // ---------------------------------------------------------------------------
 // One shared ticker per cadence. Relative times, countdowns and elapsed
 // timers all read from it, so a screen full of rows costs one interval, and

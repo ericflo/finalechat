@@ -22,7 +22,7 @@ import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
 import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
-import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
+import { compareTimestamps, dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
 import { ThreadSettingsPanel } from "../components/ThreadSettings";
@@ -213,7 +213,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     // above the button instead.
     const oldest = hasOlder ? messages?.[0]?.created_at : undefined;
     for (const q of questions ?? []) {
-      if (oldest !== undefined && q.created_at < oldest) {
+      if (oldest !== undefined && compareTimestamps(q.created_at, oldest) < 0) {
         const ids = heldIds.current.ids;
         if (q.status === "pending" || q.id === highlightQuestion) ids.add(q.id);
         if (ids.has(q.id) || q.id === historyQuestion) held.push(q);
@@ -221,22 +221,22 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       }
       out.push({ kind: "question", at: q.created_at, q });
     }
-    out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-    held.sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+    out.sort((a, b) => compareTimestamps(a.at, b.at));
+    held.sort((a, b) => compareTimestamps(a.created_at, b.created_at));
     return { items: out, held };
   }, [messages, questions, hasOlder, highlightQuestion, historyQuestion]);
 
   // Where the "New" divider goes: before the first agent item after last_read_at.
   const newIndex = useMemo(() => {
     if (!unreadMarker) return -1;
-    return items.findIndex((it) => it.at > unreadMarker && (it.kind === "question" || it.m.sender !== "user"));
+    return items.findIndex((it) => compareTimestamps(it.at, unreadMarker) > 0 && (it.kind === "question" || it.m.sender !== "user"));
   }, [items, unreadMarker]);
 
   // The server counts agent and system messages. Mirrored user rows,
   // questions and later arrivals must not hide the earlier-page action.
   const earlierUnread = useMemo(() => {
-    if (!hasOlder || !messages?.length || !boundary?.after || messages[0]!.created_at <= boundary.after) return 0;
-    const visible = messages.reduce((n, m) => n + Number(m.sender !== "user" && m.created_at <= boundary.through), 0);
+    if (!hasOlder || !messages?.length || !boundary?.after || compareTimestamps(messages[0]!.created_at, boundary.after) <= 0) return 0;
+    const visible = messages.reduce((n, m) => n + Number(m.sender !== "user" && compareTimestamps(m.created_at, boundary.through) <= 0), 0);
     return Math.max(0, boundary.count - visible);
   }, [messages, hasOlder, boundary]);
   const moreUnread = earlierUnread > 0 && newIndex >= 0;
@@ -674,8 +674,8 @@ function sessionEnded(messages: Message[] | undefined, questions: Question[] | u
   if (marker) {
     if (marker.meta.kind !== "session_end") return false;
     const since = marker.created_at;
-    if ((messages ?? []).some((m) => m.sender !== "user" && m.created_at > since)) return false;
-    if ((questions ?? []).some((q) => q.created_at > since)) return false;
+    if ((messages ?? []).some((m) => m.sender !== "user" && compareTimestamps(m.created_at, since) > 0)) return false;
+    if ((questions ?? []).some((q) => compareTimestamps(q.created_at, since) > 0)) return false;
     return true;
   }
   return !!t && t.preview_sender === "system" && /session (ended|finished|stopped|was interrupted)|finished this session/i.test(t.preview);

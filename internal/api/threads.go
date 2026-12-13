@@ -333,6 +333,42 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"thread": updated})
 }
 
+// POST /api/v1/threads/{thread}/unread
+func (s *Server) handleMarkUnread(w http.ResponseWriter, r *http.Request) {
+	thread, _, err := s.resolveThread(r, false)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req struct {
+		MessageID string `json:"message_id"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	var messageID *uuid.UUID
+	if req.MessageID != "" {
+		id, err := parseUUID(req.MessageID)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		messageID = &id
+	}
+	user := principalFrom(r.Context()).user
+	updated, err := s.store.MarkThreadUnread(r.Context(), user.ID, thread.ID, messageID)
+	if err == store.ErrNotFound && messageID == nil {
+		err = errValidation("There are no incoming messages to mark unread yet.")
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.bus.Publish(context.WithoutCancel(r.Context()), bus.Event{Type: bus.ThreadUpdated, UserID: user.ID.String(), ThreadID: updated.ID.String()})
+	writeJSON(w, http.StatusOK, map[string]any{"thread": updated})
+}
+
 func parseThreadIDs(raw []string) ([]uuid.UUID, error) {
 	if len(raw) == 0 || len(raw) > 100 {
 		return nil, errValidation("ids must contain between 1 and 100 thread ids.")

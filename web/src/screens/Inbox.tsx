@@ -16,6 +16,7 @@ import {
   IconClose,
   IconEdit,
   IconInbox,
+  IconUnread,
   IconLink,
   IconMore,
   IconPlus,
@@ -42,6 +43,7 @@ import {
   changeThreads,
   type BulkChange,
   deleteThread,
+  markUnread,
   toast,
   updatePreference,
   usePreference,
@@ -1113,13 +1115,18 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
         <button type="button" className="icon-btn" aria-label="Close thread actions" onClick={onClose}><IconClose /></button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {t.unread_count > 0 && (
+      {t.unread_count > 0 ? (
         <button type="button" className="item" disabled={busy}
           onClick={() => void run(async () => {
             const result = await changeThreads([t.id], { mark_read: true });
             if (result.error) throw new Error(result.error);
           }, "Marked as read")}>
           <IconCheck /> Mark as read
+        </button>
+      ) : t.preview_sender && (
+        <button type="button" className="item" disabled={busy}
+          onClick={() => void run(() => markUnread(t.id), archived ? "Marked as unread in Archive" : "Marked as unread")}>
+          <IconUnread /> Mark as unread
         </button>
       )}
       <StarAction thread={t} disabled={busy} onClose={onClose} />

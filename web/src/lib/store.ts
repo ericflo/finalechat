@@ -9,7 +9,7 @@ import type { MessageRouting } from "./clientCaps";
 import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push";
 import { saveStartDraft } from "./startDraft";
 import { sessionStarters } from "./sessionStarters";
-import { serverNow, syncServerTime } from "./time";
+import { compareTimestamps, serverNow, syncServerTime } from "./time";
 import type { Activity, Counts, EagentRoute, LiveSession, Message, Question, Settings, SignupMode, Thread, User } from "./types";
 
 export type Connection = "idle" | "connecting" | "online" | "offline";
@@ -691,7 +691,8 @@ const loading = new Map<string, { messages: Message[]; questions: Question[] }>(
 
 /** (created_at, id) order, the server's. */
 function after(a: { created_at: string; id: string }, b: { created_at: string; id: string }): boolean {
-  return a.created_at > b.created_at || (a.created_at === b.created_at && a.id > b.id);
+  const order = compareTimestamps(a.created_at, b.created_at);
+  return order > 0 || (order === 0 && a.id > b.id);
 }
 
 function readBoundary(s: State, thread: Thread) {
@@ -840,6 +841,14 @@ export async function markRead(id: string): Promise<void> {
   }
 }
 
+export async function markUnread(id: string, message?: string): Promise<void> {
+  const source = rest();
+  const res = await api.markUnread(id, message);
+  if (source.session !== session) return;
+  upsertThreads([res.thread], source);
+  void refreshCounts(source);
+}
+
 export class AlreadyPostedError extends Error {
   constructor() {
     super("That reply was already posted; nothing new was sent.");
@@ -937,9 +946,9 @@ function applyActivity(threadId: string, activity: Activity | null, at?: string)
   });
 }
 
-// Resolving the card is already confirmed by the write. A slow badge
-// refresh shouldn't delay feedback or keep a dismissed card busy.
-async function refreshQuestionCounts(source: RestSource) {
+// The write is already confirmed. A slow badge refresh shouldn't delay
+// feedback or keep the actions sheet or a question card busy.
+async function refreshCounts(source: RestSource) {
   const counts = await api.counts().catch(() => null);
   if (counts && source.session === session) applyCounts(counts.counts);
 }
@@ -951,7 +960,7 @@ export async function answerQuestion(id: string, answer: { selected: string[]; t
   upsertQuestion(res.question);
   appendMessage(res.message);
   upsertThreads([res.thread], source);
-  void refreshQuestionCounts(source);
+  void refreshCounts(source);
   return res.thread;
 }
 
@@ -960,7 +969,7 @@ export async function dismissQuestion(id: string): Promise<boolean> {
   const res = await api.dismissQuestion(id);
   if (source.session !== session) return false;
   upsertQuestion(res.question);
-  void refreshQuestionCounts(source);
+  void refreshCounts(source);
   return true;
 }
 
