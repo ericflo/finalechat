@@ -5,15 +5,16 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { build } from "vite";
 
-async function bundle(version, changeUI = false) {
+async function bundle(version, change) {
   process.env.FINALECHAT_VERSION = version;
   const { output } = await build({
     logLevel: "error",
     build: { write: false },
-    plugins: changeUI ? [{
+    plugins: change ? [{
       name: "fixture-ui-change",
       transform(code, id) {
-        if (id.endsWith("/src/main.tsx")) return code + '\ndocument.title = "Fixture";';
+        if (change === "css" && id.endsWith("/src/styles.css")) return code + '\n:root { --fixture: 1; }';
+        if (change === "thread" && id.endsWith("/src/screens/Thread.tsx")) return code + '\ndocument.title = "Fixture";';
       },
     }] : [],
   });
@@ -36,12 +37,17 @@ test("a new release can reuse unchanged application assets and still update the 
     const b = await bundle('beta + "preview"');
     assert.deepEqual(a.assets, b.assets);
     assert.notEqual(a.worker, b.worker);
-    const ui = await bundle("gamma", true);
+    const ui = await bundle("gamma", "thread");
     assert.notDeepEqual(ui.assets, a.assets);
-    for (const name of ["vendor", "client"]) {
+    for (const name of ["vendor", "client", "pages"]) {
       const file = Array.from(a.assets.keys()).find(path => path.startsWith("assets/" + name + "-"));
       assert.ok(file);
       assert.equal(ui.assets.get(file), a.assets.get(file));
+    }
+    const styles = await bundle("delta", "css");
+    assert.notDeepEqual(styles.assets, a.assets);
+    for (const [path, digest] of a.assets) {
+      if (path.endsWith(".js")) assert.equal(styles.assets.get(path), digest, path);
     }
   } finally {
     if (original === undefined) delete process.env.FINALECHAT_VERSION;

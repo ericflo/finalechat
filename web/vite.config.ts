@@ -43,6 +43,9 @@ export default defineConfig({
     outDir: "../internal/webassets/dist",
     emptyOutDir: true,
     sourcemap: false,
+    // A single stylesheet also keeps CSS-only changes from invalidating
+    // the URLs of otherwise byte-identical JavaScript modules.
+    cssCodeSplit: false,
     target: "es2022",
     rollupOptions: {
       input: {
@@ -51,11 +54,15 @@ export default defineConfig({
       },
       output: {
         // Keep these static imports in the HTML module preloads for
-        // offline installation. UI changes can reuse both stable chunks.
+        // offline installation, including the less frequently used screens.
         codeSplitting: {
           groups: [
+            // Keep styles in source order across JS groups. Shared screen
+            // dependencies stay reusable when just Thread or Inbox changes.
+            { name: "style", test: /\.css$/ },
             { name: "vendor", test: /[\\/]node_modules[\\/]/ },
             { name: "client", test: /[\\/]src[\\/]lib[\\/]/ },
+            { name: "pages", test: /[\\/]src[\\/]screens[\\/](?!(?:Thread|Inbox)\.tsx$)[^\\/]+\.tsx$/ },
           ],
         },
         entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
