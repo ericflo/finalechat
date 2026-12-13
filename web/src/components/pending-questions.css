@@ -40,6 +40,7 @@
 .inbox-question-list > svg { width: 18px; height: 18px; }
 .inbox-question-list:hover, .inbox-question-list:active { background: var(--accent-soft); }
 .inbox-question-list .question-countdown { color: var(--red); border-radius: 8px; background: var(--red-soft); padding: 4px 6px; }
+.questions-toggle { scroll-margin-top: calc(var(--topbar-h, 64px) + 12px); }
 .questions-heading:has(.inbox-question-list) .questions-toggle { white-space: nowrap; }
 .inbox-question-list .question-countdown::before { display: none; }
 @media (max-width: 449px) {
@@ -63,3 +64,7 @@
   display: block; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; margin-bottom: 3px;
 }
 .question-source bdi:first-child { font-weight: 650; color: var(--amber-text); }
+.question-arrivals {
+  padding: 3px 8px; font-size: 13px; line-height: 1.3; border-radius: 999px;
+  color: var(--amber-text); background: var(--amber-soft); font-weight: 650;
+}

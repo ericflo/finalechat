@@ -27,7 +27,7 @@ import {
   IconTrash,
 } from "../components/Icons";
 import { useSessionStarters } from "../components/NewSession";
-import { PendingQuestions } from "../components/PendingQuestions";
+import { PendingQuestions, focusQuestion } from "../components/PendingQuestions";
 import { QuestionCard } from "../components/QuestionCard";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
@@ -53,6 +53,7 @@ import { compactTime, fullDateTime, serverNow, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
 import { liveRelay, SessionMark } from "../components/Session";
 import { useWideLayout } from "../lib/useWideLayout";
+import { useQuestionCards } from "../lib/useQuestionCards";
 import { useInboxSearch } from "../lib/useInboxSearch";
 import { useLiveActivity } from "../lib/activity";
 import {
@@ -118,7 +119,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     return draft && !draft.action && (draft.selected.length > 0 || !!draft.text.trim());
   }));
   const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
-  const [showAllPending, setShowAllPending] = useState(false);
+  const cards = useQuestionCards(pending);
+  const questionsToggle = useRef<HTMLButtonElement>(null);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
   const rowMenu = rowMenuId ? threads[rowMenuId] : undefined;
   const [selectMode, setSelectMode] = useState(false);
@@ -354,7 +356,6 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const liveStatus = useLiveStatus(view === "live" && !waitingForInbox);
   const sessionProblem = liveStatus === "unavailable" || liveStatus === "partial";
   const findingSessions = liveStatus === "loading" && !list.length;
-  const visiblePending = showAllPending ? pending : pending.slice(0, 2);
 
   const offset = folded ? 0 : stars.length;
   const renderRow = (t: Thread, index: number) => (
@@ -428,10 +429,12 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                 <h2>
                   <button
                     type="button"
+                    ref={questionsToggle}
                     className="questions-toggle"
                     aria-expanded={!collapsedQuestions}
                     aria-controls="inbox-questions"
                     onClick={() => {
+                      cards.release();
                       if (finding) setRevealQuestions(collapsedQuestions);
                       else setCollapsedIds(collapsedQuestions ? [] : pending.map(q => q.id));
                     }}
@@ -445,7 +448,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                 <PendingQuestions questions={pending} onReveal={q => {
                   setCollapsedIds([]);
                   if (finding) setRevealQuestions(true);
-                  if (!visiblePending.includes(q)) setShowAllPending(true);
+                  if (!cards.visible.includes(q)) cards.expand();
                 }} />
                 {singleColumn && (finding || !collapsedQuestions) && (
                   <button className="questions-search" type="button" disabled={bulkBusy}
@@ -459,22 +462,37 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                 )}
               </div>
               <div id="inbox-questions" className="thread-list cards" hidden={collapsedQuestions}
-                onFocusCapture={() => {
+                onPointerDownCapture={event => cards.hold(event.target)}
+                onFocusCapture={event => {
+                  cards.hold(event.target);
                   // Keep an answer in focus if the tablet rotates mid-edit.
                   if (searching || quickSearch) setRevealQuestions(true);
                 }}>
-                {visiblePending.map((q) => (
+                {cards.visible.map((q) => (
                   <QuestionCard key={q.id} q={q} showThread showAgent={showAgent} />
                 ))}
                 {pending.length > 2 && (
                   <button
                     type="button"
                     className="btn block"
-                    onClick={() => setShowAllPending((v) => !v)}
+                    aria-live="polite"
+                    aria-atomic="true"
+                    onClick={() => {
+                      if (cards.expanded) {
+                        cards.showFewer();
+                        // Removing a tall stack can leave the reader deep in the thread list.
+                        questionsToggle.current?.focus({ preventScroll: true });
+                        questionsToggle.current?.scrollIntoView({ block: "start" });
+                        return;
+                      }
+                      cards.expand();
+                      if (cards.arrivals[0]) focusQuestion(cards.arrivals[0], true);
+                    }}
                   >
-                    {showAllPending
+                    {cards.expanded
                       ? "Show fewer"
-                      : `${pending.length - 2} more question${pending.length - 2 === 1 ? "" : "s"}`}
+                      : `${pending.length - 2} more question${pending.length === 3 ? "" : "s"}`}
+                    {cards.arrivals.length > 0 && <span className="question-arrivals">{cards.arrivals.length} new</span>}
                   </button>
                 )}
               </div>

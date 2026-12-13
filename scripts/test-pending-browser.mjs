@@ -144,6 +144,46 @@ try {
     await focused('q0');
     assert.equal(await page.locator('.inbox-question-list').count(), 0);
     assert.equal(await cards.first().locator('textarea').inputValue(), 'I like the lake');
+
+    // New arrivals must not push a focused answer out of the two-card view.
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    const second = page.locator('[data-question-id="q1"] textarea');
+    await second.fill('Include the screenshots from the beta');
+    await second.evaluate(el => el.setSelectionRange(8, 23));
+    const startY = (await second.boundingBox()).y;
+    const arrival = { ...questions[0], id: 'arrival', prompt: 'Can I publish a new preview?', options: [{ label: 'Publish' }, { label: 'Wait' }] };
+    const emit = (type, question) => page.evaluate(({ type, question }) => {
+      window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify({ question }) }));
+    }, { type, question });
+    await capture('typing');
+    await emit('question.created', arrival);
+    await page.getByRole('button', { name: 'View 7 pending questions' }).waitFor();
+    await capture('arrival');
+    assert.deepEqual(await second.evaluate(el => [document.activeElement === el, el.selectionStart, el.selectionEnd]), [true, 8, 23]);
+    assert.ok(Math.abs((await second.boundingBox()).y - startY) < 2);
+    assert.equal(await cards.count(), 2);
+    await page.getByRole('button', { name: /5 more questions.*1 new/ }).click();
+    await focused('arrival');
+    await capture('revealed');
+    assert.equal(await second.inputValue(), 'Include the screenshots from the beta');
+    // While expanded, another arrival must not move the reader either.
+    const answer = page.locator('[data-question-id="arrival"] textarea');
+    await answer.fill('Let me check the draft first.');
+    const expandedY = (await answer.boundingBox()).y;
+    const extra = { ...arrival, id: 'extra', prompt: 'Should I share this issue with the editors?' };
+    await emit('question.created', extra);
+    await page.getByText(extra.prompt).waitFor();
+    assert.ok(await answer.evaluate(el => el === document.activeElement));
+    assert.ok(Math.abs((await answer.boundingBox()).y - expandedY) < 2);
+    await emit('question.cancelled', { ...extra, status: 'cancelled' });
+    await emit('question.cancelled', { ...arrival, status: 'cancelled' });
+    await page.getByText(arrival.prompt).waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Show fewer' }).click();
+    assert.equal(await cards.count(), 2);
+    assert.ok(await page.locator('.questions-toggle').evaluate(el =>
+      document.activeElement === el && el.getBoundingClientRect().top >= document.querySelector('.topbar').getBoundingClientRect().bottom - 1));
+    await capture('return');
     await page.close();
   }
   assert.deepEqual(errors, []);
