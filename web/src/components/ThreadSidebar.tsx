@@ -184,7 +184,7 @@ function SidebarRow({ thread, current, state, now, onPick }: { onPick?: () => vo
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const urgent = state === "needs-you";
   const preview = urgent ? pending?.prompt || thread.activity?.text || thread.preview :
-    draft || (state === "working" && thread.activity?.text) || thread.preview || threadSummary(thread) || thread.agent;
+    (state === "working" && thread.activity?.text) || thread.preview || threadSummary(thread) || thread.agent;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   return (
     <Link href={path} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
@@ -197,10 +197,13 @@ function SidebarRow({ thread, current, state, now, onPick }: { onPick?: () => vo
         {thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
       </span>
-      <span className="sidebar-detail">
-        {!urgent && draft ? <b>Draft · </b> : state === "working" ? <i className="dot" aria-label="Working" /> : null}
+      {(urgent || !draft) && <span className="sidebar-detail">
+        {state === "working" && <i className="dot" aria-label="Working" />}
         {preview}
-      </span>
+      </span>}
+      {draft && <span className="sidebar-detail" data-kind={draft.kind}>
+        <b>{draft.label} · </b><bdi>{draft.text}</bdi>
+      </span>}
     </Link>
   );
 }

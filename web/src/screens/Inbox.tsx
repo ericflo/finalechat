@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar, ConfirmSheet, CopyButton, Link, Sheet } from "../components/Common";
 import {
+  IconAlert,
   IconArchive,
   IconBell,
   IconBellOff,
@@ -8,6 +9,7 @@ import {
   IconBookmark,
   IconCheck,
   IconChevron,
+  IconClock,
   IconClose,
   IconEdit,
   IconInbox,
@@ -900,10 +902,14 @@ function ThreadRow({
               t.external_id && match.test(t.external_id) ? highlight(t.external_id) : null}
         </div>
       )}
-      {(foot || draft) && (
-        <div className="thread-foot">
-          {draft && <span className="draft-tag">Draft</span>}
-          {foot ?? <span dir="auto" className="foot-text draft">{draft}</span>}
+      {foot && <div className="thread-foot">{foot}</div>}
+      {draft && (
+        <div className="thread-draft" data-kind={draft.kind}>
+          <span className="draft-tag">
+            {draft.kind === "failed" ? <IconAlert aria-hidden /> : draft.kind === "draft" ? <IconEdit aria-hidden /> : <IconClock aria-hidden />}
+            {draft.label}
+          </span>
+          <bdi className="foot-text">{draft.text}</bdi>
         </div>
       )}
     </div>

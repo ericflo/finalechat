@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { forgetSearches } from "./searchMemory";
-import { forgetUploads, useDraftUploads } from "./uploads";
+import { forgetUploads, useDraftUploads, type PendingUpload } from "./uploads";
 import { api, APIError } from "./api";
 import type { MessageRouting } from "./clientCaps";
 import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push";
@@ -24,6 +24,7 @@ export interface ReplyAttempt {
   key: string;
   payload: string;
   recipient: string;
+  summary: string;
   delivery?: EagentDelivery;
   error?: string;
   dismissed?: boolean;
@@ -991,17 +992,43 @@ export async function updatePreference(key: keyof Settings, value: boolean): Pro
 // ---------------------------------------------------------------------------
 // Question drafts survive in-app navigation. Message drafts also survive eviction.
 
-export function useDraftPreview(thread: string) {
+export interface DraftPreview {
+  kind: "draft" | "sending" | "uploading" | "failed";
+  label: string;
+  text: string;
+}
+
+export function quotePrefix(quote: string) {
+  return quote ? `> ${quote}\n\n` : "";
+}
+
+export function replySummary(text: string, uploads: PendingUpload[]) {
+  const files = uploads.length === 1 ? uploads[0]!.file.name : uploads.length ? `${uploads.length} files` : "";
+  const excerpt = Array.from(text.trim().slice(0, 640)).slice(0, 320).join("");
+  return [files, excerpt].filter(Boolean).join(" · ");
+}
+
+export function useDraftPreview(thread: string): DraftPreview | null {
   const draft = useStore(s => s.drafts[thread]);
-  const text = draft?.text.trim();
   const uploads = useDraftUploads(thread);
-  if (draft?.attempt && !draft.attempt.dismissed) {
-    const status = draft.attempt.error ? "Send failed" : "Sending…";
-    return text ? `${status} · ${text}` : status;
+  const attempt = draft?.attempt;
+  // The current edit can be a follow-up. Label the actual outgoing
+  // message even if the user has already typed something else.
+  if (attempt && !attempt.dismissed) {
+    return {
+      kind: attempt.error ? "failed" : "sending",
+      label: attempt.error ? "Send failed" : "Sending",
+      text: attempt.summary,
+    };
   }
-  if (!uploads.length) return text;
-  const files = uploads.length === 1 ? uploads[0]!.file.name : `${uploads.length} files`;
-  return text ? `${files} · ${text}` : files;
+  const failed = uploads.filter(u => u.error);
+  if (failed.length) return { kind: "failed", label: "Upload failed", text: replySummary("", failed) };
+  if (uploads.some(u => !u.attachment)) {
+    return { kind: "uploading", label: "Uploading", text: replySummary("", uploads.filter(u => !u.attachment)) };
+  }
+  const reply = draft?.text.slice(quotePrefix(draft.quote).length).trim();
+  const text = replySummary(reply || (draft?.quote ? `Reply to “${draft.quote}”` : ""), uploads);
+  return text ? { kind: "draft", label: "Draft", text } : null;
 }
 
 export function setQuestionDraft(id: string, draft: QuestionDraft | null) {

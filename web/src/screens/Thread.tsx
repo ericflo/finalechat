@@ -14,7 +14,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { goBack, navigate } from "../lib/router";
-import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, saveReplyText, sendMessage, setCurrentThread, toast, updateThread, useStore, type ReplyAttempt, type ThreadLoad } from "../lib/store";
+import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, quotePrefix, replySummary, saveReplyText, sendMessage, setCurrentThread, toast, updateThread, useStore, type ReplyAttempt, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -1048,7 +1048,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const draft = useStore(s => s.drafts[threadId] ?? emptyReply);
   const { text, quote, route, attempt } = draft;
   const busy = !!attempt && !attempt.error;
-  const prefix = quote ? `> ${quote}\n\n` : "";
+  const prefix = quotePrefix(quote);
   const replyText = text.slice(prefix.length);
   const uploads = useDraftUploads(threadId);
   const [dragging, setDragging] = useState(false);
@@ -1185,7 +1185,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   useLayoutEffect(() => {
     handle.current = {
       quote: (line) => {
-        update(`> ${line}\n\n${replyText}`, line);
+        update(quotePrefix(line) + replyText, line);
         focusReply();
       },
     };
@@ -1234,6 +1234,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     const request: ReplyAttempt = {
       key: attempt?.payload === payload ? attempt.key : newKey(),
       payload, recipient: toAgent ? agent : host, delivery,
+      summary: replySummary(replyText, ready),
     };
     flushDraft();
     editReply(threadId, { attempt: request });

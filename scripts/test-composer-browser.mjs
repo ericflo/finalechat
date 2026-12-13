@@ -265,6 +265,7 @@ try {
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     assert.equal(await page.evaluate(() => localStorage.getItem('fc.draft.work')), saved);
     threads.design = { ...thread('design', {}), title: 'Design review' };
+    threads.work.activity = { kind: 'working', text: 'Checking ranking changes', since: ago(2), at: now(), expires_at: ago(-10) };
     await page.reload();
     await page.locator('#message-c').waitFor();
     assert.equal(await input.inputValue(), saved);
@@ -287,6 +288,16 @@ try {
     await input.press('Control+Enter');
     assert.equal(sent.length, 9);
     await captureUpload('failed-upload');
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    const ranking = page.locator('.thread-row[href="/t/work"]');
+    const failedDraft = ranking.locator('.thread-draft[data-kind=failed]');
+    await back.click();
+    await failedDraft.waitFor();
+    assert.equal(await failedDraft.locator('.draft-tag').innerText(), 'Upload failed');
+    assert.equal(await failedDraft.locator('.foot-text').innerText(), 'notes.txt');
+    assert.equal(await ranking.locator('.live-text').innerText(), 'Checking ranking changes');
+    await ranking.click();
+    await retryFile.waitFor();
     const details = page.getByRole('dialog', { name: 'Reply details' });
     if (name === 'phone') {
       await reply('c').click();
@@ -399,7 +410,16 @@ try {
     await retry.waitFor();
     await switchTo('Design review');
     assert.equal(await retry.count(), 0);
-    await switchTo('Search ranking');
+    await input.fill('Use a larger headline.');
+    await back.click();
+    await failedDraft.waitFor();
+    assert.equal(await failedDraft.locator('.draft-tag').innerText(), 'Send failed');
+    assert.equal(await failedDraft.locator('.foot-text').innerText(), 'Can we check this on the tablet too?');
+    const unsent = page.locator('.thread-row[href="/t/design"] .thread-draft');
+    assert.equal(await unsent.locator('.foot-text').innerText(), 'Use a larger headline.');
+    assert.ok(await unsent.evaluate(el => el.offsetHeight < 30), 'draft preview should fit one line');
+    await captureUpload('inbox-failed-send');
+    await ranking.click();
     await retry.waitFor();
     await quote.waitFor();
     await captureUpload('retry-send');
