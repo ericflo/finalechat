@@ -311,7 +311,11 @@ try {
     assert.equal(await failedDraft.locator('.draft-tag').innerText(), 'Upload failed');
     assert.equal(await failedDraft.locator('.foot-text').innerText(), 'notes.txt');
     assert.equal(await ranking.locator('.live-text').innerText(), 'Checking ranking changes');
-    await ranking.click();
+    const drafts = page.locator('.drafts-link');
+    const draftList = page.getByRole('dialog', { name: 'Drafts', exact: true });
+    assert.match(await drafts.innerText(), /1 failed/);
+    await drafts.click();
+    await draftList.getByRole('link', { name: /Upload failed notes.txt/ }).click();
     await retryFile.waitFor();
     const details = page.getByRole('dialog', { name: 'Reply details' });
     if (name === 'phone') {
@@ -434,7 +438,13 @@ try {
     assert.equal(await unsent.locator('.foot-text').innerText(), 'Use a larger headline.');
     assert.ok(await unsent.evaluate(el => el.offsetHeight < 30), 'draft preview should fit one line');
     await captureUpload('inbox-failed-send');
-    await ranking.click();
+    await drafts.click();
+    await draftList.waitFor();
+    const first = draftList.getByRole('link').first();
+    assert.equal(await first.getAttribute('href'), '/t/work', 'failures should appear first');
+    assert.match(await first.innerText(), /Send failed/);
+    await captureUpload('drafts-review');
+    await first.click();
     await retry.waitFor();
     await quote.waitFor();
     await captureUpload('retry-send');

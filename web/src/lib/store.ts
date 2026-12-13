@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { quotePrefix, replySummary, type ReplyAttempt } from "./reply";
 import { forgetSearches } from "./searchMemory";
-import { forgetUploads, useDraftUploads } from "./uploads";
+import { forgetUploads, useDraftUploads, type PendingUpload } from "./uploads";
 import { api, APIError } from "./api";
 import type { MessageRouting } from "./clientCaps";
 import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push";
@@ -1049,7 +1049,10 @@ export interface DraftPreview {
 
 export function useDraftPreview(thread: string): DraftPreview | null {
   const draft = useStore(s => s.drafts[thread]);
-  const uploads = useDraftUploads(thread);
+  return draftPreview(draft, useDraftUploads(thread));
+}
+
+export function draftPreview(draft: ReplyDraft | undefined, uploads: PendingUpload[]): DraftPreview | null {
   const attempt = draft?.attempt;
   // The current edit can be a follow-up. Label the actual outgoing
   // message even if the user has already typed something else.

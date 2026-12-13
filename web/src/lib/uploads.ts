@@ -12,7 +12,7 @@ export interface PendingUpload {
 
 // A draft belongs to its thread, even while the composer is unmounted.
 // File handles and pending attachment IDs stay in this tab, never on disk.
-const queues = new Map<string, PendingUpload[]>();
+let queues = new Map<string, PendingUpload[]>();
 const jobs = new Map<string, AbortController>();
 const empty: PendingUpload[] = [];
 const listeners = new Set<() => void>();
@@ -27,7 +27,12 @@ export function useDraftUploads(thread: string) {
   return useSyncExternalStore(subscribe, () => queues.get(thread) ?? empty);
 }
 
+export function useUploadQueues(): ReadonlyMap<string, PendingUpload[]> {
+  return useSyncExternalStore(subscribe, () => queues);
+}
+
 function publish(thread: string, uploads: PendingUpload[]) {
+  queues = new Map(queues);
   if (uploads.length) queues.set(thread, uploads);
   else queues.delete(thread);
   for (const listener of listeners) listener();

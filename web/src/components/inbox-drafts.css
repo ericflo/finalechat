@@ -1,0 +1,49 @@
+.drafts-link, .drafts-failed, .draft-choice, .draft-choice-title, .draft-choice-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drafts-link {
+  margin-bottom: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 12px;
+}
+.drafts-link:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.drafts-link svg, .draft-choice svg { flex: none; width: 17px; height: 17px; }
+.drafts-link > svg:last-child, .inbox-drafts .sheet-title button { margin-left: auto; }
+.drafts-failed { gap: 4px; font-size: 13px; color: var(--red-text); background: var(--surface); padding: 2px 7px; border-radius: 8px; }
+.drafts-failed svg { width: 14px; height: 14px; }
+
+.inbox-drafts .sheet-title { color: var(--text); font-size: 18px; padding-block: 0 8px; }
+.inbox-drafts .sheet > p { font-size: 13px; margin: 12px 12px 3px; color: var(--text-2); }
+.draft-choice {
+  min-height: 68px;
+  padding: 13px 12px;
+  color: var(--text-2);
+  font-size: 14px;
+  border-radius: 12px;
+}
+.draft-choice:hover { background: var(--surface-2); text-decoration: none; }
+.draft-choice + .draft-choice { position: relative; }
+.draft-choice + .draft-choice::before {
+  content: ""; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--border);
+}
+.draft-choice > span { flex: 1; min-width: 0; }
+.draft-choice-title { color: var(--text); font-size: 15.5px; margin-bottom: 4px; }
+.draft-choice-title strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft-prompt, .draft-choice-line bdi { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.draft-prompt { color: var(--text); margin-bottom: 4px; }
+.draft-choice-line { gap: 6px; align-items: flex-start; }
+.draft-choice-line svg { color: var(--accent-strong); margin-top: 2px; }
+.draft-choice-line b { color: var(--accent-strong); font-weight: 600; flex: none; }
+.draft-choice-line[data-kind="failed"] :is(svg, b) { color: var(--red-text); }
+.draft-choice-line[data-kind="answer"] :is(svg, b) { color: var(--amber-text); }
+.draft-choice-title .pill { flex: none; }
+.inbox-drafts .sheet { scroll-padding-top: 58px; }
+.inbox-drafts .sheet-title { position: sticky; top: -10px; z-index: 1; background: var(--elevated); }

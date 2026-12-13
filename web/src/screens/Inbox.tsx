@@ -28,6 +28,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
+import { InboxDrafts } from "../components/InboxDrafts";
 import { InboxLoading, InboxRecovery } from "../components/InboxLoading";
 import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
 import { navigate } from "../lib/router";
@@ -595,6 +596,9 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     <button type="button" onClick={searchMessages}>Search all messages</button>
                   )}
                 </div>
+              )}
+              {inboxLoaded && !selectMode && !searching && !needsYou && view === "all" && (
+                <InboxDrafts now={now} />
               )}
               {waitingForInbox && inboxProblem ? (
                 <InboxRecovery />

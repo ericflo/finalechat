@@ -429,6 +429,45 @@ try {
       await busy.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${shots}/small-select.png`, animations: 'disabled' });
     }
+    // Replies, answers and archived work are reachable without scanning
+    // the full inbox. A single visible reply doesn't need a second label.
+    await page.setViewportSize({ width, height });
+    await page.goto(base + '/');
+    const drafts = page.locator('.drafts-link');
+    const picker = page.getByRole('dialog', { name: 'Drafts', exact: true });
+    const replyBox = page.locator('.composer textarea');
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await row(subject).click();
+    await replyBox.fill('Include the coupon case in the regression report.');
+    await back.click();
+    await row(subject).locator('.thread-draft').waitFor();
+    assert.equal(await drafts.count(), 0);
+    await answer.fill('Wait for the smoke tests');
+    await chip('Archived').click();
+    await row('Old migration').click();
+    await replyBox.fill('Keep the ledger summary for next quarter.');
+    await back.click();
+    await chip('All').click();
+    await drafts.waitFor();
+    assert.match(await drafts.innerText(), /3 drafts/);
+    await drafts.click();
+    await picker.waitFor();
+    assert.equal(await picker.getByRole('link').count(), 3);
+    await page.screenshot({path: path.join(shots, name + '-drafts.png'), animations: 'disabled'});
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'detached' });
+    await drafts.click();
+    await picker.getByRole('link', { name: /Old migration.*Archived/ }).click();
+    assert.equal(await replyBox.inputValue(), 'Keep the ledger summary for next quarter.');
+    await replyBox.fill('');
+    await back.click();
+    await drafts.waitFor();
+    assert.match(await drafts.innerText(), /2 drafts/);
+    await drafts.click();
+    await picker.getByRole('link', { name: /Wait for the smoke tests/ }).click();
+    await page.locator('.messages [data-question-id=q1]').waitFor();
+    assert.equal(new URL(page.url()).search, '?q=q1');
+    assert.equal(await answer.inputValue(), 'Wait for the smoke tests');
     await page.close();
   }
   assert.deepEqual(errors, []);
