@@ -54,7 +54,7 @@ function groupedWith(a: Item | undefined, b: Item | undefined): boolean {
   return Math.abs(new Date(b.at).getTime() - new Date(a.at).getTime()) < 3 * 60 * 1000;
 }
 
-export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, settingsOpen = false, backTo = "/" }: { id: string; backTo?: "/" | "/saved" | "/search"; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
+export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, settingsOpen = false, backTo = "/" }: { id: string; backTo?: "/" | "/saved" | "/search" | "/board"; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
   const thread = useStore((s) => s.threads[id]);
   const messages = useStore((s) => s.messages[id]);
   const recentQuestions = useStore((s) => s.threadQuestions[id]);

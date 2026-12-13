@@ -15,6 +15,7 @@ import {
   IconClock,
   IconClose,
   IconEdit,
+  IconGrid,
   IconInbox,
   IconUnread,
   IconLink,
@@ -567,6 +568,11 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                           if (keyboard) searchInput.current?.focus({ preventScroll: true });
                           else searchInput.current?.blur();
                         }} />
+                    )}
+                    {!selectMode && !searching && !needsYou && view === "all" && list.length > 0 && (
+                      <Link className="btn small board-link" href="/board" aria-label="Live board" title="Follow multiple threads">
+                        <IconGrid aria-hidden /><span>Board</span>
+                      </Link>
                     )}
                     {!selectMode && (
                       <Link className="btn small saved-link" href="/saved" aria-label="Saved messages" title="Saved messages">

@@ -36,7 +36,7 @@ interface PushPayload {
 }
 
 // Only return the app shell for routes the client can actually render.
-const appRoute = /^\/(?:t\/[^/]+(?:\/artifacts\/[^/]+)?|new(?:\/[^/]+)?|settings(?:\/agents|\/resources\/[^/]+)?|saved|search|login|register|agents|homepage|privacy|terms)?\/?$/;
+const appRoute = /^\/(?:t\/[^/]+(?:\/artifacts\/[^/]+)?|new(?:\/[^/]+)?|settings(?:\/agents|\/resources\/[^/]+)?|saved|board|search|login|register|agents|homepage|privacy|terms)?\/?$/;
 
 // On the first visit the worker doesn't control the page yet. Cache the
 // assets referenced by this exact HTML (including Vite module preloads)

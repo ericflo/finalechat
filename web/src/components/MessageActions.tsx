@@ -122,7 +122,7 @@ export function MessageFooter({ m, showMeta, inspectThread, copy, reply, detail,
 }
 
 export function MessageActionSheet({ menu, backTo, onClose }: {
-  menu: MessageMenu; backTo: "/" | "/saved" | "/search"; onClose: () => void;
+  menu: MessageMenu; backTo: "/" | "/saved" | "/search" | "/board"; onClose: () => void;
 }) {
   const { message, inspectThread, mode } = menu;
   const tools = useRef<HTMLFieldSetElement>(null);
@@ -157,7 +157,7 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
     }
   };
 
-  const destination = backTo === "/saved" ? "Saved" : backTo === "/search" ? "search results" : "the inbox";
+  const destination = backTo === "/board" ? "the live board" : backTo === "/saved" ? "Saved" : backTo === "/search" ? "search results" : "the inbox";
   const excerpt = menu.copy?.text.trim() || message.body.trim() || message.attachments?.map(a => a.filename).join(", ");
   const more = mode === "more";
   const label = more ? "Message actions" : "Mark unread from here";

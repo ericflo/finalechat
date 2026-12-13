@@ -888,7 +888,16 @@ export async function sendMessage(threadId: string, body: string, attachments: s
   if (res.created === false && res.message.body !== body) throw new AlreadyPostedError();
 }
 
+// A live board reads a small tail without opening the thread or marking
+// it read. Forward arrivals even when no transcript has been opened.
+const messageListeners = new Set<(message: Message) => void>();
+export function onMessageAdded(fn: (message: Message) => void) {
+  messageListeners.add(fn);
+  return () => { messageListeners.delete(fn); };
+}
+
 function appendMessage(m: Message) {
+  for (const listener of messageListeners) listener(m);
   loading.get(m.thread_id)?.messages.push(m);
   set((s) => {
     const list = s.messages[m.thread_id];
@@ -1364,6 +1373,18 @@ function currentThreadId() {
 // Running sessions. Starting or stopping one arrives as an event; an agent
 // that simply goes away (its connector lapses) does not, so the list is also
 // read again every so often while the app is on screen.
+
+// Restore older board choices only after the signed-in inbox has loaded.
+export async function restoreBoardThreads(ids: string[], signal: AbortSignal) {
+  if (!state.inboxCursor || !state.user) return;
+  const missing = ids.filter(id => !state.threads[id]);
+  if (!missing.length) return;
+  const source = rest();
+  const { threads } = await api.lookupThreads(missing, signal);
+  if (signal.aborted || source.session !== session) return;
+  const found = threads.filter(t => missing.includes(t.id) && !state.threads[t.id]);
+  if (found.length) upsertThreads(found, source, true);
+}
 
 // A connected session may not have posted recently. Fill only the gaps
 // in a paged inbox without fetching message history or moving its cursor.

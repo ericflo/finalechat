@@ -39,8 +39,8 @@ const server = createServer(async (req, res) => {
     res.write('event: ready\ndata: {"counts":{"pending_questions":0,"unread_threads":1}}\n\n');
     return;
   }
-  if (p.startsWith('/api/')) return json({ subscriptions: [], tokens: [], questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
-  if (p === '/' || p === '/settings' || p === '/saved' || p === '/search') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
+  if (p.startsWith('/api/')) return json({ messages: [], subscriptions: [], tokens: [], questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
+  if (p === '/' || p === '/settings' || p === '/board' || p === '/saved' || p === '/search') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
   if (!/^\/(?:sw\.js|manifest\.webmanifest|(?:assets|icons)\/[\w.-]+)$/.test(p)) return reply('', 'text/plain', 404);
   try {
     reply(await readFile(path.join(root, p)), types[path.extname(p)] || 'application/octet-stream');
@@ -114,6 +114,10 @@ try {
     assert.equal(bookmarks.status(), 200, 'saved messages can boot from the installed shell');
     await page.getByText('Keep a message handy').waitFor();
     assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/saved-messages')), false);
+    const board = await page.goto(base + '/board');
+    assert.equal(board.status(), 200, 'live board can boot from the installed shell');
+    await page.getByRole('article', { name: 'Trail journal' }).waitFor();
+    assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/threads/story/messages?limit=5')), false);
     const search = await page.goto(base + '/search');
     assert.equal(search.status(), 200, 'message search can boot from the installed shell');
     await page.getByText('Find a message or file').waitFor();

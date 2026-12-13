@@ -1,0 +1,54 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import { onMessageAdded, onMessageRemoved } from "./store";
+import { compareTimestamps } from "./time";
+import type { Message } from "./types";
+
+const limit = 5;
+function latest(messages: Message[]) {
+  const unique = new Map(messages.map(m => [m.id, m]));
+  return Array.from(unique.values())
+    .sort((a, b) => compareTimestamps(a.created_at, b.created_at) || a.id.localeCompare(b.id))
+    .slice(-limit);
+}
+
+// A board tile owns only its last few rows. Opening the full conversation
+// still needs its own contiguous history, unread boundary and read receipt.
+export function useBoardMessages(thread: string, revision: number) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const removed = new Set<string>();
+    let arrivals: Message[] = [];
+    let loading = true;
+    const add = onMessageAdded(message => {
+      if (message.thread_id !== thread || message.deleted || removed.has(message.id)) return;
+      if (loading) arrivals = latest([...arrivals, message]);
+      setMessages(old => latest([...old, message]));
+    });
+    const drop = onMessageRemoved((id, key) => {
+      if (thread !== id) return;
+      if (loading) removed.add(key);
+      setMessages(old => old.filter(m => m.id !== key));
+    });
+
+    setState("loading");
+    void api.listMessages(thread, { limit }, signal).then(page => {
+      if (signal.aborted) return;
+      setMessages(latest([...page.messages, ...arrivals].filter(m =>
+        m.thread_id === thread && !m.deleted && !removed.has(m.id))));
+      setState("ready");
+    }).catch(() => {
+      if (!signal.aborted) setState("failed");
+    }).finally(() => {
+      loading = false;
+      arrivals = [];
+      removed.clear();
+    });
+    return () => { controller.abort(); add(); drop(); };
+  }, [thread, revision, attempt]);
+  return { messages, state, retry: () => setAttempt(n => n + 1) };
+}

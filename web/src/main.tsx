@@ -12,6 +12,7 @@ import { DocsScreen } from "./screens/Docs";
 import { HomeScreen } from "./screens/Home";
 import { MessageSearchScreen } from "./screens/MessageSearch";
 import { SavedScreen } from "./screens/Saved";
+import { Board } from "./screens/Board";
 import { Inbox } from "./screens/Inbox";
 import { AgentsScreen } from "./screens/Agents";
 import { SettingsScreen } from "./screens/Settings";
@@ -87,6 +88,7 @@ function SignedIn({ route }: { route: ReturnType<typeof useRoute> }) {
   }
   const draft = match("/new/:resource", path);
   if (draft || path === "/new" || path === "/new/") return <ErrorBoundary key="draft"><DraftSessionScreen resourceId={draft?.resource ?? null} /></ErrorBoundary>;
+  if (path === "/board") return <Board />;
   if (path === "/search") return <MessageSearchScreen key={historyEntryKey()} />;
   if (path === "/saved") return <SavedScreen key={historyEntryKey()} thread={route.search.get("thread")} />;
   const thread = match("/t/:id", path);
@@ -96,7 +98,7 @@ function SignedIn({ route }: { route: ReturnType<typeof useRoute> }) {
       <div className="thread-layout">
         <ThreadSidebar current={thread.id!} />
         <ErrorBoundary key={thread.id}>
-          <ThreadScreen backTo={from === "saved" ? "/saved" : from === "search" ? "/search" : "/"} settingsOpen={route.search.get("panel") === "settings"} id={thread.id!} highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
+          <ThreadScreen backTo={from === "board" ? "/board" : from === "saved" ? "/saved" : from === "search" ? "/search" : "/"} settingsOpen={route.search.get("panel") === "settings"} id={thread.id!} highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
         </ErrorBoundary>
       </div>
     );
