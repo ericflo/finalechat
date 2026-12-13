@@ -47,6 +47,7 @@ const (
 	ThreadActivity    = "thread.activity"
 	MessageCreated    = "message.created"
 	MessageDeleted    = "message.deleted"
+	MessageSaved      = "message.saved"
 	QuestionCreated   = "question.created"
 	QuestionAnswered  = "question.answered"
 	QuestionCancelled = "question.cancelled"

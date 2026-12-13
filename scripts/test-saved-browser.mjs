@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+// Private saved messages, deep links, pagination, retry and live removal.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-saved';
+await mkdir(shots, { recursive: true });
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const thread = (id, title, over = {}) => ({
+  id, external_id: `demo:${id}`, title, agent: 'eagent', meta: {}, created_at: ago(600), updated_at: ago(1), last_activity_at: ago(1), last_read_at: ago(0),
+  archived_at: null, muted: false, preview: '', preview_sender: 'agent', unread_count: 0, pending_questions: 0, description: '', summary: '', title_pinned: false, description_pinned: false, activity: null, ...over,
+});
+const user = { id: 'u1', email: 'u@example.com', display_name: 'U', settings: { notify_all_messages: false, remote_mode: false }, created_at: ago(9000) };
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+const errors = [];
+try {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: engine === 'webkit' ? 'dark' : 'light' });
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
+      localStorage.setItem('fc.setup.dismissed', '1');
+    });
+    const entries = ['Release checklist', 'Search ranking', 'App icon sketches', 'Welcome page', 'Billing dashboard', 'Tablet layout', 'Design review']
+      .map((title, i) => thread(String(i), title, { last_activity_at: ago(24 * (i + 1)), starred: i === 6, unread_count: i === 0 ? 2 : 0,
+        preview: ['Ready to deploy.', 'The new weights are in review.', 'I made three versions of the icon.', 'All tests passed.',
+          'Receipts now include the reference number.', 'The tablet layout is ready.', 'The new inbox keeps related conversations together.'][i] }));
+    const bodies = [
+      'All 42 checks passed. The release notes include the updated installation steps.',
+      'Exact matches now appear first. Two-letter searches take 30 ms, down from 85 ms.',
+      'The rounded corners match the rest of the app. I’ve attached the final two options.',
+      'Keep the sample inbox close to the top so people can try it before signing up.',
+      '',
+      'تم تحديث التصميم للأجهزة اللوحية.',
+      'The tablet navigation stays open while the phone layout uses a drawer.',
+    ];
+    const originals = entries.map((t, i) => ({ id: 'm'+i, thread_id: t.id, sender: i === 3 ? 'user' : 'agent',
+      format: 'text', body: bodies[i], created_at: ago(90 + i * 400), meta: {}, saved: i !== 2 }));
+    const savedRows = () => originals.filter(m => m.saved).map(m => ({
+      ...m, title: entries[m.thread_id].title, agent: ['Codex', 'Claude Code', 'Codex', 'eagent'][Number(m.thread_id) % 4],
+      saved_at: ago(5 + Number(m.thread_id) * 321), preview: m.body, filenames:
+        m.id === 'm2' ? ['app-icon.png', 'tablet.png'] : m.id === 'm4' ? ['report-' + 'a'.repeat(120) + '.csv'] : [],
+    }));
+    let fail = false, failPage = false;
+    const routeApp = async route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      assert.equal(url.origin, base);
+      if (!url.pathname.startsWith('/api/v1')) return route.continue();
+      const p = url.pathname.slice(7);
+      const json = (data, status = 200) => route.fulfill({ json: data, status });
+      if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
+      if (p === '/me') return json({ user, counts: { unread_threads: 1 }, features: [] });
+      if (p === '/threads') return json({ threads: entries });
+      if (p === '/saved-messages') {
+        const cursor = url.searchParams.get('cursor');
+        const threadId = url.searchParams.get('thread_id');
+        const q = (url.searchParams.get('q') || '').toLowerCase();
+        const rows = savedRows().filter(m => (!threadId || threadId === m.thread_id) &&
+          [m.title, m.agent, m.preview, ...m.filenames].join(' ').toLowerCase().includes(q));
+        if (cursor && failPage) return json({ error: { message: 'Offline.' } }, 503);
+        const start = Number(cursor || 0);
+        return json({ messages: rows.slice(start, start+5), next_cursor: start+5 < rows.length ? String(start+5) : undefined });
+      }
+      const selected = entries.find(t => p === '/threads/' + t.id);
+      if (selected) return json({ thread: selected });
+      const msg = originals.find(m => p === '/messages/' + m.id || p === '/messages/' + m.id + '/saved');
+      if (msg && req.method() === 'PUT') {
+        if (fail) return json({ error: { message: 'Offline.' } }, 503);
+        msg.saved = req.postDataJSON().saved;
+        return json({ message_id: msg.id, thread_id: msg.thread_id, saved: msg.saved });
+      }
+      if (msg) return json({ message: msg });
+      if (p.endsWith('/messages')) return json({ messages: originals.filter(m => p === '/threads/'+m.thread_id+'/messages'), has_more: false });
+      return json({ questions: [], sessions: [], resources: [], connectors: [], artifacts: [], subscriptions: [], tokens: [] });
+    };
+    await page.route('**/*', routeApp);
+    const capture = async state => {
+      const file = path.join(shots, name + '-' + state + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    const button = name => page.getByRole('button', { name, exact: true });
+    const inboxLink = page.getByRole('link', { name: 'Saved messages' });
+    const field = page.getByRole('searchbox', { name: 'Search saved messages' });
+    const rows = page.locator('.saved-entry');
+    const saved = page.getByRole('button', { name: 'Remove from saved messages' });
+    await page.goto(base + '/');
+    await inboxLink.waitFor();
+    await page.getByText('App icon sketches').waitFor();
+    await capture('inbox');
+    await page.locator('.thread-row').filter({ hasText: 'App icon sketches' }).click();
+    fail = true;
+    await button('Save message').click();
+    await page.getByText('Couldn’t save this message.').waitFor();
+    assert.equal(await button('Save message').getAttribute('aria-pressed'), 'false');
+    fail = false;
+    await button('Retry').click();
+    await saved.waitFor();
+    await capture('bookmarked');
+    await button('View').click();
+    await rows.nth(4).waitFor();
+    await capture('saved');
+    failPage = true;
+    await button('Load more').click();
+    await button('Retry').click();
+    assert.equal(await rows.count(), 5);
+    failPage = false;
+    await button('Retry').click();
+    await rows.nth(6).waitFor();
+    assert.equal(await rows.count(), 7);
+    await page.keyboard.press('Control+k');
+    assert.ok(await field.evaluate(el => document.activeElement === el));
+    await field.fill('tablet.png');
+    await rows.locator('mark').waitFor();
+    assert.equal(await rows.count(), 1);
+    await capture('filtered');
+    await rows.first().click();
+    await page.locator('#message-m2').waitFor();
+    await button('Back').click();
+    await rows.locator('mark').waitFor();
+    assert.equal(await field.inputValue(), 'tablet.png');
+    assert.ok(!page.url().includes('tablet.png'));
+    await saved.click();
+    await page.getByText('No matching messages').waitFor();
+    await button('Undo').click();
+    await rows.locator('mark').waitFor();
+    await field.press('Escape');
+    await rows.nth(4).waitFor();
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await capture('narrow');
+      assert.ok(await page.locator('.saved-page').evaluate(el => el.scrollWidth <= el.clientWidth+1));
+      await page.setViewportSize({ width, height });
+    }
+    const event = (name, detail) => page.evaluate(([type, data]) =>
+      window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) })), [name, detail]);
+    await event('message.saved', { thread_id: '0', message_id: 'm0', saved: false });
+    await rows.filter({ hasText: 'Release checklist' }).waitFor({ state: 'detached' });
+    await event('message.deleted', { thread: entries[3], message_id: 'm3' });
+    await rows.filter({ hasText: 'Welcome page' }).waitFor({ state: 'detached' });
+    await event('thread.deleted', { thread_id: '1' });
+    await rows.filter({ hasText: 'Search ranking' }).waitFor({ state: 'detached' });
+    await rows.filter({ hasText: 'App icon sketches' }).click();
+    await button('Thread options').click();
+    await button('Saved messages').click();
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 1);
+    await capture('thread');
+    await page.getByRole('link', { name: 'Show all' }).click();
+    await rows.nth(4).waitFor();
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS saved messages, undo, deep links, search and live updates');
+} finally {
+  await browser.close();
+  await server.close();
+}

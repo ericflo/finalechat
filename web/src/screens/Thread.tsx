@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
+import { BookmarkButton } from "../components/BookmarkButton";
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBookmark, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -41,7 +42,7 @@ function groupedWith(a: Item | undefined, b: Item | undefined): boolean {
   return Math.abs(new Date(b.at).getTime() - new Date(a.at).getTime()) < 3 * 60 * 1000;
 }
 
-export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, settingsOpen = false }: { id: string; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
+export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, settingsOpen = false, fromSaved = false }: { id: string; fromSaved?: boolean; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
   const thread = useStore((s) => s.threads[id]);
   const messages = useStore((s) => s.messages[id]);
   const questions = useStore((s) => s.threadQuestions[id]);
@@ -344,7 +345,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   if (load === "missing" || error === "gone") {
     return (
       <div className="page">
-        <TopBar title="Thread" backTo="/" />
+        <TopBar title="Thread" backTo={fromSaved ? "/saved" : "/"} />
         <div className="empty">
           <div className="glyph">
             <IconTrash />
@@ -386,7 +387,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           ) : title
         }
         subtitle={subtitle}
-        backTo="/"
+        backTo={fromSaved ? "/saved" : "/"}
         onBackHold={() => setSwitching(true)}
         right={
           <>
@@ -518,6 +519,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           <button type="button" className="item" aria-label="Switch threads" aria-haspopup="dialog" onClick={() => { setMenu(false); setSwitching(true); }}>
             <IconPanel aria-hidden />
             <span className="item-text">Switch threads<small>Or hold the Back button</small></span>
+          </button>
+          <button type="button" className="item" onClick={() => {
+            setMenu(false);
+            navigate(`/saved?thread=${encodeURIComponent(id)}`);
+          }}>
+            <IconBookmark aria-hidden /> Saved messages
           </button>
           {hasFiles && (
             <button type="button" className="item" onClick={() => { setMenu(false); setFilesOpen(true); }}>
@@ -721,6 +728,7 @@ function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: Bub
         <div className="message-actions">
           <CopyButton text={text} className="message-action" label="Copy message" />
           <MessageLink message={m} />
+          <BookmarkButton id={m.id} saved={m.saved} />
           {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
         </div>
       </div>
@@ -843,6 +851,7 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searc
           {onReply && line && <ReplyButton onReply={onReply} fallback={line} label={`Reply to ${who}'s report`} />}
           <CopyButton text={text} className="message-action" label={part ? `Copy part ${part.part} of ${part.parts}` : "Copy report"} />
           <MessageLink message={m} />
+          <BookmarkButton id={m.id} saved={m.saved} />
           {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
         </div>
       </div>
@@ -882,6 +891,7 @@ function RelayScreenBubble({ m, grouped, showMeta, inspectThread }: BubbleProps)
         )}
         <div className="message-actions">
           <MessageLink message={m} />
+          <BookmarkButton id={m.id} saved={m.saved} />
           {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
         </div>
       </div>
@@ -976,6 +986,7 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
         )}
         {hasBody && <CopyButton text={m.body} className="message-action" label="Copy message" />}
         <MessageLink message={m} />
+        <BookmarkButton id={m.id} saved={m.saved} />
         {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
       </div>
       </div>

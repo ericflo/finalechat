@@ -7,6 +7,7 @@ import type {
   Me,
   Message,
   MessengerStatus,
+  SavedMessage,
   PushSubscriptionInfo,
   Question,
   Settings,
@@ -90,6 +91,15 @@ export const api = {
     return request<{ threads: Thread[]; next_cursor?: string }>("GET", `${base}/threads${suffix}`, undefined, { signal });
   },
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
+  setMessageSaved: (id: string, saved: boolean) =>
+    request<{ message_id: string; thread_id: string; saved: boolean }>("PUT", `${base}/messages/${encodeURIComponent(id)}/saved`, { saved }),
+  savedMessages: (thread: string | null, query: string, cursor: string | undefined, signal: AbortSignal) => {
+    const params = new URLSearchParams();
+    if (thread) params.set("thread_id", thread);
+    if (query) params.set("q", query);
+    if (cursor) params.set("cursor", cursor);
+    return request<{ messages: SavedMessage[]; next_cursor?: string }>("GET", `${base}/saved-messages?${params}`, undefined, { signal });
+  },
   getMessage: (id: string, signal?: AbortSignal) => request<{ message: Message }>("GET", `${base}/messages/${encodeURIComponent(id)}`, undefined, { signal }),
   updateThread: (id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; starred?: boolean; description?: string; summary?: string }) =>
     request<{ thread: Thread }>("PATCH", `${base}/threads/${id}`, patch),

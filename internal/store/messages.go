@@ -51,14 +51,16 @@ type Message struct {
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	// Attachments are the files carried by the message, in upload order.
 	Attachments []*Attachment `json:"attachments"`
+	// Exposed only on session reads, never on agent responses or exports.
+	Saved bool `json:"-"`
 }
 
-const messageColumns = "m.id, m.thread_id, m.user_id, m.sender, m.body, m.format, m.importance, m.meta, m.origin, m.created_at, m.deleted_at"
+const messageColumns = "m.id, m.thread_id, m.user_id, m.sender, m.body, m.format, m.importance, m.meta, m.origin, m.created_at, m.deleted_at, m.saved_at IS NOT NULL"
 
 func scanMessage(row pgx.Row) (*Message, error) {
 	var m Message
 	var meta []byte
-	if err := row.Scan(&m.ID, &m.ThreadID, &m.UserID, &m.Sender, &m.Body, &m.Format, &m.Importance, &meta, &m.Origin, &m.CreatedAt, &m.DeletedAt); err != nil {
+	if err := row.Scan(&m.ID, &m.ThreadID, &m.UserID, &m.Sender, &m.Body, &m.Format, &m.Importance, &meta, &m.Origin, &m.CreatedAt, &m.DeletedAt, &m.Saved); err != nil {
 		return nil, translate(err)
 	}
 	scanJSON(meta, &m.Meta)
@@ -278,7 +280,7 @@ func (s *Store) DeleteMessage(ctx context.Context, userID, id uuid.UUID) (msg *M
 			attachments = append(attachments, a)
 		}
 		rows.Close()
-		if _, err := tx.Exec(ctx, "UPDATE messages SET deleted_at = now(), body = '', meta = '{}'::jsonb, format = 'text', client_key = NULL WHERE id = $1", id); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE messages SET deleted_at = now(), saved_at = NULL, body = '', meta = '{}'::jsonb, format = 'text', client_key = NULL WHERE id = $1", id); err != nil {
 			return err
 		}
 		// The preview follows the newest remaining message or question.

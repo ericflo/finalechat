@@ -10,6 +10,7 @@ import { bootstrap, toast, useStore } from "./lib/store";
 import { AuthScreen, AuthRedirect, authDestination } from "./screens/Auth";
 import { DocsScreen } from "./screens/Docs";
 import { HomeScreen } from "./screens/Home";
+import { SavedScreen } from "./screens/Saved";
 import { Inbox } from "./screens/Inbox";
 import { AgentsScreen } from "./screens/Agents";
 import { SettingsScreen } from "./screens/Settings";
@@ -79,13 +80,14 @@ function App() {
   }
   const draft = match("/new/:resource", path);
   if (draft || path === "/new" || path === "/new/") return <ErrorBoundary key="draft"><DraftSessionScreen resourceId={draft?.resource ?? null} /></ErrorBoundary>;
+  if (path === "/saved") return <SavedScreen thread={route.search.get("thread")} />;
   const thread = match("/t/:id", path);
   if (thread) {
     return (
       <div className="thread-layout">
         <ThreadSidebar current={thread.id!} />
         <ErrorBoundary key={thread.id}>
-          <ThreadScreen settingsOpen={route.search.get("panel") === "settings"} id={thread.id!} highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
+          <ThreadScreen fromSaved={route.search.get("from") === "saved"} settingsOpen={route.search.get("panel") === "settings"} id={thread.id!} highlightQuestion={route.search.get("q")} highlightMessage={route.search.get("m")} />
         </ErrorBoundary>
       </div>
     );

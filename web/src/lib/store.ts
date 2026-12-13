@@ -770,6 +770,31 @@ function appendMessage(m: Message) {
   });
 }
 
+// A linked message and the Saved screen can be outside the loaded thread
+// window. Notify those views too, without adding a new row to the timeline.
+type BookmarkChange = { thread: string; id: string; saved: boolean };
+const bookmarkListeners = new Set<(change: BookmarkChange) => void>();
+export function onBookmarkChange(fn: (change: BookmarkChange) => void) {
+  bookmarkListeners.add(fn);
+  return () => { bookmarkListeners.delete(fn); };
+}
+
+function applyBookmark(thread: string, id: string, saved: boolean) {
+  const list = state.messages[thread];
+  if (list?.some(m => m.id === id && !!m.saved !== saved)) {
+    set({ messages: { ...state.messages, [thread]: list.map(m => m.id === id ? { ...m, saved } : m) } });
+  }
+  for (const fn of bookmarkListeners) fn({ thread, id, saved });
+}
+
+export async function saveMessage(id: string, saved: boolean) {
+  const user = state.user;
+  const result = await api.setMessageSaved(id, saved);
+  if (!user || !state.user || user.id !== state.user.id) return false;
+  applyBookmark(result.thread_id, result.message_id, result.saved);
+  return true;
+}
+
 const messageRemovalListeners = new Set<(thread: string, id: string) => void>();
 export function onMessageRemoved(fn: (thread: string, id: string) => void) {
   messageRemovalListeners.add(fn);
@@ -888,6 +913,12 @@ export async function changeThreads(ids: string[], change: BulkChange, progress?
   }
 }
 
+const threadRemovalListeners = new Set<(id: string) => void>();
+export function onThreadRemoved(fn: (id: string) => void) {
+  threadRemovalListeners.add(fn);
+  return () => { threadRemovalListeners.delete(fn); };
+}
+
 function forgetThread(id: string) {
   forgetThreads([id]);
 }
@@ -896,6 +927,7 @@ function forgetThreads(ids: string[]) {
   if (!ids.length) return;
   const gone = new Set(ids);
   forgetUploads(gone);
+  for (const id of gone) for (const fn of threadRemovalListeners) fn(id);
   set((s) => {
     const threads = { ...s.threads };
     const drafts = { ...s.drafts };
@@ -1083,6 +1115,9 @@ export function connect() {
     if (d.message) appendMessage(d.message);
     if (d.thread) upsertThreads([d.thread], event(d));
   });
+  withPayload("message.saved", d => {
+    if (d.message_id && d.thread_id && typeof d.saved === "boolean") applyBookmark(d.thread_id, d.message_id, d.saved);
+  });
   withPayload("message.deleted", (d) => {
     if (d.message_id && d.thread) removeMessage(d.thread.id, d.message_id);
     if (d.thread) upsertThreads([d.thread], event(d));
@@ -1111,6 +1146,7 @@ interface EventPayload {
   thread?: Thread;
   thread_id?: string;
   message_id?: string;
+  saved?: boolean;
   activity?: Activity | null;
   message?: Message;
   question?: Question;

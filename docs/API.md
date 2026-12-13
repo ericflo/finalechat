@@ -847,6 +847,28 @@ output that should never have reached the phone.
 The message above is the transcript entry the server writes when a question
 is answered: `meta.kind` is `answer` and `meta.question_id` links it.
 
+### PUT /messages/{id}/saved
+
+A browser session can send `{"saved":true}` to bookmark a message or
+`{"saved":false}` to remove the bookmark. The response contains `message_id`,
+`thread_id` and `saved`. Repeating a save keeps the original save time.
+Saving leaves the thread's position and read state alone.
+
+The account's browser sessions receive a `message.saved` event and see
+`saved: true` on saved messages in GET responses. Tokens cannot read or
+change these bookmarks. Deleting the source message also removes its bookmark.
+
+### GET /saved-messages
+
+A browser session gets `messages` ordered by save time, newest first,
+including messages in archived threads. Each entry has the message `id`,
+`thread_id`, thread `title`, `agent`, `sender`, a 320-character `preview` at
+most, `filenames`, `created_at` and `saved_at`. Use `thread_id` to restrict
+the list to one conversation. The optional `q` searches the entire body,
+filenames, thread title and agent for literal text, up to 200 characters.
+Pass `next_cursor` back as `cursor` for the next page. The default `limit`
+is 40 and the maximum is 100.
+
 ## Attachments
 
 Messages carry files: screenshots, logs, diffs, PDFs, anything up to 25 MiB,
@@ -1133,6 +1155,7 @@ data: {"at":"…","thread":{…},"message":{…},"counts":{…}}
 | `question.dismissed` | `{at, thread, question, counts}` when the user closes a question without answering |
 | `ping` | `{at}` every 20 seconds; a client that sees none for 45 seconds should reconnect |
 | `message.created` | `{at, thread, message, counts}` |
+| `message.saved` (browser sessions only) | `{at, thread_id, message_id, saved}` |
 | `message.deleted` | `{at, thread, message_id, counts}` |
 | `question.created`, `question.answered`, `question.cancelled`, `question.expired` | `{at, thread, question, counts}` |
 | `settings.updated` | `{at, settings}` |

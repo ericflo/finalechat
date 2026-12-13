@@ -5,6 +5,7 @@ import {
   IconBell,
   IconBellOff,
   IconBolt,
+  IconBookmark,
   IconCheck,
   IconChevron,
   IconClose,
@@ -436,6 +437,11 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       <kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
                     )}
                   </div>
+                  {!selectMode && (
+                    <Link className="btn small saved-link" href="/saved" aria-label="Saved messages" title="Saved messages">
+                      <IconBookmark aria-hidden /><span>Saved</span>
+                    </Link>
+                  )}
                   <button
                     type="button"
                     className={`btn small select-toggle ${selectMode ? "primary" : ""}`}

@@ -31,6 +31,7 @@ const server = createServer(async (req, res) => {
   const json = v => reply(JSON.stringify(v), 'application/json');
   if (req.method !== 'GET') return reply('', 'text/plain', 405);
   if (p === '/api/v1/auth/status') return json({ authenticated: true, push_enabled: true, signup: 'open', user });
+  if (p === '/api/v1/saved-messages') return json({ messages: [] });
   if (p === '/api/v1/threads') return json({ threads: [thread] });
   if (p === '/api/v1/me') return json({ user, push_enabled: true, counts: { pending_questions: 0, unread_threads: 1 } });
   if (p === '/api/v1/events') {
@@ -39,7 +40,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (p.startsWith('/api/')) return json({ subscriptions: [], tokens: [], questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
-  if (p === '/' || p === '/settings') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
+  if (p === '/' || p === '/settings' || p === '/saved') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
   if (!/^\/(?:sw\.js|manifest\.webmanifest|(?:assets|icons)\/[\w.-]+)$/.test(p)) return reply('', 'text/plain', 404);
   try {
     reply(await readFile(path.join(root, p)), types[path.extname(p)] || 'application/octet-stream');
@@ -105,6 +106,10 @@ try {
     const recovery = await page.goto(base + '/settings');
     assert.equal(recovery.status(), 200, 'use installed shell when the server is restarting');
     await page.locator('.settings-list').first().waitFor();
+    const bookmarks = await page.goto(base + '/saved');
+    assert.equal(bookmarks.status(), 200, 'saved messages can boot from the installed shell');
+    await page.getByText('Keep a message handy').waitFor();
+    assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/saved-messages')), false);
     unavailable = false;
     await page.goto(base);
     await item.first().waitFor();

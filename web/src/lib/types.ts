@@ -139,7 +139,20 @@ export interface Attachment {
   display_url?: string;
 }
 
+export interface SavedMessage {
+  id: string;
+  thread_id: string;
+  title: string;
+  agent: string;
+  sender: Sender;
+  preview: string;
+  filenames: string[];
+  created_at: string;
+  saved_at: string;
+}
+
 export interface Message {
+  saved?: boolean;
   id: string;
   thread_id: string;
   sender: Sender;

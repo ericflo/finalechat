@@ -448,6 +448,13 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 		if len(msgs) > 0 || wait == 0 || time.Now().After(deadline) {
 			decorate(msgs...)
 			resp := map[string]any{"messages": msgs, "has_more": hasMore, "thread_id": thread.ID}
+			if !p.viaToken() {
+				out := make([]sessionMessage, len(msgs))
+				for i, m := range msgs {
+					out[i] = sessionMessage{Message: m, Saved: m.Saved}
+				}
+				resp["messages"] = out
+			}
 			if anchorUnknown {
 				// The anchor is not in this thread (deleted and recreated
 				// under the same ext: id, say); the page ran from the start.
@@ -558,5 +565,9 @@ func (s *Server) handleGetMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	decorate(msg)
+	if !p.viaToken() {
+		writeJSON(w, http.StatusOK, map[string]any{"message": sessionMessage{Message: msg, Saved: msg.Saved}})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"message": msg})
 }

@@ -97,6 +97,21 @@ func (s *Server) expandEvent(r *http.Request, ev bus.Event) (map[string]any, err
 	p := principalFrom(r.Context())
 	ctx := r.Context()
 	out := map[string]any{"at": ev.At}
+	if ev.Type == bus.MessageSaved {
+		if p.viaToken() {
+			return nil, nil
+		}
+		id, err := uuid.Parse(ev.MessageID)
+		if err != nil {
+			return nil, err
+		}
+		saved, err := s.store.IsMessageSaved(ctx, p.user.ID, id)
+		if err != nil {
+			return nil, err
+		}
+		out["message_id"], out["thread_id"], out["saved"] = id, ev.ThreadID, saved
+		return out, nil
+	}
 	if ev.Type == bus.ConnectorUpdated || ev.Type == bus.ResourceUpdated || ev.Type == bus.CommandUpdated {
 		out["connector_id"] = ev.ConnectorID
 		out["resource_id"] = ev.ResourceID

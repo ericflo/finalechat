@@ -12,7 +12,7 @@ export function authDestination({ path, search }: Route): string {
   if (!next) return "/";
   try {
     const url = new URL(next, window.location.origin);
-    if (url.origin === window.location.origin && /^\/(?:t\/|settings(?:\/|$)|new(?:\/|$)|$)/.test(url.pathname)) {
+    if (url.origin === window.location.origin && /^\/(?:t\/|saved$|settings(?:\/|$)|new(?:\/|$)|$)/.test(url.pathname)) {
       return url.pathname + url.search + url.hash;
     }
   } catch {
@@ -36,7 +36,7 @@ export function AuthScreen({ mode, destination }: { mode: "login" | "register"; 
   const suffix = destination === "/" ? "" : "?next=" + encodeURIComponent(destination);
   const login = "/login" + suffix;
   const heading = closed ? "Registration is closed" : registering ? "Create your account" : "Sign in";
-  const context = destination.startsWith("/t/") ? "your conversation" : destination.startsWith("/settings") ? "settings" : destination.startsWith("/new") ? "your new session" : null;
+  const context = destination.startsWith("/saved") ? "your saved messages" : destination.startsWith("/t/") ? "your conversation" : destination.startsWith("/settings") ? "settings" : destination.startsWith("/new") ? "your new session" : null;
 
   return (
     <main className="centered auth-page">

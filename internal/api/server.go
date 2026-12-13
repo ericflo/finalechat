@@ -213,6 +213,8 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /api/v1/threads/{thread}/questions", s.handleListThreadQuestions)
 	authed.HandleFunc("POST /api/v1/threads/{thread}/questions", s.handleCreateQuestion)
 
+	authed.HandleFunc("GET /api/v1/saved-messages", s.sessionOnly(s.handleSavedMessages))
+	authed.HandleFunc("PUT /api/v1/messages/{id}/saved", s.sessionOnly(s.handleSaveMessage))
 	authed.HandleFunc("GET /api/v1/messages/{id}", s.handleGetMessage)
 	authed.HandleFunc("DELETE /api/v1/messages/{id}", s.handleDeleteMessage)
 
