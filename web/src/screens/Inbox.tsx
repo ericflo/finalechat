@@ -402,7 +402,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         }
       />
       <div className="page-body">
-        <SetupChecklist hasThreads={Object.keys(threads).length > 0} />
+        {!fromSnapshot && <SetupChecklist hasThreads={Object.keys(threads).length > 0} />}
 
         {needsYou && (
           <div className="filter-row">
@@ -1192,6 +1192,8 @@ function SetupChecklist({ hasThreads }: { hasThreads: boolean }) {
         hint={
           !pushEnabled
             ? "This server has no push keys configured."
+            : push === "unavailable"
+              ? "Couldn’t check notifications. Try again in Settings."
             : push === "unsupported"
               ? isIOS() && !standalone
                 ? "Install to the Home Screen first, then enable."
@@ -1204,6 +1206,8 @@ function SetupChecklist({ hasThreads }: { hasThreads: boolean }) {
           !pushDone &&
           pushEnabled &&
           push !== "unsupported" &&
+          push !== "insecure" &&
+          push !== "unavailable" &&
           push !== "denied" ? (
             <button
               type="button"

@@ -34,8 +34,13 @@ export function SettingsScreen() {
     }
   };
   const disable = async () => {
-    setPush(await unsubscribeFromPush());
-    toast("Notifications off on this device");
+    try {
+      const state = await unsubscribeFromPush();
+      setPush(state);
+      if (state === "unsubscribed") toast("Notifications off on this device");
+    } catch {
+      toast("Could not turn off notifications. Please try again.", "error");
+    }
   };
   const test = async () => {
     try {
@@ -48,6 +53,8 @@ export function SettingsScreen() {
 
   const pushHint = !pushEnabled
     ? "This server has no push keys configured."
+    : push === "unavailable"
+      ? "Couldn’t check notifications on this device."
     : push === "unsupported"
       ? isIOS() && !isStandalone()
         ? "On iPhone, add Finalechat to your Home Screen (Share → Add to Home Screen) and open it from there to enable notifications."
@@ -74,7 +81,12 @@ export function SettingsScreen() {
               <div className="desc">{pushHint}</div>
             </div>
             <div>
-              {push === "subscribed" ? (
+              {pushEnabled && push === "unavailable" ? (
+                <button type="button" className="btn small" onClick={() => {
+                  setPush(null);
+                  void getPushState().then(setPush);
+                }}>Retry</button>
+              ) : push === "subscribed" ? (
                 <Toggle on onChange={disable} label="Push notifications" />
               ) : (
                 <Toggle on={false} disabled={!pushEnabled || push === "unsupported" || push === "denied" || push === "insecure" || push === null} onChange={enable} label="Push notifications" />

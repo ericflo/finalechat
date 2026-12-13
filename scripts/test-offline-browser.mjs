@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+// Run after building the web app. Unlike the Vite fixtures this exercises
+// the production service worker and a real loopback origin. No external API.
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../internal/webassets/dist');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-offline';
+await mkdir(shots, { recursive: true });
+const html = await readFile(path.join(root, 'index.html'), 'utf8');
+const now = new Date().toISOString();
+const user = { id: 'sample', display_name: 'Sam', email: 'sam@example.com', settings: { notify_all_messages: false, remote_mode: false }, created_at: now };
+const thread = { id: 'story', title: 'Trail journal', agent: 'Claude Code', meta: {}, created_at: now, updated_at: now, last_activity_at: now,
+  preview: 'Both icon options are ready.', preview_sender: 'agent', unread_count: 1, pending_questions: 0, archived_at: null, muted: false };
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+let offline = false;
+let unavailable = false;
+const server = createServer(async (req, res) => {
+  if (offline) return res.destroy();
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+  // Simulate browser eviction of ordinary HTTP cache entries. Only the
+  // explicitly saved Cache Storage responses should survive the disconnect.
+  res.setHeader('Cache-Control', 'no-store');
+  const reply = (data, type, status = 200) => res.writeHead(status, { 'Content-Type': type }).end(data);
+  const json = v => reply(JSON.stringify(v), 'application/json');
+  if (req.method !== 'GET') return reply('', 'text/plain', 405);
+  if (p === '/api/v1/auth/status') return json({ authenticated: true, push_enabled: true, signup: 'open', user });
+  if (p === '/api/v1/threads') return json({ threads: [thread] });
+  if (p === '/api/v1/me') return json({ user, push_enabled: true, counts: { pending_questions: 0, unread_threads: 1 } });
+  if (p === '/api/v1/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write('event: ready\ndata: {"counts":{"pending_questions":0,"unread_threads":1}}\n\n');
+    return;
+  }
+  if (p.startsWith('/api/')) return json({ subscriptions: [], tokens: [], questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
+  if (p === '/' || p === '/settings') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
+  if (!/^\/(?:sw\.js|manifest\.webmanifest|(?:assets|icons)\/[\w.-]+)$/.test(p)) return reply('', 'text/plain', 404);
+  try {
+    reply(await readFile(path.join(root, p)), types[path.extname(p)] || 'application/octet-stream');
+  } catch {
+    reply('', 'text/plain', 404);
+  }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const base = 'http://127.0.0.1:' + server.address().port;
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+try {
+  for (const [name, width, height] of [['phone',390,844], ['tablet',820,1180], ['desktop',1280,900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop' });
+    page.setDefaultTimeout(7000);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const capture = async state => {
+      const file = path.join(shots, name + '-' + state + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    const inbox = page.locator('.inbox');
+    const item = inbox.getByText(thread.title, { exact: true });
+    await page.goto(base);
+    await item.first().waitFor();
+    await page.waitForFunction(() => navigator.serviceWorker.controller && localStorage.getItem('fc.snapshot')?.includes('Trail journal'));
+    const saved = await page.evaluate(async () => {
+      const keys = await caches.keys();
+      const paths = [];
+      for (const key of keys) {
+        for (const req of await (await caches.open(key)).keys()) paths.push(new URL(req.url).pathname);
+      }
+      return paths;
+    });
+    const required = await page.evaluate(() => [...document.querySelectorAll('link[rel=stylesheet],link[rel=modulepreload],script[src]')]
+      .map(el => new URL(el.href || el.src).pathname));
+    for (const path of [...required, '/manifest.webmanifest', '/icons/icon-192.png']) assert.ok(saved.includes(path), 'missing ' + path);
+    assert.ok(!saved.some(path => path.startsWith('/api/')), 'account data must not enter the shell cache');
+    offline = true;
+    await page.context().setOffline(true);
+    await page.reload();
+    await item.first().waitFor();
+    await page.getByRole('button', { name: 'Showing saved inbox Retry' }).waitFor();
+    assert.equal(await page.locator('.checklist').count(), 0);
+    await capture('offline');
+    assert.equal(await inbox.evaluate(el => getComputedStyle(el).display), 'flex');
+    assert.ok(await inbox.locator('.topbar-title img').evaluate(img => img.naturalWidth > 0));
+    assert.ok(await page.evaluate(async () => (await fetch('/manifest.webmanifest')).ok));
+    // Network is reachable again, even if the browser has not dispatched
+    // its automatic online event yet. The manual retry should resync.
+    offline = false;
+    await page.locator('.status-strip').click();
+    await page.context().setOffline(false);
+    await page.locator('.status-strip').waitFor({ state: 'hidden' });
+    await item.first().waitFor();
+    unavailable = true;
+    const recovery = await page.goto(base + '/settings');
+    assert.equal(recovery.status(), 200, 'use installed shell when the server is restarting');
+    await page.locator('.settings-list').first().waitFor();
+    unavailable = false;
+    await page.goto(base);
+    await item.first().waitFor();
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  console.log('PASS first-load offline inbox, matching assets, server errors and recovery');
+} finally {
+  server.closeAllConnections();
+  await browser.close();
+  server.close();
+}

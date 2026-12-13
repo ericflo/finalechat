@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { goBack } from "../lib/router";
 import { retryConnection, useStore } from "../lib/store";
-import { IconBack } from "./Icons";
+import { IconBack, IconRefresh } from "./Icons";
 
 export function TopBar({ title, subtitle, backTo, right, big, below }: { title: ReactNode; subtitle?: ReactNode; backTo?: string; right?: ReactNode; big?: boolean; below?: ReactNode }) {
   const showBack = !!backTo;
@@ -40,6 +40,7 @@ export function TopBar({ title, subtitle, backTo, right, big, below }: { title: 
 /** Shown on every screen: the live connection is the product, so its loss is never silent. */
 function ConnectionStrip() {
   const connection = useStore((s) => s.connection);
+  const fromSnapshot = useStore((s) => s.fromSnapshot);
   const user = useStore((s) => s.user);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
   useEffect(() => {
@@ -51,10 +52,12 @@ function ConnectionStrip() {
       window.removeEventListener("offline", update);
     };
   }, []);
-  if (!user || connection !== "offline") return null;
+  if (!user || (connection !== "offline" && !(fromSnapshot && connection === "connecting"))) return null;
+  const savedInbox = fromSnapshot && window.location.pathname === "/";
   return (
     <button type="button" className="status-strip" onClick={retryConnection}>
-      {online ? "Reconnecting…" : "No connection"} · tap to retry
+      {savedInbox ? "Showing saved inbox" : online ? "Reconnecting…" : "No connection"}
+      <span><IconRefresh aria-hidden /> Retry</span>
     </button>
   );
 }

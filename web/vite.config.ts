@@ -41,6 +41,9 @@ export default defineConfig({
         sw: "sw/sw.ts",
       },
       output: {
+        // A UI-only release can reuse the browser's immutable React and
+        // markdown dependencies. Keep the app's routes available offline.
+        codeSplitting: { groups: [{ name: "vendor", test: /[\\/]node_modules[\\/]/ }] },
         entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
         chunkFileNames: "assets/[name]-[hash].js",
         assetFileNames: "assets/[name]-[hash][extname]",

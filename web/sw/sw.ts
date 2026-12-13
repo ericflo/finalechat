@@ -35,17 +35,35 @@ interface PushPayload {
   badge?: number;
 }
 
-// Routes the app renders; only these are cached as the shell.
-const appRoute = /^\/(?:t\/[^/]+|settings(?:\/agents)?|login|register|agents|homepage)?\/?$/;
+// Only return the app shell for routes the client can actually render.
+const appRoute = /^\/(?:t\/[^/]+(?:\/artifacts\/[^/]+)?|new(?:\/[^/]+)?|settings(?:\/agents|\/resources\/[^/]+)?|login|register|agents|homepage|privacy|terms)?\/?$/;
 
-sw.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/badge-96.png"]))
-      .then(() => sw.skipWaiting()),
-  );
-});
+// On the first visit the worker doesn't control the page yet. Cache the
+// assets referenced by this exact HTML (including Vite module preloads)
+// before replacing the previous working installation. The server may be
+// rolling between two releases, so another fetch of / could name other files.
+async function installShell() {
+  const shell = await caches.open(SHELL_CACHE);
+  await shell.add("/");
+  const index = await shell.match("/");
+  const html = await index?.text() ?? "";
+  const paths = new Set<string>();
+  for (const [, path] of html.matchAll(/(?:src|href)=["'](\/assets\/[\w.-]+\.(?:js|css))["']/g)) {
+    if (path) paths.add(path);
+  }
+  const files = [...paths];
+  if (!files.some(path => path.endsWith(".js")) || !files.some(path => path.endsWith(".css"))) {
+    throw new Error("Incomplete application shell");
+  }
+  const assets = await caches.open(ASSET_CACHE);
+  await assets.addAll([
+    "/manifest.webmanifest", "/icons/icon-192.png", "/icons/badge-96.png", "/icons/favicon.svg", "/icons/apple-touch-icon.png",
+    ...files.map(path => new Request(path, { cache: "force-cache" })),
+  ]);
+  await sw.skipWaiting();
+}
+
+sw.addEventListener("install", event => event.waitUntil(installShell()));
 
 sw.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -89,9 +107,9 @@ sw.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/cli/") || url.pathname.startsWith("/skill/")) return;
   if (["/AGENTS.md", "/agents.md", "/llms.txt", "/install.sh", "/openapi.json", "/healthz", "/readyz", "/version"].includes(url.pathname)) return;
 
-  // Hashed assets: cache first, forever; retry once so a rolling deploy's
+  // Assets: use the installed copy first. Retry once so a rolling deploy's
   // brief mismatch does not white-screen the app.
-  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname === "/manifest.webmanifest" || url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/")) {
     event.respondWith(
       caches.open(ASSET_CACHE).then(async (cache) => {
         const hit = await cache.match(req);
@@ -109,23 +127,15 @@ sw.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigations: network first with a cached shell fallback so the app opens
-  // offline and shows its own "reconnecting" state. Only the app's own HTML
-  // is stored as the shell.
-  if (req.mode === "navigate") {
+  // Online navigations always get the current app. Keep the installed
+  // fallback paired with its assets until an entire new version is ready.
+  if (req.mode === "navigate" && appRoute.test(url.pathname)) {
     event.respondWith(
       (async () => {
-        try {
-          const res = await fetch(req);
-          if (res.ok && appRoute.test(url.pathname) && (res.headers.get("content-type") ?? "").includes("text/html")) {
-            const cache = await caches.open(SHELL_CACHE);
-            void cache.put("/", res.clone());
-          }
-          return res;
-        } catch {
-          const cache = await caches.open(SHELL_CACHE);
-          return (await cache.match("/")) ?? Response.error();
-        }
+        const res = await fetch(req).catch(() => null);
+        if (res && res.status < 500) return res;
+        const shell = await caches.open(SHELL_CACHE);
+        return (await shell.match("/")) ?? res ?? Response.error();
       })(),
     );
   }
