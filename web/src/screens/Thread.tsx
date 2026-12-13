@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MessageBody } from "../components/MessageBody";
 import { useMarkdownActions } from "../components/MarkdownActions";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
@@ -626,9 +627,6 @@ function sessionEnded(messages: Message[] | undefined, questions: Question[] | u
   return !!t && t.preview_sender === "system" && /session (ended|finished|stopped|was interrupted)|finished this session/i.test(t.preview);
 }
 
-/** Bodies taller than this collapse behind "Show all" so one log dump does not bury the thread. */
-const collapseAt = 520;
-
 type BubbleProps = {
   m: Message;
   grouped: boolean;
@@ -915,43 +913,18 @@ function Receipt({ m, status, agent, host, onRetry }: { m: Message; status: Rela
 }
 
 function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply, searchHit }: BubbleProps) {
-  const html = useMemo(() => (m.format === "markdown" ? renderMarkdown(m.body) : renderText(m.body)), [m.format, m.body]);
   const kind = typeof m.meta.kind === "string" ? m.meta.kind : "";
   const via = typeof m.meta.via === "string" ? m.meta.via : "";
   const attachments = m.attachments ?? [];
   const hasMedia = attachments.some((a) => a.kind === "image");
   const hasBody = m.body.trim().length > 0;
   const mirrored = m.sender === "user" && m.origin === "token";
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [tall, setTall] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    setTall(el.scrollHeight > collapseAt + 80);
-  }, [html]);
-  useLayoutEffect(() => { if (searchHit && tall) setExpanded(true); }, [searchHit, tall]);
-  const collapsed = tall && !expanded;
-  const collapse = () => {
-    setExpanded(false);
-    requestAnimationFrame(() => bodyRef.current?.closest(".msg")?.scrollIntoView({ block: "start" }));
-  };
   return (
     <div id={`message-${m.id}`} className={`msg ${m.sender} ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""} ${mirrored ? "mirrored" : ""}`}>
       {m.importance === "important" && <span className="important-chip">Important</span>}
-      <div className={`bubble ${m.sender === "system" ? "" : "md"} ${hasMedia ? "has-media" : ""} ${collapsed ? "collapsed" : ""}`}>
-        {hasBody && <div ref={bodyRef} dir={m.format === "text" ? "auto" : undefined} className={`${m.sender === "system" ? "" : "md"} body`} dangerouslySetInnerHTML={{ __html: html }} />}
+      <div className={`bubble ${m.sender === "system" ? "" : "md"} ${hasMedia ? "has-media" : ""}`}>
+        {hasBody && <MessageBody message={m} searchHit={searchHit} />}
         {attachments.length > 0 && <AttachmentList items={attachments} onOpen={onOpen} />}
-        {tall && !expanded && (
-          <button type="button" className="show-all" onClick={() => setExpanded(true)}>
-            Show all
-          </button>
-        )}
-        {tall && expanded && (
-          <button type="button" className="show-less" onClick={collapse}>
-            Show less
-          </button>
-        )}
       </div>
       <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
         receipt={m.sender === "user" && receipt && <Receipt m={m} status={receipt} agent={relayName ?? ""} host={hostName ?? ""} onRetry={onRetry} />}

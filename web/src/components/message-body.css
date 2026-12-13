@@ -1,0 +1,15 @@
+.message-excerpt {
+  max-height: clamp(225px, 46svh, 440px);
+  overflow: clip;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+}
+.message-fold {
+  display: flex; gap: 6px; align-items: center; justify-content: center;
+  min-height: 44px; width: 100%; border-radius: 12px; margin-top: 6px;
+  font-size: 14px; font-weight: 650; color: var(--accent-strong); background: var(--accent-soft);
+  overflow-anchor: none;
+}
+.message-fold svg { width: 17px; height: 17px; transform: rotate(90deg); }
+.msg.user:not(.mirrored) .message-fold { color: inherit; background: rgb(0 0 0 / 15%); }
+.message-fold[aria-expanded=true] svg { transform: rotate(-90deg); }
+.message-fold:hover { box-shadow: inset 0 0 0 1px currentColor; }
