@@ -4,7 +4,7 @@ import { toast, updateThread } from "../lib/store";
 import type { Thread } from "../lib/types";
 import { Avatar, Sheet } from "./Common";
 import {
-  IconArchive, IconBell, IconBellOff, IconBookmark, IconCalendar, IconChevron, IconClose, IconEdit,
+  IconArchive, IconBell, IconBellOff, IconBookmark, IconList, IconChevron, IconClose, IconEdit,
   IconFolder, IconPanel, IconQuestion, IconStop, IconTerminal, IconTrash,
 } from "./Icons";
 import { StarAction } from "./ThreadStar";
@@ -16,14 +16,14 @@ type Props = {
   onSwitch: () => void;
   onRename: () => void;
   onDelete: () => void;
-  onDays?: () => void;
+  onJump?: () => void;
   onQuestions?: () => void;
   onFiles?: () => void;
   relay?: { label: string; open: () => void };
   stop?: { label: string; confirm: (action: "stop" | "archive") => void };
 };
 
-export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, onDays, onQuestions, onFiles, relay, stop }: Props) {
+export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, onJump, onQuestions, onFiles, relay, stop }: Props) {
   const title = thread.title || thread.agent || "Thread";
   const { id, muted } = thread;
   const archived = !!thread.archived_at;
@@ -88,9 +88,9 @@ export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, o
           <IconArchive /> {archived ? "Unarchive" : "Archive"}
         </button>
         <ThreadCopies thread={thread} includeThreadId />
-        {onDays && (
-          <button type="button" className="item" aria-haspopup="dialog" onClick={open(onDays)}>
-            <IconCalendar aria-hidden /> Jump to day
+        {onJump && (
+          <button type="button" className="item" aria-haspopup="dialog" onClick={open(onJump)}>
+            <IconList aria-hidden /> Jump to…
           </button>
         )}
       </div>

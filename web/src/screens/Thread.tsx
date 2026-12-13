@@ -39,7 +39,7 @@ import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
 import { QuestionHistory } from "../components/QuestionHistory";
 import { focusQuestion, PendingQuestions } from "../components/PendingQuestions";
-import { ThreadDays, readingDay } from "../components/ThreadDays";
+import { ThreadIndex, readingDay } from "../components/ThreadIndex";
 import { ThreadJump } from "../components/ThreadJump";
 import { SwipeBack } from "../components/SwipeBack";
 import { SwipeReply } from "../components/SwipeReply";
@@ -69,7 +69,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [menu, setMenu] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
-  const [day, setDay] = useState<string | null>(null);
+  const [jumpedTo, setJumpedTo] = useState<string>();
+  const [index, setIndex] = useState<{ at: string; row?: string; days: boolean } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuestion, setHistoryQuestion] = useState<string | null>(null);
   const attached = useMemo(() => messages?.some(m => m.attachments?.length), [messages]);
@@ -386,7 +387,15 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, id, boundary]);
 
-  const canChooseDay = loaded && !!items.length && (hasOlder || !sameDay(items[0]!.at, items[items.length - 1]!.at));
+  const canJump = loaded && !!items.length && (hasOlder || !sameDay(items[0]!.at, items[items.length - 1]!.at) ||
+    items.some(it => it.kind === "message" && (it.m.sender === "user" || it.m.meta.kind === "relay_report")));
+  const openIndex = (date?: string) => {
+    const list = listRef.current;
+    if (!list || !items.length) return;
+    const row = capturePlace(list)?.[0]?.key;
+    setJumpedTo(undefined);
+    setIndex({ at: date ?? readingDay(list) ?? items[0]!.at, row, days: !!date });
+  };
   const arrivals = useMemo(() => {
     if (!unseen) return null;
     // Use surviving transcript rows in reading order. A deletion during
@@ -610,9 +619,9 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             const showMeta = i + 1 === newIndex || !groupedWith(it, next);
             return (
               <div key={itemKey(it)} style={{ display: "contents" }}>
-                {showDay && (canChooseDay ? (
+                {showDay && (canJump ? (
                   <button type="button" className="day-divider" data-thread-day={it.at} aria-haspopup="dialog"
-                    aria-label={"Jump to day, " + dayLabel(it.at)} title="Jump to day" onClick={() => setDay(it.at)}>
+                    aria-label={"Jump to day, " + dayLabel(it.at)} title="Jump to day" onClick={() => openIndex(it.at)}>
                     {dayLabel(it.at)}
                   </button>
                 ) : <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>)}
@@ -630,7 +639,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
                     )}
                   </div>
                 )}
-                {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
+                {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id || jumpedTo === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}
               </div>
             );
           })}
@@ -641,8 +650,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       <SwipeBack list={listRef} to={backTo} />
       <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}
-      {day && <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined}
-        loading={loadingOlder} reading={day} onClose={() => setDay(null)} />}
+      {index && <ThreadIndex list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined}
+        loading={loadingOlder} reading={index} onClose={messageId => { setJumpedTo(messageId); setIndex(null); }} />}
       <Composer
         navigation={!atBottom && !finding && loaded && items.length > 0 &&
           <ThreadJump list={listRef} arrivals={arrivals} onCatchUp={() => setUnseen(null)} onLatest={scrollToBottom} />}
@@ -680,7 +689,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           onRename={() => setRenaming(true)}
           onDelete={() => setConfirmDelete(true)}
           onFiles={hasFiles ? () => setFilesOpen(true) : undefined}
-          onDays={canChooseDay ? () => setDay(readingDay(listRef.current) ?? items[0]!.at) : undefined}
+          onJump={canJump ? () => openIndex() : undefined}
           onQuestions={questions?.length ? () => setHistoryOpen(true) : undefined}
           relay={relay ? { label: relayAgent(relay), open: () => setRelayMenu(true) } : undefined}
           stop={stoppable ? { label: stoppable.stop?.label || "Stop session", confirm: setStopOpen } : undefined}

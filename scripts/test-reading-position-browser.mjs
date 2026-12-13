@@ -61,6 +61,11 @@ try {
       'And on a tablet?',
       'In landscape, the two columns stay visible.',
     ].forEach((body, i) => { messages[77+i].body = body; });
+    messages[79].body = '> Try short queries.\n\nWhat happens with short queries?';
+    messages[81].origin = 'token';
+    for (const i of [66, 70, 76, 78, 80, 82, 84, 86]) {
+      messages[i].meta = { kind:'relay_report', agent:'Codex' };
+    }
     messages[239].body = 'Ready for the final review.';
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -116,10 +121,45 @@ try {
     await button('Jump to latest').waitFor();
     const offset = await position();
     await capture('reading');
-    const picker = async () => {
+    const outline = async () => {
       await button('Thread options').click();
-      await button('Jump to day').click();
+      await button('Jump to…').click();
     };
+    const picker = async () => {
+      await outline();
+      await page.getByRole('button', {name:/^Days /}).click();
+    };
+    const index = page.locator('.index-messages');
+    await outline();
+    await index.waitFor();
+    assert.ok(await index.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.match(await index.locator('[aria-current]').innerText(), /What changed in the ranking/);
+    assert.doesNotMatch(await index.innerText(), /Try short queries/);
+    assert.equal(await index.locator('[aria-label=Terminal]').count(), 1);
+    await capture('outline');
+    const chosen = index.getByText('What happens with short queries?', {exact:true});
+    await chosen.click();
+    const target = page.locator('#message-m79:focus');
+    await target.waitFor();
+    assert.ok(Math.abs(12 - await position(target)) < 2);
+    await capture('outline-arrival');
+    await outline();
+    await page.getByRole('button',{name:/^Your messages /}).press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    const currentReport = index.locator('[aria-current]');
+    await currentReport.waitFor();
+    assert.ok(await currentReport.evaluate(el => el === document.activeElement));
+    assert.match(await currentReport.innerText(), /Exact title matches/);
+    assert.equal(await index.locator('button').count(), 8);
+    await capture('reports');
+    await currentReport.press('ArrowUp');
+    assert.match(await index.locator('button:focus').innerText(), /Two-letter searches/);
+    await page.keyboard.press('Enter');
+    const report = page.locator('#message-m80:focus');
+    await report.waitFor();
+    await report.locator('.report-body').waitFor();
+    assert.ok(Math.abs(12 - await position(report)) < 2);
+    await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
     await picker();
     const selectedDay = page.locator('.day-list [aria-current] time');
     assert.equal(await selectedDay.getAttribute('datetime'), at(64));
@@ -134,7 +174,7 @@ try {
     if (name !== 'phone') {
       assert.equal(await selectedDay.getAttribute('datetime'), at(64), 'adding older dates preserves the active day');
       assert.equal(await page.locator('.day-list button').count(), 15);
-      await button('Close day list').click();
+      await button('Close index').click();
     }
     await page.waitForFunction(() => document.body.style.position !== 'fixed');
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -151,8 +191,8 @@ try {
     const first = await jump(0);
     assert.ok((await first.textContent()).includes(String(new Date(at(0)).getFullYear())));
     await first.click();
-    await page.getByRole('dialog', {name:'Jump to day'}).waitFor();
-    await button('Close day list').click();
+    await page.getByRole('dialog', {name:'Jump to'}).waitFor();
+    await button('Close index').click();
     await jump(176);
     await capture('day-jump');
     await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
