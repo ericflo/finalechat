@@ -54,6 +54,11 @@ if ("scrollRestoration" in window.history) window.history.scrollRestoration = "m
 if (!navState()) window.history.replaceState({ key: newKey(), trail: [] } satisfies NavState, "");
 let currentKey = (navState() as NavState).key;
 
+/** Stable across a trip to a thread and Back, distinct for a fresh inbox. */
+export function historyEntryKey(): string {
+  return currentKey;
+}
+
 /** The page's scroll position, also while a sheet pins the body. */
 function scrollPosition(): number {
   const body = document.body.style;

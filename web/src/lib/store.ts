@@ -47,8 +47,6 @@ export interface State {
   pending: Question[];
   toasts: Toast[];
   drafts: Record<string, string>;
-  /** Thread ids the server returned for the last search, or null when not searching. */
-  searchHits: { query: string; ids: string[] } | null;
   /** Conversations whose agent session is running now, by thread id. */
   live: Record<string, LiveSession>;
   /** Threads whose session was asked to stop from here and has not answered yet. */
@@ -125,7 +123,6 @@ let state: State = {
   pending: [],
   toasts: [],
   drafts: typeof localStorage !== "undefined" ? readDrafts() : {},
-  searchHits: null,
   live: {},
   stopping: {},
 };
@@ -326,7 +323,6 @@ async function forgetAccount(): Promise<void> {
     inboxLoaded: false,
     inboxExhausted: false,
     archivedLoaded: false,
-    searchHits: null,
     live: {},
     counts: emptyCounts,
   });
@@ -488,28 +484,20 @@ export async function loadArchived(): Promise<void> {
   set({ archivedLoaded: true });
 }
 
-/** Server-side search across every thread, active and archived. */
-export async function searchThreads(query: string): Promise<void> {
-  const q = query.trim();
-  if (!q) {
-    set({ searchHits: null });
-    return;
-  }
-  try {
-    const source = rest();
-    const [active, archived] = await Promise.all([api.listThreads({ q, limit: 100 }), api.listThreads({ q, archived: true, limit: 100 })]);
-    const hits = [...active.threads, ...archived.threads];
-    upsertThreads(hits, source);
-    // A slower response for an older query must not overwrite a newer one.
-    if (state.searchHits && state.searchHits.query !== q && state.searchHits.query.length > q.length) return;
-    set({ searchHits: { query: q, ids: hits.map((t) => t.id) } });
-  } catch {
-    // The local filter still applies.
-  }
-}
-
-export function clearSearch() {
-  set({ searchHits: null });
+/** Load matches outside the current inbox page. A newer search or leaving
+ * the inbox cancels both requests before they can update the shared store. */
+export async function searchThreads(q: string, signal: AbortSignal) {
+  const source = rest();
+  const [active, archived] = await Promise.all([
+    api.listThreads({ q, limit: 100 }, signal),
+    api.listThreads({ q, archived: true, limit: 100 }, signal),
+  ]);
+  const hits = [...active.threads, ...archived.threads];
+  if (!signal.aborted) upsertThreads(hits, source);
+  return {
+    ids: new Set(hits.map((t) => t.id)),
+    partial: !!active.next_cursor || !!archived.next_cursor,
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -79,14 +79,14 @@ export const api = {
   createToken: (name: string) => request<{ token: APIToken; secret: string }>("POST", `${base}/tokens`, { name }),
   revokeToken: (id: string) => request<{ ok: true }>("DELETE", `${base}/tokens/${id}`),
 
-  listThreads: (params: { archived?: boolean; cursor?: string; q?: string; limit?: number } = {}) => {
+  listThreads: (params: { archived?: boolean; cursor?: string; q?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams();
     if (params.archived) qs.set("archived", "1");
     if (params.cursor) qs.set("cursor", params.cursor);
     if (params.q) qs.set("q", params.q);
     if (params.limit) qs.set("limit", String(params.limit));
     const suffix = qs.toString() ? `?${qs}` : "";
-    return request<{ threads: Thread[]; next_cursor?: string }>("GET", `${base}/threads${suffix}`);
+    return request<{ threads: Thread[]; next_cursor?: string }>("GET", `${base}/threads${suffix}`, undefined, { signal });
   },
   getThread: (id: string) => request<{ thread: Thread }>("GET", `${base}/threads/${id}`),
   getMessage: (id: string) => request<{ message: Message }>("GET", `${base}/messages/${encodeURIComponent(id)}`),

@@ -64,6 +64,7 @@ try {
   for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1280, 900]]) {
     let threads = makeThreads();
     let lists = 0;
+    const bulkWrites = [];
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.route('**/*', async (route) => {
@@ -74,10 +75,26 @@ try {
       const json = (v) => route.fulfill({ json: v, headers: { date: new Date().toUTCString() } });
       if (p === '/auth/status') return json({ authenticated: true, user, attachments_enabled: true, features: [], push_enabled: false, signup: 'open', version: 'test' });
       if (p === '/me') return json({ auth: 'session', user, counts: { pending_questions: 1, unread_threads: 1, attention: 2 }, features: [], push_enabled: false, attachments_enabled: true, version: 'test' });
+      if (p === '/threads' && url.searchParams.has('q')) {
+        const q = url.searchParams.get('q').toLowerCase();
+        if (q === 'offline') return route.abort();
+        const pool = url.searchParams.get('archived') ? archived : threads;
+        if (q === 'late response') {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          return json({ threads: [thread('late', 'Late response')] });
+        }
+        return json({ threads: pool.filter(t => [t.title, t.description, t.preview, t.agent, t.external_id].some(v => v.toLowerCase().includes(q))) });
+      }
       if (p === '/threads') {
         if (url.searchParams.get('archived')) return json({ threads: archived });
         lists++;
         return json({ threads });
+      }
+      if (p === '/threads/bulk') {
+        const body = route.request().postDataJSON();
+        bulkWrites.push(body);
+        threads = threads.map(t => body.ids.includes(t.id) ? { ...t, archived_at: body.archived ? ago(0) : null } : t);
+        return json({ threads: threads.filter(t => body.ids.includes(t.id)), deleted: [] });
       }
       if (p === '/threads/e') return json({ thread: archived[0] });
       if (p === '/threads/e/messages') return json({ messages: [], has_more: false });
@@ -205,6 +222,62 @@ try {
     await chip('All').click();
     assert.equal(new URL(page.url()).search, '');
     assert.deepEqual(await titles(), ['Release 1.2', 'Checkout race fix', 'Docs site search', 'Billing export', 'Search ranking', 'Flaky upload test']);
+
+    // Search narrows each view. Clearing it restores the view, while
+    // All includes matches from the archive.
+    const search = page.getByRole('searchbox');
+    const clear = page.getByRole('button', { name: 'Clear search' });
+    await page.keyboard.press('Control+k');
+    assert.equal(await search.evaluate(el => el === document.activeElement), true);
+    await search.fill('search');
+    await page.getByText('2 matches · Includes archived').waitFor();
+    assert.deepEqual(await titles(), ['Docs site search', 'Search ranking']);
+    assert.equal(await page.locator('.thread-title mark').count(), 2);
+    await chip('Unread').click();
+    assert.deepEqual(await titles(), ['Docs site search']);
+    assert.equal(await chip('Unread').locator('.n').innerText(), '1');
+    await page.screenshot({ path: `${shots}/${name}-search.png` });
+    await page.getByRole('button', { name: 'Show all 2' }).click();
+    assert.deepEqual(await titles(), ['Docs site search', 'Search ranking']);
+    await search.fill('1.2');
+    assert.deepEqual(await titles(), ['Release 1.2']);
+    await search.fill('[');
+    assert.deepEqual(await titles(), [], 'literal metacharacter');
+    await search.press('Escape');
+    assert.equal(await search.inputValue(), '');
+    await search.fill('migration');
+    await page.getByText('1 match · Includes archived').waitFor();
+    await row('Old migration').click();
+    await page.locator('.topbar-title').getByText('Old migration').waitFor();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await row('Old migration').waitFor();
+    assert.equal(await search.inputValue(), 'migration');
+    assert.equal(new URL(page.url()).search, '');
+    // A mixed selection must not cause Undo to unarchive a pre-existing archive.
+    await search.fill('demo:');
+    await page.getByText('7 matches · Includes archived').waitFor();
+    await page.getByRole('button', { name: 'Select threads' }).click();
+    await row('Old migration').click();
+    await row('Billing export').click();
+    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('button', { name: 'Done selecting' }).click();
+    await chip('Archived').click();
+    assert.deepEqual(bulkWrites, [{ ids: ['d'], archived: true }, { ids: ['d'], archived: false }]);
+    assert.deepEqual(await titles(), ['Old migration']);
+    await clear.click();
+    assert.equal(await chip('Archived').getAttribute('aria-pressed'), 'true');
+    await chip('All').click();
+
+    const started = page.waitForRequest(req => new URL(req.url()).searchParams.get('q') === 'late response');
+    await search.fill('late response');
+    await started;
+    await search.fill('docs');
+    await page.getByText('1 match · Includes archived').waitFor();
+    await search.fill('offline');
+    await page.getByText('0 matches · Only loaded threads').waitFor();
+    await clear.click();
+    assert.deepEqual(await titles(), ['Release 1.2', 'Checkout race fix', 'Docs site search', 'Billing export', 'Search ranking', 'Flaky upload test'], 'cancelled search never inserts stale rows');
 
     // The list was just used. A thread that posts now keeps its place, and
     // a thread new to the list goes on top.

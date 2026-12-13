@@ -32,11 +32,9 @@ import { navigate } from "../lib/router";
 import {
   bulkDeleteThreads,
   bulkUpdateThreads,
-  clearSearch,
   deleteThread,
   loadArchived,
   loadMoreThreads,
-  searchThreads,
   toast,
   updateSettings,
   updateThread,
@@ -46,6 +44,7 @@ import { compactTime, fullDateTime, serverNow, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
 import { liveRelay, SessionMark } from "../components/Session";
 import { api } from "../lib/api";
+import { useInboxSearch } from "../lib/useInboxSearch";
 import { useLiveActivity } from "../lib/activity";
 import {
   agentsDiffer,
@@ -81,10 +80,10 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const archivedLoaded = useStore((s) => s.archivedLoaded);
   const cursor = useStore((s) => s.inboxCursor);
   const settings = useStore((s) => s.settings);
-  const searchHits = useStore((s) => s.searchHits);
   const live = useStore((s) => s.live);
   const tab = view === "archived" ? "archived" : "active";
-  const [query, setQuery] = useState("");
+  const all = useMemo(() => Object.values(threads), [threads]);
+  const { query, setQuery, searchInput, term, searching, searchDone, match, matches, status } = useInboxSearch(all, view);
   const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
   const [showAllPending, setShowAllPending] = useState(false);
   const [rowMenu, setRowMenu] = useState<Thread | null>(null);
@@ -95,7 +94,6 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   // Only agents connected right now: one that went quiet weeks ago is not
   // something to start a session on.
   const starters = useSessionStarters().starters.filter((s) => s.online);
-  const searchTimer = useRef<number | undefined>(undefined);
   const lastIndex = useRef<number | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
   const needsYou = filter === "needs-you";
@@ -104,19 +102,6 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     if (tab === "archived" && !archivedLoaded) void loadArchived();
   }, [tab, archivedLoaded]);
 
-  // Local matches appear instantly; the server adds threads not loaded yet.
-  useEffect(() => {
-    window.clearTimeout(searchTimer.current);
-    const q = query.trim();
-    if (!q) {
-      clearSearch();
-      return;
-    }
-    searchTimer.current = window.setTimeout(() => void searchThreads(q), 250);
-    return () => window.clearTimeout(searchTimer.current);
-  }, [query]);
-
-  const searching = query.trim().length > 0;
   // Bulk selection lives here (not in the store): it clears whenever the
   // visible set changes meaning — tab switch, new search — or after delete.
   const switchView = (next: InboxView) => {
@@ -125,6 +110,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   };
   useEffect(() => {
     setSelected(new Set());
+    lastIndex.current = null;
   }, [query, view]);
   const toggleSelect = useCallback((id: string) => {
     setSelected((prev) => {
@@ -199,51 +185,39 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     return () => window.clearTimeout(t);
   }, [returned]);
 
-  const all = useMemo(() => Object.values(threads), [threads]);
   const showAgent = useMemo(() => agentsDiffer(all), [all]);
   const viewCounts = useMemo(() => {
     let unread = 0;
     let working = 0;
     let active = 0;
-    for (const t of all) {
-      if (t.archived_at) continue;
+    let archived = 0;
+    for (const t of matches) {
+      if (t.archived_at) {
+        archived++;
+        continue;
+      }
       if (inView(t, "unread", now)) unread++;
       if (isWorking(t, now)) working++;
       if (live[t.id]) active++;
     }
-    return { unread, working, active };
-  }, [all, now, live]);
+    return { unread, working, active, archived };
+  }, [matches, now, live]);
 
   const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const hits =
-      searchHits && searchHits.query === query.trim()
-        ? new Set(searchHits.ids)
-        : null;
-    const latest = all
-      // A search looks everywhere, archived threads included.
-      .filter((t) => (q ? true : inView(t, view, now, live)))
+    // All includes the archive during search. Other filters always narrow the result.
+    const latest = matches
+      .filter((t) => (searching && view === "all") || inView(t, view, now, live))
       .filter((t) => !needsYou || needsUser(t, now, live))
-      .filter(
-        (t) =>
-          !q ||
-          hits?.has(t.id) ||
-          t.title.toLowerCase().includes(q) ||
-          t.agent.toLowerCase().includes(q) ||
-          t.preview.toLowerCase().includes(q) ||
-          threadSummary(t).toLowerCase().includes(q) ||
-          (t.external_id ?? "").toLowerCase().includes(q),
-      )
       .sort((a, b) => byAttentionThenActivity(a, b, now, live));
     orderHold = heldOrder(
       orderHold,
-      `${view}|${needsYou ? "needs" : ""}|${q}`,
+      `${view}|${needsYou ? "needs" : ""}|${term.toLowerCase()}`,
       latest.map((t) => t.id),
       serverNow(),
     );
     const byId = new Map(latest.map((t) => [t.id, t]));
     return orderHold.ids.flatMap((id) => byId.get(id) ?? []);
-  }, [all, view, query, searchHits, needsYou, now, live]);
+  }, [matches, view, term, searching, needsYou, now, live]);
 
   const selectedIds = useMemo(() => [...selected], [selected]);
   // Indeterminate state for the header select-all checkbox.
@@ -254,29 +228,32 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
         selectedIds.length > 0 && selectedIds.length < list.length;
     }
   }, [selectedIds, list.length]);
-  // Drop ids that no longer exist (deleted elsewhere) so the count stays true.
+  // Never act on invisible threads after a live change or a search refresh.
   useEffect(() => {
+    const visible = new Set(list.map((t) => t.id));
     setSelected((prev) => {
       if (prev.size === 0) return prev;
       let changed = false;
       const next = new Set<string>();
       for (const id of prev) {
-        if (threads[id]) next.add(id);
+        if (visible.has(id)) next.add(id);
         else changed = true;
       }
       return changed ? next : prev;
     });
-  }, [threads]);
+  }, [list]);
   const allMuted =
     selectedIds.length > 0 &&
     selectedIds.every((id) => threads[id]?.muted);
   const plural = (n: number, what: string) =>
     `${n} thread${n === 1 ? "" : "s"} ${what}`;
 
+  // In an All search the selection can contain both kinds. Undo must
+  // never unarchive a thread that was already archived before the action.
+  const archiving = selectedIds.length ? selectedIds.some((id) => !threads[id]?.archived_at) : tab !== "archived";
   const doBulkArchive = async () => {
-    const ids = [...selected];
+    const ids = archiving ? selectedIds.filter((id) => !threads[id]?.archived_at) : selectedIds;
     if (ids.length === 0 || bulkBusy) return;
-    const archiving = tab !== "archived";
     setBulkBusy(true);
     try {
       const res = await bulkUpdateThreads(ids, { archived: archiving });
@@ -292,13 +269,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
       } else {
         toast(plural(n, "unarchived"), "success");
       }
-      // Archived threads leave this tab; unarchived ones leave the other.
-      // Keep the selection of whatever remains instead of clearing it all.
-      setSelected((prev) => {
-        const gone = new Set(ids);
-        const next = new Set([...prev].filter((id) => !gone.has(id)));
-        return next;
-      });
+      setSelected(new Set());
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not update", "error");
     } finally {
@@ -368,9 +339,10 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     if (counts.unread_threads > 0)
       parts.push(`${counts.unread_threads} unread`);
     // Working means working: an agent waiting on the user is not counted.
-    if (viewCounts.working > 0) parts.push(`${viewCounts.working} working`);
+    const working = all.filter((t) => !t.archived_at && isWorking(t, now)).length;
+    if (working > 0) parts.push(`${working} working`);
     return parts.join(" · ");
-  }, [counts, pending, viewCounts]);
+  }, [counts, pending, all, now]);
 
   const toggleRemote = () =>
     updateSettings({ remote_mode: !settings.remote_mode })
@@ -498,16 +470,33 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
             <section className="inbox-threads" aria-label="Threads">
               {!needsYou && (
                 <div className="inbox-tools">
-                  <label className="search">
+                  <div className="search">
                     <IconSearch aria-hidden />
                     <input
+                      ref={searchInput}
                       type="search"
+                      aria-keyshortcuts="Control+k Meta+k"
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          if (query) setQuery("");
+                          else e.currentTarget.blur();
+                        }
+                      }}
                       aria-label="Search threads"
                       placeholder="Search threads"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />
-                  </label>
+                    {query ? (
+                      <button type="button" aria-label="Clear search" onClick={() => {
+                        setQuery("");
+                        searchInput.current?.focus();
+                      }}><IconClose aria-hidden /></button>
+                    ) : (
+                      <kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
+                    )}
+                  </div>
                   <button
                     type="button"
                     className={`btn small select-toggle ${selectMode ? "primary" : ""}`}
@@ -560,7 +549,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                         ["unread", "Unread", viewCounts.unread, IconBell],
                         ["working", "Working", viewCounts.working, IconBolt],
                         ["live", "Active", viewCounts.active, IconTerminal],
-                        ["archived", "Archived", 0, IconArchive],
+                        ["archived", "Archived", searching ? viewCounts.archived : 0, IconArchive],
                       ] as const
                     ).map(([key, label, n, Icon]) => (
                       <button
@@ -580,7 +569,18 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   </div>
                 )}
               </div>
-              {!inboxLoaded || (tab === "archived" && !archivedLoaded && !searching) ? (
+              {searching && (
+                <div className="search-results" role="status">
+                  <span>
+                    {list.length} {list.length === 1 ? "match" : "matches"}
+                    {status && ` · ${status}`}
+                  </span>
+                  {view !== "all" && matches.length > list.length && !selectMode && (
+                    <button type="button" onClick={() => switchView("all")}>Show all {matches.length}</button>
+                  )}
+                </div>
+              )}
+              {!inboxLoaded || (searching && !searchDone && !list.length) || (tab === "archived" && !archivedLoaded && !searching) ? (
                 <div className="thread-list">
                   {[0, 1, 2].map((i) => (
                     <div key={i} className="skeleton" style={{ height: 84 }} />
@@ -596,7 +596,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     <ThreadRow
                       key={t.id}
                       t={t}
-                      showArchived={searching}
+                      match={match}
                       showAgent={showAgent}
                       returned={returned === t.id}
                       onMenu={() => setRowMenu(t)}
@@ -692,7 +692,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               onClick={() => void doBulkArchive()}
             >
               <IconArchive />
-              {bulkBusy ? "Working…" : tab === "archived" ? "Unarchive" : "Archive"}
+              {bulkBusy ? "Working…" : archiving ? "Archive" : "Unarchive"}
             </button>
             <button
               type="button"
@@ -757,7 +757,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
  */
 function ThreadRow({
   t,
-  showArchived,
+  match,
   showAgent,
   returned,
   onMenu,
@@ -767,7 +767,7 @@ function ThreadRow({
   onEnterSelect,
 }: {
   t: Thread;
-  showArchived: boolean;
+  match: RegExp | null;
   showAgent: boolean;
   returned: boolean;
   onMenu: () => void;
@@ -826,11 +826,16 @@ function ThreadRow({
     [],
   );
 
+  const highlight = (text: string) => {
+    const found = match?.exec(text);
+    if (!found) return text;
+    return <>{text.slice(0, found.index)}<mark>{found[0]}</mark>{text.slice(found.index + found[0].length)}</>;
+  };
   const preview = (
     <>
       {t.preview_sender === "user" && <span className="who">You: </span>}
       {t.preview_sender === "question" && <span className="asked">Asked: </span>}
-      {t.preview}
+      {highlight(t.preview)}
     </>
   );
   // The line for what is happening now. With no summary the newest message
@@ -927,13 +932,13 @@ function ThreadRow({
       )}
       <div className="thread-main">
         <div className="thread-head">
-          <span className="thread-title">{threadTitle(t)}</span>
+          <span className="thread-title">{highlight(threadTitle(t))}</span>
           {showAgent && t.title && t.agent && (
-            <span className="thread-agent">{t.agent}</span>
+            <span className="thread-agent">{highlight(t.agent)}</span>
           )}
           <span className="thread-side">
             {session && <SessionMark relay={relayed} stopping={stopping} />}
-            {showArchived && t.archived_at && (
+            {match && t.archived_at && (
               <span className="pill muted">Archived</span>
             )}
             {t.muted && <IconBellOff className="muted-icon" aria-label="Muted" />}
@@ -952,13 +957,20 @@ function ThreadRow({
         </div>
         <div className={`thread-summary ${summary ? "" : "is-preview"}`}>
           {summary ? (
-            summary
+            highlight(summary)
           ) : t.preview ? (
             preview
           ) : (
             <em>No messages yet</em>
           )}
         </div>
+        {match && !match.test(threadTitle(t)) && !match.test(summary) && (
+          <div className="thread-match">
+            {summary && match.test(t.preview) && !unread && !needs ? preview :
+              !showAgent && match.test(t.agent) ? highlight(t.agent) :
+                t.external_id && match.test(t.external_id) ? highlight(t.external_id) : null}
+          </div>
+        )}
         {(foot || draft) && (
           <div className="thread-foot">
             {draft && <span className="draft-tag">Draft</span>}
