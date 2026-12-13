@@ -60,10 +60,26 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   useEffect(() => {
     if (!highlight || !ref.current) return;
     const el = ref.current;
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
-    // Images and markdown above may still be laying out; anchor again once they settle.
-    const t = window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 450);
-    return () => window.clearTimeout(t);
+    // Start below the measured header. Centering a tall card can hide
+    // the prompt above it and the answer behind the sticky composer.
+    const reveal = () => el.scrollIntoView({ block: "start", behavior: "instant" });
+    reveal();
+    // Images or a summary arriving above the question can move it after
+    // the first paint. Only follow layout changes until the reader acts.
+    const observer = new ResizeObserver(reveal);
+    const transcript = el.closest(".messages");
+    const header = el.closest(".thread-page")?.querySelector(".topbar");
+    if (transcript) observer.observe(transcript);
+    if (header) observer.observe(header);
+    const gestures = ["pointerdown", "wheel", "keydown", "touchstart"];
+    const stop = () => {
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      gestures.forEach(event => window.removeEventListener(event, stop, true));
+    };
+    const timeout = window.setTimeout(stop, 1500);
+    gestures.forEach(event => window.addEventListener(event, stop, { capture: true, passive: true }));
+    return stop;
   }, [highlight]);
 
   useEffect(() => {

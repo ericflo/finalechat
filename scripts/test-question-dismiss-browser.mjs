@@ -151,6 +151,9 @@ try {
       await page.screenshot({ path: file });
       console.log(file);
     };
+    // The largest chat text used to put nearly the entire Send button
+    // behind Latest in a thread opened from the inbox.
+    if (name === 'phone') await page.evaluate(() => localStorage.setItem('fc.chatSize', 'Extra large'));
     await page.goto(base + '/');
     await multi.getByRole('checkbox', { name: 'Phone layout' }).click();
     await multi.getByRole('checkbox', { name: 'Color contrast' }).click();
@@ -161,10 +164,42 @@ try {
     assert.equal(await checks.count(), 2);
     assert.equal(await input.inputValue(), note);
     await multi.getByText('2 of 7 selected').waitFor();
+    const visible = el => {
+      const rect = el.getBoundingClientRect();
+      const center = rect.x + rect.width / 2;
+      return [rect.top + 2, rect.bottom - 2].every(y => el.contains(document.elementFromPoint(center, y)));
+    };
+    const submit = multi.locator('.q-send');
+    await page.waitForFunction(visible, await submit.elementHandle());
+    assert.ok(await multi.locator('.q-prompt').evaluate(visible));
+    assert.ok(await multi.locator('.q-foot button').evaluate(visible));
     await shot('thread');
+    if (name === 'phone') {
+      await page.evaluate(() => {
+        window.dispatchEvent(new WheelEvent('wheel', { deltaY: -150 }));
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(550);
+      assert.equal(await page.evaluate(() => scrollY), 0, 'a delayed scroll overrode the reader');
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.getByRole('button', { name: 'Jump to pending question' }).click();
+      await page.waitForFunction(() => document.activeElement.dataset.questionId === 'q2');
+      assert.ok(await multi.locator('.q-prompt').evaluate(visible));
+    }
     await multi.getByRole('button', { name: /more options/ }).click();
     await page.waitForFunction(() => document.activeElement.textContent === 'Screen readers');
     await page.keyboard.press('Space');
+    if (name === 'phone') {
+      await shot('narrow-option');
+      const option = multi.getByRole('checkbox', { name: 'Screen readers' });
+      assert.ok(await option.evaluate(visible), 'revealed option should clear the composer');
+      await input.focus();
+      await input.press('Tab');
+      await page.waitForFunction(() => document.activeElement.classList.contains('q-send'));
+      await shot('narrow-send');
+      assert.ok(await submit.evaluate(visible), 'focused Send should clear the composer');
+      await page.setViewportSize({ width, height });
+    }
     await page.goBack();
     await multi.locator('.q-agent').waitFor();
     assert.equal(await checks.count(), 3, 'a restored choice beyond the fold must be visible');
