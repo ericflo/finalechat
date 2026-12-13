@@ -149,6 +149,7 @@ export interface MessageExcerpt {
   origin?: Message["origin"];
   preview: string;
   filenames: string[];
+  attachments?: Attachment[];
   created_at: string;
 }
 

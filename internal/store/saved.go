@@ -28,15 +28,16 @@ func (s *Store) IsMessageSaved(ctx context.Context, userID, id uuid.UUID) (bool,
 }
 
 type MessageExcerpt struct {
-	ID        uuid.UUID `json:"id"`
-	ThreadID  uuid.UUID `json:"thread_id"`
-	Title     string    `json:"title"`
-	Agent     string    `json:"agent"`
-	Sender    string    `json:"sender"`
-	Origin    string    `json:"origin"`
-	Preview   string    `json:"preview"`
-	Filenames []string  `json:"filenames"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          uuid.UUID     `json:"id"`
+	ThreadID    uuid.UUID     `json:"thread_id"`
+	Title       string        `json:"title"`
+	Agent       string        `json:"agent"`
+	Sender      string        `json:"sender"`
+	Origin      string        `json:"origin"`
+	Preview     string        `json:"preview"`
+	Filenames   []string      `json:"filenames"`
+	Attachments []*Attachment `json:"attachments,omitempty"`
+	CreatedAt   time.Time     `json:"created_at"`
 }
 
 type SavedMessage struct {

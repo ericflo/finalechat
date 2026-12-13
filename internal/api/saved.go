@@ -95,6 +95,16 @@ func (s *Server) handleSavedMessages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if f.WithFiles {
+		rows := make([]*store.MessageExcerpt, len(items))
+		for i := range items {
+			rows[i] = &items[i].MessageExcerpt
+		}
+		if err := s.loadSearchAttachments(r.Context(), p.user.ID, rows); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	resp := map[string]any{"messages": items}
 	if next != nil {
 		resp["next_cursor"] = next.Encode()

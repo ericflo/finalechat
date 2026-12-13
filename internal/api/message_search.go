@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/ericflo/finalechat/internal/store"
 )
@@ -52,10 +55,40 @@ func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if req.WithFiles {
+		rows := make([]*store.MessageExcerpt, len(hits))
+		for i := range hits {
+			rows[i] = &hits[i].MessageExcerpt
+		}
+		if err := s.loadSearchAttachments(r.Context(), user.ID, rows); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	resp := map[string]any{"messages": hits}
 	if next != nil {
 		resp["next_cursor"] = next.Encode()
 		resp["searched_through"] = next.At
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// Only the files view needs preview metadata. Fetch the visible page in
+// one query without opening any threads or updating their read markers.
+func (s *Server) loadSearchAttachments(ctx context.Context, userID uuid.UUID, rows []*store.MessageExcerpt) error {
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	files, err := s.store.ListAttachmentsForMessages(ctx, userID, ids)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		row.Attachments = files[row.ID]
+		for _, file := range row.Attachments {
+			decorateAttachment(file)
+		}
+	}
+	return nil
 }

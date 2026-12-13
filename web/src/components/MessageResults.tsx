@@ -8,6 +8,7 @@ import { FileName } from "./FileName";
 import { IconAttach } from "./Icons";
 import { highlightMatch } from "./highlightMatch";
 import { messagePath } from "./LinkedMessage";
+import { ResultFiles } from "./ResultFiles";
 import "./message-results.css";
 
 const senders = [
@@ -54,6 +55,7 @@ export function MessageResults({ messages, term, showFiles = false }: {
         const date = savedList ? m.saved_at : m.created_at;
         const label = m.title || m.agent || "Untitled thread";
         const file = m.filenames.find(name => match?.test(name)) ?? m.filenames[0];
+        const attachments = showFiles && m.attachments?.length ? m.attachments : null;
         return (
           <li key={m.id} data-scroll-anchor={`/${source}#${m.id}`}>
             <Link className="saved-entry" data-search-result="" href={href}>
@@ -68,7 +70,7 @@ export function MessageResults({ messages, term, showFiles = false }: {
                   {" · "}<time dateTime={date} title={fullDateTime(date)}>{savedList && "Saved "}{relativeTime(date, now)}</time>
                 </span>
                 {m.preview && <span className="saved-preview" dir="auto">{highlight(m.preview)}</span>}
-                {file && (showFiles ? m.filenames : [file]).map((name, index) => (
+                {!attachments && file && (showFiles ? m.filenames : [file]).map((name, index) => (
                   <span key={index} className={showFiles ? "saved-files full" : "saved-files"}
                     title={showFiles ? name : m.filenames.join(", ")}>
                     <IconAttach aria-hidden /><FileName name={name} match={match} compact={!showFiles} />
@@ -78,6 +80,7 @@ export function MessageResults({ messages, term, showFiles = false }: {
               </span>
             </Link>
             <BookmarkButton id={m.id} saved={savedList || m.saved} />
+            {attachments && <ResultFiles files={attachments} match={match} />}
           </li>
         );
       })}

@@ -8180,6 +8180,13 @@
             "type": "string",
             "maxLength": 320
           },
+          "attachments": {
+            "type": "array",
+            "description": "Included for with_files results, in upload order.",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
           "filenames": {
             "type": "array",
             "items": {
@@ -8239,6 +8246,13 @@
           "preview": {
             "type": "string",
             "maxLength": 320
+          },
+          "attachments": {
+            "type": "array",
+            "description": "Included for with_files results, in upload order.",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
           },
           "filenames": {
             "type": "array",

@@ -10,6 +10,19 @@ import (
 	"github.com/ericflo/finalechat/internal/store"
 )
 
+func assertSearchAttachment(t *testing.T, item map[string]any, filename string) {
+	t.Helper()
+	files, ok := item["attachments"].([]any)
+	if !ok || len(files) != 1 {
+		t.Fatalf("expected one attachment for %v", item)
+	}
+	file := files[0].(map[string]any)
+	if file["filename"] != filename || file["message_id"] != item["id"] || file["thread_id"] != item["thread_id"] ||
+		file["url"] != "/api/v1/attachments/"+str(file, "id") || file["object_key"] != nil {
+		t.Fatalf("unexpected attachment %v", file)
+	}
+}
+
 func TestMessageSearch(t *testing.T) {
 	b, agent := setup(t)
 	const path = "/api/v1/messages/search"
@@ -74,6 +87,16 @@ func TestMessageSearch(t *testing.T) {
 	if len(hits) != 1 || next == "" || hits[0].(map[string]any)["id"] != file {
 		t.Fatalf("expected filename match and continuation: %v, %s", hits, next)
 	}
+	if hits[0].(map[string]any)["attachments"] != nil {
+		t.Fatal("ordinary message search should only contain filenames")
+	}
+	filesThread := "/api/v1/threads/" + second
+	fileBefore := sub(b.must(200, "GET", filesThread, nil), "thread")
+	b.must(200, "POST", path, map[string]any{"q": q, "with_files": true})
+	fileAfter := sub(b.must(200, "GET", filesThread, nil), "thread")
+	if fileBefore["unread_count"] != fileAfter["unread_count"] || fileBefore["last_read_at"] != fileAfter["last_read_at"] {
+		t.Error("file search changed the read marker")
+	}
 	hits, next = search(q, next, 1)
 	if len(hits) != 1 || next != "" {
 		t.Fatalf("expected one older match: %v, %s", hits, next)
@@ -120,6 +143,12 @@ func TestMessageSearch(t *testing.T) {
 		}
 		if len(got) != 1 || got[0].(map[string]any)["id"] != tc.want {
 			t.Errorf("search %+v returned %v", tc, got)
+		} else if tc.files {
+			name := "plan.txt"
+			if tc.want == file {
+				name = q + ".txt"
+			}
+			assertSearchAttachment(t, got[0].(map[string]any), name)
 		}
 	}
 

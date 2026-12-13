@@ -885,6 +885,8 @@ by a token or `agent` for agent messages. Omit it to include all senders.
 Add `"with_files":true` to require an attachment. For example,
 `{"q":"sketch","from":"agent","with_files":true}` finds agent messages with
 attachments where the text or a filename contains “sketch”.
+When `with_files` is true, each result also includes `attachments` with the
+file metadata and download and preview URLs, in upload order.
 
 The response contains `messages` in reverse chronological order. Each hit
 includes `id`, `thread_id`, thread `title`, `agent`, `sender`, `origin`, `created_at`,
@@ -905,8 +907,9 @@ most, `filenames`, `created_at` and `saved_at`. Use `thread_id` to restrict
 the list to one conversation. The optional `q` searches the entire body,
 filenames, thread title and agent for literal text, up to 200 characters.
 Use `from=me`, `from=terminal` or `from=agent` as in message search.
-Set `with_files=1` to list only messages with attachments. You can combine
-these filters with or without a search term.
+Set `with_files=1` to list only messages with attachments and include their
+`attachments` metadata and URLs. You can combine these filters with or without
+a search term.
 Pass `next_cursor` back as `cursor` for the next page. The default `limit`
 is 40 and the maximum is 100.
 

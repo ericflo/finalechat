@@ -41,6 +41,11 @@ func TestSavedMessages(t *testing.T) {
 		}
 		for i, id := range ids {
 			item := items[i].(map[string]any)
+			if strings.Contains(q, "with_files=1") || strings.Contains(q, "with_files=true") {
+				assertSearchAttachment(t, item, "garden.txt")
+			} else if item["attachments"] != nil {
+				t.Fatal("ordinary saved results should only contain filenames")
+			}
 			if q == "q=%25_" && !strings.Contains(str(item, "preview"), "%_done") {
 				t.Fatalf("missing match in long preview: %v", item)
 			}
