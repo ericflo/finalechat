@@ -35,6 +35,9 @@ try {
       errors.push('Unexpected request ' + url.pathname);
       return route.abort();
     });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } });
+    });
     await page.goto(base + '/');
     const ship = page.getByRole('radio', { name: 'Ship it' });
     const send = page.locator('.home-phone .q-send');
@@ -68,9 +71,9 @@ try {
     await again.click();
 
     // Fragment navigation used to be undone by the router's scroll restoration.
-    for (const id of ['explainer', 'self-host']) {
+    for (const id of ['explainer', 'self-host', 'setup']) {
       const previousY = await page.evaluate(() => window.scrollY);
-      await page.locator(`a[href="#${id}"]`).click();
+      await page.locator(`a[href="#${id}"]`).first().click();
       const section = page.locator('#' + id);
       await page.waitForFunction(id => document.activeElement.id === id && scrollY > 0, id);
       const { y, height: sectionHeight } = await section.boundingBox();
@@ -79,10 +82,35 @@ try {
       await page.waitForFunction(y => !location.hash && Math.abs(window.scrollY - y) < 2, previousY);
       await page.evaluate(() => document.activeViewTransition?.finished);
     }
+    const setup = page.locator('#setup');
+    const copy = async (root, label) => {
+      await root.getByRole('button', { name: 'Copy command for ' + label, exact: true }).click();
+      return page.evaluate(() => window.copied);
+    };
+    await setup.evaluate(el => el.scrollIntoView());
+    await setup.getByRole('radio', { name: 'Codex' }).click();
+    assert.equal(await setup.locator('code').last().innerText(), 'finalechat install codex');
+    await capture('setup');
+    assert.equal(await copy(setup, 'Install the CLI'), `curl -fsSL ${base}/install.sh | FINALECHAT_URL=${base} sh`);
+    assert.equal(await copy(setup, 'Sign in'), `finalechat --url ${base} login`);
+    assert.equal(await copy(setup, 'Connect Codex'), 'finalechat install codex');
+    await setup.getByRole('radio', { name: 'Codex' }).press('ArrowRight');
+    assert.equal(await copy(setup, 'Connect Antigravity'), 'finalechat install antigravity');
+    await setup.getByRole('radio', { name: 'Claude Code' }).click();
+    assert.equal(await copy(setup, 'Connect Claude Code'), 'finalechat install claude-code');
+    const examples = page.locator('.home-examples');
+    assert.match(await copy(examples, 'Ask a question and wait'), /^finalechat ask -t ext:quickstart/);
+    await examples.getByRole('radio', { name: 'cURL' }).click();
+    const request = await copy(examples, 'Ask a question and wait');
+    assert.ok(request.includes('Authorization: Bearer $FINALECHAT_TOKEN'));
+    assert.ok(request.includes(base + '/api/v1/threads/ext:quickstart/questions?wait=600'));
+    assert.deepEqual(JSON.parse(request.split("-d '")[1].slice(0,-1)).options, [{label:'Phone'}, {label:'Desktop'}]);
+    await examples.evaluate(el => el.scrollIntoView());
+    if (name === 'desktop') await capture('examples');
     if (name === 'phone') {
       for (const w of [320, 360, 370, 415, 516, 700, 760, 960, 1024]) {
         await page.setViewportSize({ width: w, height });
-        const overflow = await page.locator('.home-nav, .home-phone, .home-term-body, .home-calls pre').evaluateAll(elements =>
+        const overflow = await page.locator('.home-nav, .home-phone, .home-term-body, .home-command pre, .home-choice, .home-setup, .home-examples, .home-choice label').evaluateAll(elements =>
           elements.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className));
         assert.deepEqual(overflow, [], 'layout at ' + w);
       }

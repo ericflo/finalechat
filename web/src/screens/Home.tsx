@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "../components/Common";
+import { CopyButton, Link } from "../components/Common";
 import { ExplainerVideo } from "../components/ExplainerVideo";
 import { IconCheck, IconRefresh, IconTerminal } from "../components/Icons";
 import { useStore } from "../lib/store";
@@ -149,10 +149,134 @@ function Demo() {
 }
 
 /** The page a signed-out visitor lands on, and /homepage for anyone. */
+const INTEGRATIONS = {
+  "Claude Code": {
+    command: "claude-code",
+    detail: "Start a new Claude Code session. Its prompts, replies, questions and activity appear in one thread.",
+  },
+  Codex: {
+    command: "codex",
+    detail: "Start a new Codex session and ask it to send you a message with the Finalechat MCP tools.",
+  },
+  Antigravity: {
+    command: "antigravity",
+    detail: "Start a new Antigravity CLI session. Follow its tool activity and answer questions from your phone.",
+  },
+};
+
+type Agent = keyof typeof INTEGRATIONS;
+const agents = Object.keys(INTEGRATIONS) as Agent[];
+const formats = ["CLI", "cURL"] as const;
+
+function Choices<T extends string>({ label, values, value, onChange }: { label: string; values: readonly T[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="home-choice" role="radiogroup" aria-label={label}>
+      {values.map(v => (
+        <label key={v}>
+          <input type="radio" name={label} checked={v === value} onChange={() => onChange(v)} />
+          {v}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function Command({ label, code }: { label: string; code: string }) {
+  return (
+    <div className="home-command">
+      <div className="home-command-head">
+        <h3>{label}</h3>
+        <CopyButton key={code} text={code} label={`Copy command for ${label}`} className="home-copy" />
+      </div>
+      <pre><code>{code}</code></pre>
+    </div>
+  );
+}
+
+/** Keep ordinary origins readable, and quote shell metacharacters on custom hosts. */
+function shellOrigin() {
+  const { origin } = window.location;
+  return /^[a-z0-9:./-]+$/i.test(origin) ? origin : "'" + origin.replaceAll("'", "'\\''") + "'";
+}
+
+function QuickStart({ signedIn, canRegister }: { signedIn: boolean; canRegister: boolean }) {
+  const [agent, setAgent] = useState<Agent>("Claude Code");
+  const integration = INTEGRATIONS[agent];
+  const origin = shellOrigin();
+  // On a private instance both the installer and the saved login must use
+  // this server. Never put a token in the command or the clipboard.
+  const custom = origin !== "https://www.finalechat.com";
+  const install = `curl -fsSL ${origin}/install.sh | ${custom ? `FINALECHAT_URL=${origin} ` : ""}sh`;
+  const login = custom ? `finalechat --url ${origin} login` : "finalechat login";
+  return (
+    <section className="home-wrap home-section" id="setup" tabIndex={-1} aria-labelledby="home-setup">
+      <div className="home-setup home-split">
+        <div>
+          <h2 id="home-setup">Connect your agent</h2>
+          <ol className="home-steps">
+            <li>
+              <h3>Get an agent token</h3>
+              <p>
+                {!signedIn && <><Link href={canRegister ? "/register" : "/login"}>{canRegister ? "Create an account" : "Sign in"}</Link>, then </>}
+                {signedIn ? "Open" : "open"} <Link href="/settings/agents">Settings → Agents</Link> and create a token.
+              </p>
+            </li>
+            <li>
+              <h3>Run the commands in order</h3>
+              <p>Use a terminal on the computer that runs your agent. Paste your token when the login prompt appears.</p>
+            </li>
+            <li aria-live="polite">
+              <h3>Open your inbox</h3>
+              <p>{integration.detail}</p>
+            </li>
+          </ol>
+        </div>
+        <div className="home-install">
+          <Choices label="Choose an agent" values={agents} value={agent} onChange={setAgent} />
+          <div className="home-commands">
+            <Command label="Install the CLI" code={install} />
+            <Command label="Sign in" code={login} />
+            <Command label={`Connect ${agent}`} code={`finalechat install ${integration.command}`} />
+          </div>
+          <p className="home-requirement"><IconTerminal aria-hidden="true" /> Python 3.9 or newer · Standard library only</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Examples() {
+  const [format, setFormat] = useState<typeof formats[number]>("CLI");
+  const cli = format === "CLI";
+  const base = window.location.origin.replaceAll("'", "'\\''") + "/api/v1/threads/ext:quickstart";
+  const curl = (path: string, data?: object) => [
+    `curl -fsS '${base}/${path}'`,
+    '-H "Authorization: Bearer $FINALECHAT_TOKEN"',
+    ...(data ? ["-H 'Content-Type: application/json'", `-d '${JSON.stringify(data)}'`] : []),
+  ].join(" \\\n  ");
+  const message = "The preview is ready.";
+  const prompt = "Which layout should I check first?";
+  return (
+    <section className="home-wrap home-section home-split home-examples" aria-labelledby="home-calls">
+      <div>
+        <h2 id="home-calls">Try it from your terminal</h2>
+        <p className="home-sub">Send yourself a message, answer a question, then try a free-form reply. All three examples use the same <code>quickstart</code> thread.</p>
+        <Choices label="Example format" values={formats} value={format} onChange={setFormat} />
+        <p className="home-sub" aria-live="polite">{cli ? <>Run these after signing in with the <Link href="#setup">command-line tool</Link>.</> : <>Set <code>FINALECHAT_TOKEN</code> in your environment before running these requests.</>}</p>
+        <div className="home-doc-links"><Link href="/agents">Agent guide →</Link><Link href="/api/">API reference →</Link></div>
+      </div>
+      <div className="home-commands">
+        <Command label="Post a message" code={cli ? `finalechat say -t ext:quickstart "${message}"` : curl("messages", { body: message })} />
+        <Command label="Ask a question and wait" code={cli ? `finalechat ask -t ext:quickstart "${prompt}" -o Phone -o Desktop --wait 600` : curl("questions?wait=600", { prompt, options: [{ label: "Phone" }, { label: "Desktop" }] })} />
+        <Command label="Wait for your next reply" code={cli ? "finalechat wait -t ext:quickstart --timeout 600" : curl("messages?sender=user&wait=600")} />
+      </div>
+    </section>
+  );
+}
+
 export function HomeScreen() {
   const user = useStore((s) => s.user);
   const signup = useStore((s) => s.signup);
-  const origin = window.location.origin;
   const signedIn = !!user;
   const canRegister = signup !== "closed";
 
@@ -185,7 +309,8 @@ export function HomeScreen() {
           Finalechat
         </Link>
         <nav className="home-links" aria-label="Site">
-          <Link href="/agents" className="home-plain home-guide">
+          <Link href="#setup" className="home-plain home-guide">Set up</Link>
+          <Link href="/agents" className="home-plain">
             Agent guide
           </Link>
           <Link href="/api/" className="home-plain">
@@ -249,56 +374,8 @@ export function HomeScreen() {
           </ul>
         </section>
 
-        <section className="home-wrap home-section home-split" aria-labelledby="home-calls">
-          <div>
-            <h2 id="home-calls">Three calls</h2>
-            <p className="home-sub">Finalechat is a chat screen that takes orders over HTTP, so any agent, harness or shell script can drive it. Three calls cover almost everything.</p>
-            <p className="home-sub">A thread is named by an ID the caller chooses, and is made on first use. Each call carries a token from Settings.</p>
-            <p className="home-sub">
-              The <Link href="/agents">agent guide</Link> is written for agents to read, and the <Link href="/api/">API reference</Link> has the rest.
-            </p>
-          </div>
-          <ol className="home-calls">
-            <li>
-              <h3>Post a message</h3>
-              <pre>
-                <b>POST</b> /api/v1/threads/ext:release<wbr />/messages{"\n"}
-                {`{"body": "Deployed v1.2.0 to staging."}`}
-              </pre>
-            </li>
-            <li>
-              <h3>Ask, and wait for the answer</h3>
-              <pre>
-                <b>POST</b> /api/v1/threads/ext:release<wbr />/questions<wbr />?wait=600{"\n"}
-                {`{"prompt": "Promote to production?",\n "options": [{"label": "Ship it"}, {"label": "Hold"}]}`}
-              </pre>
-            </li>
-            <li>
-              <h3>Wait for the next reply</h3>
-              <pre>
-                <b>GET</b> /api/v1/threads/ext:release<wbr />/messages<wbr />?sender=user&amp;wait=600
-              </pre>
-            </li>
-          </ol>
-        </section>
-
-        <section className="home-wrap home-section home-split" aria-labelledby="home-setup">
-          <div>
-            <h2 id="home-setup">Set it up</h2>
-            <ol className="home-steps">
-              <li>{signedIn ? "Add Finalechat to your phone's home screen." : "Create an account, and add Finalechat to your phone's home screen."}</li>
-              <li>Make a token under Settings → Agents.</li>
-              <li>Install the command-line tool and the hooks for your agent.</li>
-            </ol>
-            <p className="home-sub">The hooks mirror a whole Claude Code session to your phone: prompts, replies, questions and a live status line. The same command sets up Codex and Antigravity.</p>
-          </div>
-          <div className="home-calls">
-            <pre>{`curl -fsSL ${origin}/install.sh | sh
-finalechat login fc_...
-finalechat install claude-code`}</pre>
-            <p className="home-sub">The tool is one Python file that needs only the standard library. It is also an MCP server, so an agent can use the same calls as tools.</p>
-          </div>
-        </section>
+        <QuickStart signedIn={signedIn} canRegister={canRegister} />
+        <Examples />
 
         <section className="home-wrap home-section home-own" id="self-host" tabIndex={-1} aria-labelledby="home-own">
           <div>
