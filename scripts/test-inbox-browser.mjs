@@ -123,7 +123,23 @@ try {
       return json({ connectors: [], resources: [], artifacts: [], tokens: [], subscriptions: [] });
     });
     await page.addInitScript(() => { try { localStorage.setItem('fc.setup.dismissed', '1'); } catch {} });
+    // Protect information density on a busy inbox using real row content
+    // and the same pending decision across all three screen sizes.
+    const initial = threads;
+    threads = [...initial, ...Array.from({ length: 18 }, (_, i) => thread('build-' + i, 'Preview build ' + (527 - i), {
+      preview: 'The preview is ready for review.', last_activity_at: ago(60 + i),
+    }))];
     await page.goto(base + '/');
+    await page.locator('.session-mark').first().waitFor();
+    await page.locator('.q-free textarea').waitFor();
+    const count = await page.locator('.thread-row').evaluateAll(rows => rows.filter(row => {
+      const rect = row.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight;
+    }).length);
+    assert.ok(count >= ({ phone: 6, tablet: 17, desktop: 15 })[name], name + ' fits only ' + count + ' rows');
+    await page.screenshot({ path: path.join(shots, name + '-busy.png'), animations: 'disabled' });
+    threads = initial;
+    await page.reload();
     const rows = page.locator('.thread-row');
     await rows.first().waitFor();
     const titles = () => page.locator('.thread-row .thread-title').allTextContents();
@@ -166,7 +182,7 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'Dismiss must not steal focus');
     const card = await page.locator('.question').boundingBox();
     const tools = await page.locator('.inbox-tools').boundingBox();
-    assert.ok(width >= 960 ? card.x + card.width <= tools.x : card.y + card.height <= tools.y);
+    assert.ok(card.y + card.height <= tools.y, 'a single short question fits above the controls');
     await page.screenshot({ path: `${shots}/${name}-inbox.png` });
 
     // Folding makes room to browse without losing a half-written reply.
@@ -179,7 +195,7 @@ try {
     const shortcut = page.getByRole('button', { name: 'Go to thread search' });
     const done = page.getByRole('button', { name: 'Close thread search' });
     const threadFilter = page.getByRole('searchbox', { name: 'Search threads' });
-    if (width < 960) {
+    if (width < 760) {
       await shortcut.click();
       assert.ok(await threadFilter.evaluate(el => el === document.activeElement));
       assert.equal(await questions.getAttribute('aria-expanded'), 'false');

@@ -160,6 +160,11 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   const statusLabel = questionLabels[status];
   const header = typeof q.meta.header === "string" && q.meta.header.trim() ? q.meta.header.trim().slice(0, 48) : "";
   const urgent = pending && remaining < 2 * 60 * 1000;
+  const expiry = pending && q.expires_at && (
+    <span className={`q-expires ${urgent ? "urgent" : ""}`} title={fullDateTime(q.expires_at)}>
+      Expires in {countdown(remaining)}
+    </span>
+  );
 
   return (
     <div ref={ref} onKeyDown={(e) => {
@@ -167,29 +172,33 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
         e.preventDefault();
         setConfirmDismiss(false);
       }
-    }} className={`question ${pending ? "" : "resolved"} ${highlight ? "highlight" : ""}`} data-question-id={q.id} data-scroll-anchor={showThread ? `/t/${q.thread_id}?q=${q.id}` : undefined}>
-      <div className="q-head">
-        {showThread && thread && (
-          <Link href={`/t/${thread.id}?q=${q.id}`} className="q-agent" aria-label={`Open thread ${thread.title || thread.agent}`}>
-            <span className="q-agent-name">
-              <bdi>{thread.title || thread.agent || "Thread"}</bdi>
-              {showAgent && thread.title && thread.agent && <span className="q-agent-sub"> · {thread.agent}</span>}
+    }} className={`question ${compact && pair && !q.multi_select && !header ? "quick-choice" : ""} ${pending ? "" : "resolved"} ${highlight ? "highlight" : ""}`} data-question-id={q.id} data-scroll-anchor={showThread ? `/t/${q.thread_id}?q=${q.id}` : undefined}>
+      <div className="q-subject">
+        <div className="q-head">
+          {showThread && thread && (
+            <Link href={`/t/${thread.id}?q=${q.id}`} className="q-agent" aria-label={`Open thread ${thread.title || thread.agent}`}>
+              <span className="q-agent-name">
+                <bdi>{thread.title || thread.agent || "Thread"}</bdi>
+                {showAgent && thread.title && thread.agent && <span className="q-agent-sub"> · {thread.agent}</span>}
+              </span>
+            </Link>
+          )}
+          {(!showThread || !pending || header) && <span className={`q-eyebrow ${pending ? "" : "muted"}`}>{pending && header ? header : statusLabel}</span>}
+          {compact && expiry ? expiry : (
+            <span className="q-time" title={fullDateTime(q.created_at)}>
+              {compactTime(q.created_at, now)}
             </span>
-          </Link>
+          )}
+        </div>
+        {/* In the inbox the prompt is a preview: paragraphs run on consecutive
+            lines, so the cut never lands on an empty one. */}
+        <div dir="auto" ref={promptRef} id={`q-prompt-${q.id}`} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
+        {compact && promptCut && !wholePrompt && (
+          <button type="button" className="q-more" onClick={() => setWholePrompt(true)}>
+            Show all
+          </button>
         )}
-        {(!showThread || !pending || header) && <span className={`q-eyebrow ${pending ? "" : "muted"}`}>{pending && header ? header : statusLabel}</span>}
-        <span className="q-time" title={fullDateTime(q.created_at)}>
-          {compactTime(q.created_at, now)}
-        </span>
       </div>
-      {/* In the inbox the prompt is a preview: paragraphs run on consecutive
-          lines, so the cut never lands on an empty one. */}
-      <div dir="auto" ref={promptRef} id={`q-prompt-${q.id}`} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
-      {compact && promptCut && !wholePrompt && (
-        <button type="button" className="q-more" onClick={() => setWholePrompt(true)}>
-          Show all
-        </button>
-      )}
 
       {pending && (
         <>
@@ -243,7 +252,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
               <textarea
                 dir="auto"
                 ref={input}
-                placeholder={selected.length ? "Add a note (optional)…" : q.options.length ? "Or write your own answer…" : "Write your answer…"}
+                placeholder={selected.length ? "Add a note (optional)…" : q.options.length ? compact ? "Other answer…" : "Or write your own answer…" : "Write your answer…"}
                 aria-label={selected.length ? "Add a note" : "Your answer"}
                 aria-describedby={`q-prompt-${q.id}`}
                 disabled={busy}
@@ -285,11 +294,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
                 onSend={() => { setReviewing(false); void resolve("answer"); }} />
             )}
             <div className="q-foot">
-              {q.expires_at && (
-                <span className={`q-expires ${urgent ? "urgent" : ""}`} title={fullDateTime(q.expires_at)}>
-                  Expires in {countdown(remaining)}
-                </span>
-              )}
+              {!compact && expiry}
               <span className="spacer" />
               <button
                 ref={dismissRef}

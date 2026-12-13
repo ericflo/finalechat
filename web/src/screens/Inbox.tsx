@@ -54,6 +54,7 @@ import {
 import { compactTime, fullDateTime, serverNow, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
 import { liveRelay, SessionMark } from "../components/Session";
+import "./inbox.css";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useQuestionCards } from "../lib/useQuestionCards";
 import { useInboxSearch } from "../lib/useInboxSearch";
@@ -109,7 +110,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     }
     navigate("/search", { searchQuery: term });
   };
-  const wide = useWideLayout();
+  const wide = useWideLayout("inbox");
   const brand = useRef<HTMLSpanElement>(null);
   const [quickSearch, setQuickSearch] = useState(false);
   // Snapshot the names on focus so live updates cannot move a button
@@ -515,135 +516,137 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
           {/* Under the Needs-you shortcut the caught-up card is the whole empty state. */}
           {showThreads && (
             <section className="inbox-threads" aria-label="Threads">
-              {!needsYou && (
-                <div className="inbox-tools">
-                  <div className="search">
-                    <IconSearch aria-hidden />
-                    <input
-                      ref={searchInput}
-                      disabled={bulkBusy}
-                      type="search"
-                      enterKeyHint="search"
-                      aria-keyshortcuts="Control+k Meta+k ArrowDown"
-                      aria-description={selectMode ? "Down Arrow moves to the first checkbox." : "Down Arrow moves to the first thread. Enter searches all messages."}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.nativeEvent.isComposing && searching && !selectMode) {
-                          e.preventDefault();
-                          searchMessages();
-                        }
-                        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-                          e.preventDefault();
-                          if (query) setQuery("");
-                          else finishSearch();
-                        }
-                      }}
-                      aria-label="Search threads"
-                      placeholder="Search threads"
-                      onFocus={() => {
-                        if (!selectMode && view === "all") setProjects(recentProjectNames(all));
-                        if (singleColumn) {
-                          setQuickSearch(true);
-                          setRevealQuestions(false);
-                        }
-                      }}
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                    />
-                    {query ? (
-                      <button type="button" aria-label="Clear search" disabled={bulkBusy} onClick={() => {
-                        setQuery("");
-                        searchInput.current?.focus();
-                      }}><IconClose aria-hidden /></button>
-                    ) : (
-                      <kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
+              <div className="inbox-controls">
+                {!needsYou && (
+                  <div className="inbox-tools">
+                    <div className="search">
+                      <IconSearch aria-hidden />
+                      <input
+                        ref={searchInput}
+                        disabled={bulkBusy}
+                        type="search"
+                        enterKeyHint="search"
+                        aria-keyshortcuts="Control+k Meta+k ArrowDown"
+                        aria-description={selectMode ? "Down Arrow moves to the first checkbox." : "Down Arrow moves to the first thread. Enter searches all messages."}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.nativeEvent.isComposing && searching && !selectMode) {
+                            e.preventDefault();
+                            searchMessages();
+                          }
+                          if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            if (query) setQuery("");
+                            else finishSearch();
+                          }
+                        }}
+                        aria-label="Search threads"
+                        placeholder="Search threads"
+                        onFocus={() => {
+                          if (!selectMode && view === "all") setProjects(recentProjectNames(all));
+                          if (singleColumn) {
+                            setQuickSearch(true);
+                            setRevealQuestions(false);
+                          }
+                        }}
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                      />
+                      {query ? (
+                        <button type="button" aria-label="Clear search" disabled={bulkBusy} onClick={() => {
+                          setQuery("");
+                          searchInput.current?.focus();
+                        }}><IconClose aria-hidden /></button>
+                      ) : (
+                        <kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
+                      )}
+                    </div>
+                    {!query && !selectMode && view === "all" && projects.length > 0 && (
+                      <ProjectShortcuts names={projects} onEscape={() => searchInput.current?.focus()}
+                        onPick={(name, keyboard) => {
+                          setQuery(name);
+                          if (keyboard) searchInput.current?.focus({ preventScroll: true });
+                          else searchInput.current?.blur();
+                        }} />
                     )}
-                  </div>
-                  {!query && !selectMode && view === "all" && projects.length > 0 && (
-                    <ProjectShortcuts names={projects} onEscape={() => searchInput.current?.focus()}
-                      onPick={(name, keyboard) => {
-                        setQuery(name);
-                        if (keyboard) searchInput.current?.focus({ preventScroll: true });
-                        else searchInput.current?.blur();
-                      }} />
-                  )}
-                  {!selectMode && (
-                    <Link className="btn small saved-link" href="/saved" aria-label="Saved messages" title="Saved messages">
-                      <IconBookmark aria-hidden /><span>Saved</span>
-                    </Link>
-                  )}
-                  <button
-                    type="button"
-                    className={`btn small select-toggle ${selectMode ? "primary" : ""}`}
-                    aria-pressed={selectMode}
-                    aria-label={selectMode ? "Done selecting" : "Select threads"}
-                    title={selectMode ? undefined : "Select threads"}
-                    disabled={bulkBusy || (!selectMode && !list.length)}
-                    onClick={toggleSelectMode}
-                  >
-                    {selectMode ? (
-                      "Done"
-                    ) : (
-                      <>
-                        <IconSelect aria-hidden />
-                        <span className="label">Select</span>
-                      </>
+                    {!selectMode && (
+                      <Link className="btn small saved-link" href="/saved" aria-label="Saved messages" title="Saved messages">
+                        <IconBookmark aria-hidden /><span>Saved</span>
+                      </Link>
                     )}
-                  </button>
-                </div>
-              )}
-              <div className="threads-head">
-                {selectMode ? (
-                  <label className="select-all">
-                    <input
-                      ref={selectAllRef}
-                      disabled={bulkBusy}
-                      type="checkbox"
-                      className="select-box"
-                      aria-label="Select all visible threads"
-                      checked={
-                        list.length > 0 && selectedIds.length === list.length
-                      }
-                      onChange={() =>
-                        setSelected((prev) =>
-                          prev.size === list.length
-                            ? new Set()
-                            : new Set(list.map((t) => t.id)),
-                        )
-                      }
-                    />
-                    {selectedIds.length === 0
-                      ? "None selected"
-                      : `${selectedIds.length} selected`}
-                  </label>
-                ) : needsYou ? (
-                  <span className="threads-label">Threads that need you</span>
-                ) : (
-                  <div className="view-chips" role="group" aria-label="Show">
-                    {(
-                      [
-                        ["all", "All", 0, IconInbox],
-                        ["unread", "Unread", viewCounts.unread, IconBell],
-                        ["working", "Working", viewCounts.working, IconBolt],
-                        ["live", "Active", viewCounts.active, IconTerminal],
-                        ["archived", "Archived", searching ? viewCounts.archived : 0, IconArchive],
-                      ] as const
-                    ).map(([key, label, n, Icon]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className={`view-chip ${key} ${view === key ? "active" : ""}`}
-                        aria-pressed={view === key}
-                        onClick={() => switchView(key)}
-                      >
-                        <span className="view-label">{label}</span>
-                        <span className="view-symbol">
-                          <Icon aria-hidden />
-                          {n > 0 && <span className="n">{n}</span>}
-                        </span>
-                      </button>
-                    ))}
+                    <button
+                      type="button"
+                      className={`btn small select-toggle ${selectMode ? "primary" : ""}`}
+                      aria-pressed={selectMode}
+                      aria-label={selectMode ? "Done selecting" : "Select threads"}
+                      title={selectMode ? undefined : "Select threads"}
+                      disabled={bulkBusy || (!selectMode && !list.length)}
+                      onClick={toggleSelectMode}
+                    >
+                      {selectMode ? (
+                        "Done"
+                      ) : (
+                        <>
+                          <IconSelect aria-hidden />
+                          <span className="label">Select</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 )}
+                <div className="threads-head">
+                  {selectMode ? (
+                    <label className="select-all">
+                      <input
+                        ref={selectAllRef}
+                        disabled={bulkBusy}
+                        type="checkbox"
+                        className="select-box"
+                        aria-label="Select all visible threads"
+                        checked={
+                          list.length > 0 && selectedIds.length === list.length
+                        }
+                        onChange={() =>
+                          setSelected((prev) =>
+                            prev.size === list.length
+                              ? new Set()
+                              : new Set(list.map((t) => t.id)),
+                          )
+                        }
+                      />
+                      {selectedIds.length === 0
+                        ? "None selected"
+                        : `${selectedIds.length} selected`}
+                    </label>
+                  ) : needsYou ? (
+                    <span className="threads-label">Threads that need you</span>
+                  ) : (
+                    <div className="view-chips" role="group" aria-label="Show">
+                      {(
+                        [
+                          ["all", "All", 0, IconInbox],
+                          ["unread", "Unread", viewCounts.unread, IconBell],
+                          ["working", "Working", viewCounts.working, IconBolt],
+                          ["live", "Active", viewCounts.active, IconTerminal],
+                          ["archived", "Archived", searching ? viewCounts.archived : 0, IconArchive],
+                        ] as const
+                      ).map(([key, label, n, Icon]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`view-chip ${key} ${view === key ? "active" : ""}`}
+                          aria-pressed={view === key}
+                          onClick={() => switchView(key)}
+                        >
+                          <span className="view-label">{label}</span>
+                          <span className="view-symbol">
+                            <Icon aria-hidden />
+                            {n > 0 && <span className="n">{n}</span>}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
               {sessionProblem && <LiveProblem partial={liveStatus === "partial"} hasRows={!!list.length} />}
               {searching && (!sessionProblem || !!list.length) && !findingSessions && (
@@ -1020,27 +1023,29 @@ function ThreadRow({
           </span>
         </span>
       </div>
-      <div dir="auto" className={`thread-summary ${summary ? "" : "is-preview"}`}>
-        {summary ? (
-          highlight(summary)
-        ) : t.preview ? (
-          preview
-        ) : (
-          <em>No messages yet</em>
+      <div className="thread-updates">
+        <div dir="auto" title={summary || t.preview} className={`thread-summary ${summary ? "" : "is-preview"}`}>
+          {summary ? (
+            highlight(summary)
+          ) : t.preview ? (
+            preview
+          ) : (
+            <em>No messages yet</em>
+          )}
+        </div>
+        {activeView && !match && <SessionLocation thread={t} />}
+        {extra && <div className="thread-match" dir="auto">{extra}</div>}
+        {foot && <div className="thread-foot">{foot}</div>}
+        {draft && (
+          <div className="thread-draft" data-kind={draft.kind}>
+            <span className="draft-tag">
+              {draft.kind === "failed" ? <IconAlert aria-hidden /> : draft.kind === "draft" ? <IconEdit aria-hidden /> : <IconClock aria-hidden />}
+              {draft.label}
+            </span>
+            <bdi className="foot-text">{draft.text}</bdi>
+          </div>
         )}
       </div>
-      {activeView && !match && <SessionLocation thread={t} />}
-      {extra && <div className="thread-match" dir="auto">{extra}</div>}
-      {foot && <div className="thread-foot">{foot}</div>}
-      {draft && (
-        <div className="thread-draft" data-kind={draft.kind}>
-          <span className="draft-tag">
-            {draft.kind === "failed" ? <IconAlert aria-hidden /> : draft.kind === "draft" ? <IconEdit aria-hidden /> : <IconClock aria-hidden />}
-            {draft.label}
-          </span>
-          <bdi className="foot-text">{draft.text}</bdi>
-        </div>
-      )}
     </div>
   );
   if (selectMode) {

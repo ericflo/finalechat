@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
-// Shared by the two-column inbox and the conversation sidebar.
-export function useWideLayout() {
-  const [screen] = useState(() => window.matchMedia("(min-width: 960px)"));
+// The inbox can fit two columns sooner than the conversation sidebar.
+export function useWideLayout(layout: "inbox" | "thread" = "thread") {
+  const [screen] = useState(() => window.matchMedia(layout === "inbox" ? "(min-width: 760px)" : "(min-width: 960px)"));
   const [wide, setWide] = useState(screen.matches);
   useEffect(() => {
     const resize = () => setWide(screen.matches);

@@ -1,0 +1,116 @@
+/* One list, from a narrow phone to a full-width desktop. Keep the first
+   columns aligned even as unread counts and live activity change. */
+.page.inbox { max-width: 1260px; }
+.inbox .page-body { padding: 3px 8px calc(20px + var(--sab)); }
+.inbox .thread-list.grouped { border-radius: 12px; box-shadow: none; }
+.thread-updates { min-width: 0; }
+.inbox .thread-draft, .inbox .session-location { margin-top: 3px; }
+.inbox .thread-context .session-mark { padding-block: 1px; }
+.inbox .thread-entry .thread-actions { top: 0; height: 44px; }
+.inbox .thread-entry .thread-summary { margin-right: 26px; }
+.inbox .view-chip { min-height: 40px; }
+.inbox .thread-row:not(:has(.thread-foot, .thread-draft, .session-location)) .thread-summary:not(:has(mark)) { -webkit-line-clamp: 2; }
+.inbox .search, .inbox-tools .select-toggle, .inbox-tools .saved-link { border-radius: 10px; }
+@container threads (max-width: 550px) {
+  .inbox .view-chip { gap: 1px; min-height: 44px; padding-block: 2px; border-radius: 9px; }
+  .inbox .view-symbol svg { width: 16px; height: 16px; }
+  .inbox .view-chip .n { font-size: 11px; min-width: 16px; height: 16px; }
+  .inbox-tools .search kbd { display: none; }
+  .inbox-tools .saved-link span, .inbox-tools .select-toggle .label { display: none; }
+  .inbox-tools .select-toggle { min-width: 44px; }
+}
+@media (min-width: 760px) {
+  .page.inbox.with-questions:has(.question:not(:only-child)) { max-width: 1520px; }
+  .inbox .page-body { padding: 10px 16px calc(24px + var(--sab)); }
+  .inbox.with-questions .inbox-columns:not(:has(.cards[hidden], .quick-choice:only-child)) {
+    grid-template-columns: clamp(298px, 32vw, 388px) minmax(0, 1fr); gap: 16px;
+  }
+  .inbox-questions:has(.cards[hidden]) { max-width: 388px; }
+  .inbox .questions-heading { margin-bottom: 4px; }
+}
+
+/* The button for dismissing a question sits beside the text field.
+   With an answer ready, Send keeps the full width below both controls. */
+.inbox-questions .question {
+  padding: 8px 10px; border-radius: 13px; box-shadow: none;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense;
+  column-gap: 6px; align-items: start;
+}
+.inbox-questions .question > * { grid-column: 1 / -1; min-width: 0; }
+.inbox-questions .q-head { margin-bottom: 2px; }
+.inbox-questions .q-head .q-expires { flex: none; font-size: 12px; }
+.inbox-questions .q-options { margin-top: 6px; gap: 5px; }
+.inbox-questions .q-option { padding: 8px; min-height: 44px; border-radius: 9px; gap: 6px; }
+.inbox-questions .question > .q-free { grid-column: 1; margin-top: 5px; }
+.inbox-questions .q-free textarea { padding-inline: 9px; border-radius: 9px; }
+.inbox-questions .q-actions { display: contents; }
+.inbox-questions .q-actions > * { grid-column: 1 / -1; margin-top: 5px; }
+.inbox-questions .q-free + .q-actions .q-foot { grid-column: 2; }
+.inbox-questions .q-foot .btn { min-height: 44px; padding-inline: 6px; }
+.inbox-questions .q-foot .spacer { display: none; }
+.inbox-questions .q-foot { justify-content: flex-end; }
+
+
+/* Let the viewport and the presence of a question determine whether
+   the subject and its latest updates sit beside or above one another. */
+@container threads (min-width: 680px) {
+  .thread-row { display: grid; align-items: center; padding-block: 4px; }
+  .thread-entry .thread-row { padding-right: 42px; }
+  .thread-main {
+    display: grid; grid-template-columns: minmax(215px, 29%) minmax(0, 1fr) 76px;
+    align-items: center; column-gap: 16px;
+  }
+  .thread-head { display: contents; }
+  .thread-labels { grid-column: 1; }
+  .thread-side { grid-area: 1 / 3; align-self: center; }
+  .thread-updates { grid-area: 1 / 2; }
+  .thread-updates :is(.thread-summary, .thread-foot) { margin-top: 0; }
+  .inbox .thread-entry .thread-summary { margin-right: 0; }
+  .inbox .thread-entry .thread-actions { top: calc(50% - 22px); }
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .thread-row { min-height: 38px; }
+    .inbox .thread-entry .thread-actions { height: 36px; top: calc(50% - 18px); }
+  }
+}
+@container threads (min-width: 810px) {
+  .inbox-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .inbox-controls .inbox-tools { flex: 1; min-width: 0; }
+  .inbox-controls .threads-head { margin: 0; }
+  .inbox-controls:has(.project-shortcuts) { align-items: flex-start; }
+  .inbox-controls .view-chips { gap: 2px; }
+  .inbox-controls .view-chip { padding-inline: 10px; }
+}
+@container threads (min-width: 810px) and (max-width: 960px) {
+  .inbox-tools .saved-link span, .inbox-tools .select-toggle .label, .inbox-tools .search kbd { display: none; }
+  .inbox-tools .select-toggle { min-width: 44px; }
+}
+/* A single two-choice prompt fits above the list. Preserve the vertical
+   space beside the list for longer questions or a queue of decisions. */
+@media (min-width: 760px) {
+  .inbox-questions:has(.quick-choice:only-child):not(:has(.cards[hidden])) {
+    display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 10px; align-items: center;
+  }
+  .inbox-questions .quick-choice:only-child {
+    grid-template-columns: minmax(0, 1fr) minmax(218px, 34%) auto;
+    align-items: center; gap: 5px 12px;
+  }
+  .inbox-questions .quick-choice:only-child .q-subject { grid-area: 1 / 1 / span 2; }
+  .inbox-questions .quick-choice:only-child .q-head { flex-wrap: wrap; gap: 2px 8px; }
+  .inbox-questions .quick-choice:only-child .q-agent { flex-basis: 108px; }
+  .inbox-questions .quick-choice:only-child .q-options.pair { grid-area: 1 / 2 / auto / -1; margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inbox-questions .quick-choice:only-child .q-free { grid-column: 2; margin: 0; }
+  .inbox-questions .quick-choice:only-child .q-foot { grid-area: 2 / 3; margin: 0; }
+  .inbox-questions .quick-choice:only-child .q-submit { grid-column: 2 / -1; margin: 0; }
+}
+@media (min-width: 1100px) {
+  .inbox-questions .quick-choice:only-child {
+    grid-template-columns: minmax(0, 1fr) 260px minmax(196px, 24%) auto;
+  }
+  .inbox-questions .quick-choice:only-child .q-subject { grid-area: 1 / 1; }
+  .inbox-questions .quick-choice:only-child .q-options.pair {
+    grid-area: 1 / 2;
+  }
+  .inbox-questions .quick-choice:only-child .q-free { grid-area: 1 / 3; }
+  .inbox-questions .quick-choice:only-child .q-foot { grid-area: 1 / 4; }
+  .inbox-questions .quick-choice:only-child:not(:has(.q-free)) .q-options { grid-column: 2 / span 2; }
+}
