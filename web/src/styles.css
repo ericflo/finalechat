@@ -159,12 +159,6 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .icon-btn:hover, .icon-btn:active { background: var(--accent-soft); color: var(--accent); }
 .icon-btn svg { width: 22px; height: 22px; }
 
-/* A thread's meta chips (where it runs, on what) under the title. */
-.meta-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 12px 8px; max-width: 760px; margin: 0 auto; }
-.meta-strip::-webkit-scrollbar { display: none; }
-.meta-chip { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 2px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; font-family: var(--mono); color: var(--text-2); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta-chip svg { width: 13px; height: 13px; color: var(--text-3); flex: none; }
-
 /* Buttons ----------------------------------------------------------------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;

@@ -113,13 +113,17 @@ try {
     assert.equal(reads.length, 0);
     const panel = page.getByRole('dialog', { name: 'Files and images' });
     const button = name => panel.getByRole('button', { name, exact: true });
-    const open = async () => {
-      if (width < 660) {
+    const open = async (viaMenu = false) => {
+      if (viaMenu && width < 660) {
         await page.getByRole('button', { name: 'Thread options' }).click();
         await page.getByRole('dialog', { name: 'Thread options' }).getByRole('button', { name: 'Files and images' }).click();
       } else await page.getByRole('button', { name: 'Files and images' }).click();
       await panel.waitFor();
     };
+    const galleryButton = page.locator('.topbar').getByRole('button', { name: 'Files and images' });
+    await galleryButton.waitFor();
+    assert.equal(await galleryButton.count(), 1);
+    await capture('toolbar');
     await open();
     const grid = panel.locator('.files-grid article');
     await grid.first().waitFor();
@@ -281,7 +285,7 @@ try {
     await button('List view').click();
     assert.equal(await grid.locator('mark').textContent(), 'Inbox');
     await button('Close files').click();
-    await open();
+    await open(true);
     assert.equal(await button('List view').getAttribute('aria-pressed'), 'true', 'remember layout on reopen');
     await button('Grid view').click();
     await search.fill('nonexistent');

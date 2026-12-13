@@ -19,7 +19,8 @@
    remains available through the thread title. */
 @media (max-height: 600px) {
   .thread-page .topbar { background: var(--bg); }
-  .thread-page .thread-overview-summary, .extras-inline { display: none; }
+  .thread-page .thread-overview-summary, .thread-page .overview-edit, .extras-inline { display: none; }
+  .thread-overview:not(:has(.meta-chip, .thread-questions, .relay-badge)) { display: none; }
   .composer-wrap { padding-block: 5px calc(5px + var(--sab)); }
   .composer-wrap textarea { max-height: 19dvh; }
   .composer-wrap .composer-routing { margin-top: 0; margin-bottom: 4px; }

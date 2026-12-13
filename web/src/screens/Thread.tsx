@@ -71,7 +71,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [day, setDay] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuestion, setHistoryQuestion] = useState<string | null>(null);
-  const hasFiles = useStore(s => s.attachmentsEnabled) || messages?.some(m => m.attachments?.length);
+  const attached = useMemo(() => messages?.some(m => m.attachments?.length), [messages]);
+  const hasFiles = useStore(s => s.attachmentsEnabled) || attached;
   const [relayMenu, setRelayMenu] = useState(false);
   const [stopOpen, setStopOpen] = useState<false | "stop" | "archive">(false);
   const [details, setDetails] = useState(false);
@@ -499,6 +500,15 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const title = thread?.title || thread?.agent || "Thread";
   const agent = thread?.title && thread.agent;
   const who = agent || thread?.external_id;
+  // On phones, share the fourth toolbar slot with Session explorer. If
+  // both are useful, pin the gallery beside the scrollable overview.
+  const mobileGallery = hasFiles && (attached || hasOlder);
+  const filesLink = hasFiles && (
+    <button type="button" className={`icon-btn thread-files-link${mobileGallery && !hasArtifacts ? " mobile" : ""}`}
+      title="Files and images" aria-label="Files and images" aria-haspopup="dialog" onClick={() => setFilesOpen(true)}>
+      <IconFolder aria-hidden />
+    </button>
+  );
 
   return (
     <div className="page thread-page">
@@ -525,11 +535,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         right={
           <>
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
-            {hasFiles && (
-              <button type="button" className="icon-btn thread-files-link" title="Files and images" aria-label="Files and images" onClick={() => setFilesOpen(true)}>
-                <IconFolder aria-hidden />
-              </button>
-            )}
+            {filesLink}
             <button
               ref={findButton}
               type="button"
@@ -550,6 +556,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           <ThreadSearch items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
         ) : thread ? (
           <ThreadOverview thread={thread} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
+            mobileFiles={mobileGallery && hasArtifacts && filesLink}
             lead={pending?.length || relay ? (
               <>
                 {!!pending?.length && <PendingQuestions questions={pending} />}

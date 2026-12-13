@@ -44,33 +44,47 @@ function sessionFields({ meta }: Thread) {
 
 type Props = { thread: Thread; onRename: () => void };
 
-export function ThreadOverview({ thread, lead, onRename, onDetails }: Props & { lead?: ReactNode; onDetails: () => void }) {
+export function ThreadOverview({ thread, lead, mobileFiles, onRename, onDetails }: Props & {
+  lead?: ReactNode; mobileFiles?: ReactNode; onDetails: () => void;
+}) {
   const summary = thread.description || thread.summary;
-  const chips = sessionFields(thread).filter(c => c.key !== "project" || !thread.meta.cwd);
+  // Each pair opens the same details. Share one full-height tap target
+  // rather than making each line of metadata a tiny separate button.
+  const items = sessionFields(thread).filter(c => c.key !== "project" || !thread.meta.cwd);
+  const chips = [];
+  for (let i = 0; i < items.length; i += 2) chips.push(items.slice(i, i + 2));
+  if (!summary && !chips.length && !lead) return null;
   return (
-    <>
-      {summary && (
-        <div className="thread-overview-summary">
-          <div dir="auto" className="thread-overview-summary-text" onClick={onDetails} title="Read full summary">
-            <Linkified text={summary} />
+    <div className="thread-overview">
+      <div className="meta-strip">
+        {lead}
+        {summary && (
+          <div className="thread-overview-summary">
+            <div dir="auto" className="thread-overview-summary-text" onClick={onDetails} title="Read full summary">
+              <Linkified text={summary} />
+            </div>
+            <button type="button" className="icon-btn" aria-label="Expand thread summary" onClick={onDetails}><IconDown aria-hidden /></button>
           </div>
-          <button type="button" className="icon-btn" aria-label="Expand thread summary" onClick={onDetails}><IconDown aria-hidden /></button>
-          <button type="button" className="icon-btn" aria-label="Rename thread" title="Rename thread" onClick={onRename}>
+        )}
+        {chips.map(pair => {
+          const label = pair.map(f => f.label + " · " + f.value).join("\n");
+          return (
+            <button type="button" key={pair[0]!.key} className="meta-chip" onClick={onDetails}
+              title={label} aria-label={label} aria-haspopup="dialog">
+              {pair.map(({ key, icon: Icon, value, compact }) => (
+                <span key={key}><Icon aria-hidden /><bdi>{compact ? compact(value) : value}</bdi></span>
+              ))}
+            </button>
+          );
+        })}
+        {summary && (
+          <button type="button" className="icon-btn overview-edit" aria-label="Rename thread" title="Rename thread" onClick={onRename}>
             <IconEdit aria-hidden />
           </button>
-        </div>
-      )}
-      {(chips.length > 0 || lead) && (
-        <div className="meta-strip">
-          {lead}
-          {chips.map(({ key, label, icon: Icon, value, compact }) => (
-            <button type="button" key={key} className="meta-chip" onClick={onDetails} title={label + " · " + value}>
-              <Icon aria-hidden /><span>{compact ? compact(value) : value}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+        )}
+      </div>
+      {mobileFiles}
+    </div>
   );
 }
 

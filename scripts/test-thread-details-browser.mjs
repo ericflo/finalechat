@@ -82,7 +82,7 @@ try {
       }
       assert.equal(req.method(), 'GET');
       if (p === '/threads/thread') return json({ thread });
-      if (p === '/threads/thread/messages') return json({ messages, has_more: false });
+      if (p === '/threads/thread/messages') return json({ messages, has_more: true });
       return json({ questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
     });
     const capture = async state => {
@@ -96,7 +96,14 @@ try {
     const header = page.locator('.topbar-inner');
     await header.locator('.session-mark').waitFor();
     await capture('header');
+    const files = page.locator('.topbar').getByRole('button', { name: 'Files and images' });
     const crowded = async () => {
+      assert.equal(await files.count(), 1, 'one visible gallery shortcut alongside the archive');
+      assert.ok(await page.locator('.topbar').evaluate(el => el.offsetHeight <= 100), 'summary and metadata share one row');
+      assert.ok(await files.evaluate(el => {
+        const b = el.getBoundingClientRect();
+        return b.left >= 0 && b.right <= innerWidth && el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+      }), 'the gallery stays reachable at the edge');
       assert.ok(await header.evaluate(el => {
         const box = el.getBoundingClientRect();
         const title = el.querySelector('.thread-heading');
