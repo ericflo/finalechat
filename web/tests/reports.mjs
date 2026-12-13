@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { reportMidTurn, reportPart, reportText } = await import("../src/lib/reports.ts");
+const { reportMidTurn, reportPart, reportPreview, reportText } = await import("../src/lib/reports.ts");
 
 describe("a report part", () => {
   it("is read from meta part and parts", () => {
@@ -59,5 +59,22 @@ describe("words an agent wrote while it was still working", () => {
     assert.equal(reportMidTurn({}), false);
     assert.equal(reportMidTurn(null), false);
     assert.equal(reportMidTurn(undefined), false);
+  });
+});
+
+describe("report previews", () => {
+  it("fits a follow-up fact without changing the quote", () => {
+    assert.deepEqual(reportPreview("**Shipped.**\n\nAll 42 tests pass.\n\nDetails"), {
+      lead: "Shipped.", preview: "Shipped. All 42 tests pass.",
+    });
+  });
+  it("does not append the first option in a list as a conclusion", () => {
+    for (const prefix of ["- ", "1. ", "1) ", "> "]) {
+      assert.equal(reportPreview("Options\n\n" + prefix + "Ship\n" + prefix + "Wait").preview, "Options");
+    }
+  });
+  it("prefers prose after a fenced sample, with a fallback for code-only reports", () => {
+    assert.equal(reportPreview("~~~go\nreturn write(m)\n~~~\n\nMarch needed a second pass.").lead, "March needed a second pass.");
+    assert.equal(reportPreview("````md\n# Test\n```\nMore code").preview, "# Test");
   });
 });

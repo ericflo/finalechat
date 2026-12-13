@@ -31,3 +31,39 @@ export function reportText(body: string, p: ReportPart | null): string {
   if (cut < 0 || last !== `_(part ${p.part} of ${p.parts})_`) return body;
   return trimmed.slice(0, cut).replace(/\s+$/, "");
 }
+
+// Prefer what the agent wrote about a code sample to a stray line from
+// inside it. Keep the first line separate for Reply, regardless of how
+// much of the preview happens to fit on screen.
+export function reportPreview(body: string) {
+  const lines: string[] = [];
+  let fence = "";
+  let code = "";
+  for (const raw of body.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (fence) {
+      if (line.startsWith(fence) && /^(`+|~+)$/.test(line)) fence = "";
+      else if (!code) code = line;
+      continue;
+    }
+    const delimiter = /^(`{3,}|~{3,})/.exec(line);
+    if (delimiter) {
+      fence = delimiter[1]!;
+      continue;
+    }
+    // The first option in a list or a quoted instruction by itself
+    // could be mistaken for the conclusion of the preceding paragraph.
+    if (lines.length && /^(?:[-*+]\s+|\d+[.)]\s+|[>|]|#{1,6}\s+)/.test(line)) break;
+    const text = line
+      .replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, "")
+      .replace(/[*`]+/g, "")
+      .replace(/^(_{1,3})(.+)\1$/, "$2")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text) lines.push(text);
+    if (lines.length >= 2 || text.length >= 240) break;
+  }
+  const lead = lines[0] || code;
+  return { lead, preview: lines[1] ? lead + " " + lines[1] : lead };
+}

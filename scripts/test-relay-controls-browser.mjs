@@ -91,6 +91,9 @@ try {
     // Something long the agent wrote while it was still working: the same
     // card, with no turn to give the figures of.
     blockedMessages.push({ ...report('w1', 'Three ways to lay out the export.\n\n1. One file a month.\n2. One file a year.\n3. One file a customer.', 'normal', 2.7), meta: { eagent: 'relay', kind: 'relay_report', relay: 'claude', agent: 'claude', mid_turn: true } });
+    blockedMessages[0].attachments = [{
+      id: 'export', thread_id: 'blocked', message_id: 'r1', kind: 'file', size: 500, filename: 'January.pdf', url: '/invoice.pdf',
+    }];
     const sent = [];
     let projectSettings = true;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, serviceWorkers: 'block' });
@@ -310,6 +313,20 @@ try {
     const mid = page.locator('.relay-report').filter({ hasText: 'Three ways to lay out the export.' });
     assert.equal((await mid.locator('.report-stats').textContent()).trim(), 'while working');
     assert.equal(await mid.locator('.report-part').count(), 0);
+    assert.equal(await mid.locator('.report-line').innerText(), 'Three ways to lay out the export.');
+    assert.equal(await reports.first().getByRole('link', { name: /January\.pdf/ }).getAttribute('href'), '/invoice.pdf');
+    assert.match(await reports.nth(1).locator('.report-line').innerText(), /totals match the ledger/);
+    const toggle = mid.locator('.report-toggle');
+    await toggle.press('Enter');
+    const less = mid.getByRole('button', { name: 'Show less' });
+    await less.waitFor();
+    assert.ok(await mid.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= document.querySelector('.topbar').getBoundingClientRect().bottom &&
+        rect.bottom <= document.querySelector('.composer-wrap').getBoundingClientRect().top;
+    }), 'expanding the last report leaves its choices above the composer');
+    await less.press('Enter');
+    assert.ok(await toggle.evaluate(el => document.activeElement === el));
     // Each part of the long report says which part it is; the marker is
     // not shown again, in the card, the quote or what is copied.
     const parts = page.locator('.relay-report').filter({ has: page.locator('.report-part') });
@@ -319,6 +336,7 @@ try {
     assert.match(await parts.nth(2).locator('.report-stats').textContent(), /7 tool calls/);
     assert.equal((await parts.nth(0).locator('.report-line').textContent()).trim(), 'Audit of every invoice export since 2024.');
     assert.equal((await parts.nth(2).locator('.report-line').textContent()).trim(), 'All twelve months now match the ledger.');
+    assert.equal(await parts.nth(1).locator('.report-line').textContent(), 'March and April needed a second pass.');
     await parts.nth(2).locator('.report-toggle').click();
     await parts.nth(2).locator('.report-body').waitFor();
     assert.ok(!(await parts.nth(2).locator('.report-body').textContent()).includes('part 3 of 3'), 'the marker is not rendered');

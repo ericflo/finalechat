@@ -19,7 +19,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { ThreadLoading, ThreadRecovery, ThreadRefresh } from "../components/ThreadLoading";
 import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
-import { reportMidTurn, reportPart, reportText } from "../lib/reports";
+import { reportMidTurn, reportPart, reportPreview, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
 import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
@@ -808,20 +808,6 @@ function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: Bub
 
 const metaText = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** The first line worth reading, without markdown markers: "Shipped lava; sky next". */
-function leadLine(body: string): string {
-  for (const raw of body.split("\n")) {
-    const line = raw
-      .replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, "")
-      .replace(/[*`]+/g, "")
-      .replace(/^(_{1,3})(.+)\1$/, "$2")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (line && !/^(`{3,}|~{3,})/.test(raw.trim())) return line;
-  }
-  return "";
-}
-
 /** "45s", "4m", "1h 5m". */
 function shortDuration(ms: number): string {
   const s = Math.round(ms / 1000);
@@ -837,13 +823,13 @@ function reportStats(meta: Record<string, unknown>): string {
   const parts: string[] = [];
   if (typeof meta.duration_ms === "number" && meta.duration_ms > 0) parts.push(shortDuration(meta.duration_ms));
   if (typeof meta.tools === "number" && meta.tools > 0) parts.push(`${meta.tools} tool call${meta.tools === 1 ? "" : "s"}`);
-  if (meta.interrupted === true) parts.push("interrupted");
+  if (meta.interrupted === true) parts.unshift("interrupted");
   return parts.join(" · ");
 }
 
 /** The relayed agent's own final message for one turn, verbatim: folded to
  * a line until tapped, and quotable into the composer with Reply. */
-function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searchHit }: BubbleProps) {
+function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, onOpen, searchHit }: BubbleProps) {
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => { if (searchHit) setOpen(true); }, [searchHit]);
   const ref = useRef<HTMLDivElement>(null);
@@ -854,34 +840,41 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply, searc
   const html = useMemo(() => (open ? renderMarkdown(text) : ""), [open, text]);
   const who = agentName(metaText(m.meta.agent) || metaText(m.meta.relay));
   const stats = reportStats(m.meta);
-  const line = leadLine(text);
-  const collapse = () => {
-    setOpen(false);
-    requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "nearest" }));
+  const { lead, preview } = useMemo(() => reportPreview(text), [text]);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const change = (expanded: boolean) => {
+    // Only manual changes move the viewport. Search owns its own position.
+    flushSync(() => setOpen(expanded));
+    if (!expanded) toggle.current?.focus({ preventScroll: true });
+    ref.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
   };
+  const important = m.importance === "important";
   return (
-    <div ref={ref} id={`message-${m.id}`} className={`msg agent relay-report ${m.importance === "important" ? "important" : ""} ${grouped ? "grouped" : ""}`}>
-      {m.importance === "important" && <span className="important-chip">Important</span>}
+    <div ref={ref} id={`message-${m.id}`} className={`msg agent relay-report ${important ? "important" : ""} ${grouped ? "grouped" : ""}`}>
       <div className={`report-card ${open ? "open" : ""}`}>
-        <button type="button" className="report-toggle" aria-expanded={open} onClick={() => (open ? collapse() : setOpen(true))}>
+        <button ref={toggle} type="button" className="report-toggle" aria-expanded={open} onClick={() => change(!open)}>
           <span className="report-head">
-            <span className="report-title">{who}&rsquo;s report</span>
+            {important && <span className="important-chip"><IconBolt aria-hidden /><span>Important</span></span>}
+            <span className="report-title">{who}<span>&rsquo;s report</span></span>
             {part && <span className="report-part">part {part.part} of {part.parts}</span>}
-            {stats && <span className={`report-stats${m.meta.interrupted === true ? " interrupted" : ""}`}>{stats}</span>}
+            {stats && <span title={stats} className={`report-stats${m.meta.interrupted === true ? " interrupted" : ""}`}>{stats}</span>}
             <IconChevron className="relay-chevron" aria-hidden="true" />
           </span>
-          {!open && line && <span className="report-line">{line}</span>}
+          {!open && preview && <span dir="auto" className="report-line">{preview}</span>}
         </button>
+        <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
+          copy={{ text, label: part ? `Copy part ${part.part} of ${part.parts}` : "Copy report" }}
+          reply={onReply && lead ? { onReply, fallback: lead, label: `Reply to ${who}'s report` } : undefined} />
         {open && <div className="md body report-body" dangerouslySetInnerHTML={{ __html: html }} />}
+        {!!m.attachments?.length && (
+          <div className="report-files"><AttachmentList items={m.attachments} onOpen={onOpen} /></div>
+        )}
         {open && (
-          <button type="button" className="show-less" onClick={collapse}>
+          <button type="button" className="show-less" onClick={() => change(false)}>
             Show less
           </button>
         )}
       </div>
-      <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread}
-        copy={{ text, label: part ? `Copy part ${part.part} of ${part.parts}` : "Copy report" }}
-        reply={onReply && line ? { onReply, fallback: line, label: `Reply to ${who}'s report` } : undefined} />
     </div>
   );
 }
