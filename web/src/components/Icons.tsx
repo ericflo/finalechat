@@ -63,6 +63,9 @@ export const IconEdit = (p: P) => (
 export const IconChevron = (p: P) => (
   <svg {...base} {...p}><path d="M9 18l6-6-6-6" /></svg>
 );
+export const IconLatest = (p: P) => (
+  <svg {...base} {...p}><path d="M12 3v13m6-6-6 6-6-6M5 21h14" /></svg>
+);
 export const IconDown = (p: P) => (
   <svg {...base} {...p}><path d="M12 5v14" /><path d="M19 12l-7 7-7-7" /></svg>
 );

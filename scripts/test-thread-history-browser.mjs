@@ -273,10 +273,10 @@ try {
   await latest.waitFor();
   const update = i => ({ ...messages[356], id: mid(i), body: i === 357 ? 'The inbox changes are live.' : 'I also checked the layout on a small phone.', created_at: at(i*30) });
   await refresh([update(357), update(358)]);
-  await page.getByRole('button', { name: '2 new messages, jump to latest' }).waitFor();
+  await page.getByRole('button', { name: 'Read 2 new messages from the start' }).waitFor();
   await refresh([{ id: mid(358), deleted: true }]);
   await capture('new');
-  await page.getByRole('button', { name: '1 new message, jump to latest' }).click();
+  await page.getByRole('button', { name: 'Read 1 new message' }).click();
   await back.waitFor();
   await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
   await refresh([update(359)]);
@@ -298,6 +298,55 @@ try {
   await latest.click();
   await page.getByRole('button', { name: 'Dismiss reading position' }).click();
   await back.waitFor({ state: 'detached' });
+  // Arrivals span more than one screen. Losing the first row changes
+  // the destination, and neither jump should forget the reading line.
+  await next.evaluate(el => el.scrollIntoView({ block: 'start' }));
+  await latest.waitFor();
+  const line = await y(next);
+  const batch = [
+    'Superseded report', 'The new inbox layout is ready for review.',
+    'The search field stays in view when the keyboard opens.',
+    'I moved the unread count beside each title.',
+    'On a small phone, longer titles take two lines.',
+    'Can I see the tablet version?', 'Yes, I’ve attached it to the design review.',
+    'How does the layout change in landscape?', 'The conversation and the list fit side by side.',
+    'Can you test the same layout in dark mode?', 'I checked contrast and focus rings in both themes.',
+    'The new controls stay inside the screen at 320 pixels.',
+    'I also checked long project names.', 'What about the keyboard shortcuts?',
+    'All of them still work.', 'Ready to ship.',
+  ].map((body, i) => ({ ...update(360 + i), body, sender: [5,7,9,13].includes(i) ? 'user' : 'agent' }));
+  await refresh(batch);
+  const arrivals = n => page.getByRole('button', { name: 'Read ' + n + ' new messages from the start' });
+  await arrivals(16).waitFor();
+  await refresh([{ id: mid(360), deleted: true }]);
+  await arrivals(15).waitFor();
+  await capture('burst');
+  if (name === 'phone') {
+    await page.setViewportSize({width: 320, height: 640});
+    assert.ok(await page.locator('.jump-dock').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await capture('burst-small');
+    await page.setViewportSize({width, height});
+  }
+  await arrivals(15).click();
+  const firstNew = page.locator('#message-m0361:focus');
+  await firstNew.waitFor();
+  assert.ok(Math.abs(await y(firstNew) - await page.locator('.topbar').evaluate(el => el.getBoundingClientRect().bottom) - 12) < 2);
+  await back.waitFor();
+  await capture('first-new');
+  await latest.click();
+  await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
+  await back.click();
+  await latest.waitFor();
+  assert.ok(Math.abs(await y(next) - line) < 2, 'catch-up and latest share the same return point');
+  const incoming = { ...question('q-new', 375, 'pending'), prompt: 'Should I send the release notes?' };
+  currentQuestions = [...questions, incoming];
+  await refresh([update(376), update(377)]);
+  await arrivals(3).press('Enter');
+  await page.locator('[data-question-id="q-new"]:focus').waitFor();
+  await back.click();
+  await latest.waitFor();
+  currentQuestions = questions;
+  await refresh([]);
   // The oldest pending question lives above the first loaded page.
   const single = page.getByRole('button', { name: 'Jump to pending question' });
   const group = page.getByRole('button', { name: 'View 3 pending questions' });

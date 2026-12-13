@@ -287,7 +287,14 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, id]);
 
-  const unseenCount = useMemo(() => unseen ? items.reduce((n, it) => n + Number(unseen.has(itemKey(it))), 0) : 0, [items, unseen]);
+  const arrivals = useMemo(() => {
+    if (!unseen) return null;
+    // Use surviving transcript rows in reading order. A deletion during
+    // catch-up can change both the count and the first destination.
+    const rows = items.filter(it => unseen.has(itemKey(it)));
+    const first = rows[0];
+    return first ? { count: rows.length, first: first.kind + "-" + itemKey(first) } : null;
+  }, [items, unseen]);
 
   // Keep the agent's status bubble in view while the user is at the bottom.
   useLayoutEffect(() => {
@@ -539,7 +546,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       </div>
       <SwipeReply key={`swipe-${id}`} list={listRef} />
       {!finding && loaded && items.length > 0 && (
-        <ThreadJump list={listRef} atBottom={atBottom} unseen={unseenCount} onLatest={scrollToBottom}>
+        <ThreadJump list={listRef} atBottom={atBottom} arrivals={arrivals} onCatchUp={() => setUnseen(null)} onLatest={scrollToBottom}>
           <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined} loading={loadingOlder} />
         </ThreadJump>
       )}

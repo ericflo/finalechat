@@ -149,7 +149,7 @@ try {
     messages.push(next);
     if (name !== 'phone') await event('message.created', { message: next });
     await button('Back').click();
-    const latest = button('1 new message, jump to latest');
+    const latest = button('Read 1 new message');
     await latest.waitFor();
     await capture('returned');
     assert.ok(Math.abs(offset - await position()) < 2, name + ' returns to the same line');
