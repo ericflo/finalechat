@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -266,4 +266,11 @@ it("labels replies only when their source is known", () => {
   assert.equal(replySource("token"), "Terminal");
   assert.equal(replySource(""), "Reply");
   assert.equal(replySource(undefined), "Reply");
+});
+
+it("extracts the eagent session ID independently of the display name or thread UUID", () => {
+  assert.equal(eagentSessionId(thread({ external_id: "eagent:0179714597739", agent: "Codex" })), "0179714597739");
+  for (const external_id of [null, "", "eagent:", "other:123", "eagent:123:reply", "eagent:12 34", "123"]) {
+    assert.equal(eagentSessionId(thread({ external_id })), undefined);
+  }
 });

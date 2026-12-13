@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState, type ReactNode } from "react";
+import { eagentSessionId } from "../lib/inbox";
 import { updateThread } from "../lib/store";
 import { fullDateTime } from "../lib/time";
 import type { Thread } from "../lib/types";
@@ -76,6 +77,8 @@ export function ThreadOverview({ thread, lead, onRename, onDetails }: Props & { 
 export function ThreadDetails({ thread, onRename, onClose }: Props & { onClose: () => void }) {
   const summary = thread.description || thread.summary;
   const details = sessionFields(thread);
+  const session = eagentSessionId(thread);
+  if (session) details.unshift({ key: "eagent", label: "eagent session ID", value: session, icon: IconTerminal });
   if (thread.agent) details.unshift({ key: "agent", label: "Agent", value: thread.agent, icon: IconTerminal });
   return (
     <Sheet label="Thread details" onClose={onClose} className="thread-details">
@@ -96,7 +99,7 @@ export function ThreadDetails({ thread, onRename, onClose }: Props & { onClose: 
               <dt><Icon aria-hidden />{label}</dt>
               <dd>
                 <code>{value.split(/([/\\])/).map((part, i) => <Fragment key={i}>{part}{i % 2 === 1 && <wbr />}</Fragment>)}</code>
-                <CopyButton text={value} label={"Copy " + label.toLowerCase()} className="icon-btn" />
+                <CopyButton text={value} label={"Copy " + (key === "eagent" ? label : label.toLowerCase())} className="icon-btn" />
               </dd>
             </div>
           ))}

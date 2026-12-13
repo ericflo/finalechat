@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { eagentSessionId } from "../lib/inbox";
 import { goBack, navigate } from "../lib/router";
 import { toast, updateThread } from "../lib/store";
 import type { Thread } from "../lib/types";
@@ -24,19 +25,20 @@ type Props = {
 };
 
 export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, onDays, onQuestions, onFiles, relay, stop }: Props) {
-  const [manual, setManual] = useState<"link" | "id" | null>(null);
+  const [manual, setManual] = useState<{ value: string; label: string } | null>(null);
   const manualField = useRef<HTMLInputElement>(null);
-  const copyResult = (kind: "link" | "id") => (copied: boolean) => {
+  const copyResult = (value: string, label: string) => (copied: boolean) => {
     if (copied) {
       setManual(null);
       return;
     }
-    setManual(kind);
+    setManual({ value, label });
     requestAnimationFrame(() => manualField.current?.select());
   };
   const title = thread.title || thread.agent || "Thread";
   const { id, muted } = thread;
   const archived = !!thread.archived_at;
+  const session = eagentSessionId(thread);
   const path = "/t/" + encodeURIComponent(id);
   const link = location.origin + path;
   const open = (action: () => void) => () => {
@@ -98,8 +100,11 @@ export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, o
         <button type="button" className="item" onClick={open(toggleArchive)}>
           <IconArchive /> {archived ? "Unarchive" : "Archive"}
         </button>
-        <CopyButton className="item" text={link} icon={<IconLink />} label="Copy thread link" showLabel onResult={copyResult("link")} />
-        <CopyButton className="item" text={id} label="Copy thread id" showLabel onResult={copyResult("id")} />
+        <CopyButton className="item" text={link} icon={<IconLink />} label="Copy thread link" showLabel onResult={copyResult(link, "thread link")} />
+        <CopyButton className="item" text={id} label="Copy thread id" showLabel onResult={copyResult(id, "thread ID")} />
+        {session && (
+          <CopyButton className="item session-id" text={session} label="Copy eagent session ID" showLabel onResult={copyResult(session, "eagent session ID")} />
+        )}
         {onDays && (
           <button type="button" className="item" aria-haspopup="dialog" onClick={open(onDays)}>
             <IconCalendar aria-hidden /> Jump to day
@@ -108,8 +113,8 @@ export function ThreadOptions({ thread, onClose, onSwitch, onRename, onDelete, o
       </div>
       {manual && (
         <label className="thread-manual-copy">
-          Clipboard unavailable. Copy this thread {manual === "link" ? "link" : "ID"}.
-          <input key={manual} type="text" readOnly value={manual === "link" ? link : id}
+          Clipboard unavailable. Copy this {manual.label}.
+          <input key={manual.label} type="text" readOnly value={manual.value}
             ref={manualField} onFocus={event => event.target.select()} />
         </label>
       )}

@@ -15,6 +15,8 @@
 .thread-options .sheet .item svg { width: 19px; height: 19px; flex: none; }
 .thread-options .sheet .item.danger, .thread-options .sheet .item.danger svg { color: var(--red-text); }
 .thread-options .sheet .item.danger:hover { background: var(--red-soft); }
+.thread-tools .session-id { text-wrap: balance; }
+.thread-tools .session-id:last-child { grid-column: 1 / -1; }
 .thread-session-tools { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-block: 6px; padding-block: 6px; }
 .thread-session-tools > .item svg:last-child { margin-left: auto; }
 .thread-manual-copy { display: block; font-size: 14px; color: var(--text-2); padding: 8px; }

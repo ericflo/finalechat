@@ -87,6 +87,12 @@ export function sessionStatus(needsYou: boolean, activity: Activity | null, rela
   return "Connected";
 }
 
+// Eagent names its thread "eagent:<session ID>". Keep the identifier
+// verbatim, including leading zeroes, and never infer it from the agent label.
+export function eagentSessionId(t: Pick<Thread, "external_id">): string | undefined {
+  return /^eagent:([0-9]+)$/.exec(t.external_id ?? "")?.[1];
+}
+
 export function sessionProject(t: Thread) {
   for (const path of [t.meta?.project, t.meta?.cwd]) {
     if (typeof path !== "string") continue;

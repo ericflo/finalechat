@@ -18,7 +18,7 @@ const errors = [];
 const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-thread-details';
 const now = new Date().toISOString();
 const original = {
-  id: 'thread', title: 'Homepage redesign and accessibility review', agent: 'Codex',
+  id: 'thread', external_id: 'eagent:1794096000123', title: 'Homepage redesign and accessibility review', agent: 'Codex',
   description: 'Comparing the new mobile layout with the desktop experience. The first pass is ready for review, with keyboard navigation and three new theme options.',
   meta: { host: 'studio.local', cwd: '/home/sam/projects/design/worktrees/homepage/web', project: '/home/sam/projects/design',
     branch: 'feature/mobile-navigation', model: 'openai/gpt-5', tokens: 36214, cost_usd: 1.42 },
@@ -40,7 +40,7 @@ try {
     });
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { if (window.denyCopy) throw Error('No clipboard'); window.copied = value; } } });
       window.EventSource = class extends EventTarget {
         constructor() { super(); window.stream = this; }
         close() {}
@@ -127,12 +127,40 @@ try {
     await capture('details');
     await details.getByRole('heading', { name: original.title }).waitFor();
     await details.getByText(original.description).waitFor();
+    const copySession = 'Copy eagent session ID';
+    await detail(copySession).click();
+    assert.equal(await page.evaluate(() => window.copied), '1794096000123');
     await detail('Copy working folder').click();
     assert.equal(await page.evaluate(() => window.copied), original.meta.cwd);
     await detail('Copy thread link').click();
     assert.equal(await page.evaluate(() => window.copied), base + '/t/thread');
     await page.keyboard.press('Escape');
     await details.waitFor({ state: 'hidden' });
+
+    const options = page.getByRole('dialog', { name:'Thread options' });
+    const openMenu = () => page.getByRole('button', { name:'Thread options' }).click();
+    const action = name => options.getByRole('button', {name, exact:true});
+    await openMenu();
+    await action(copySession).waitFor();
+    await noOverflow(options);
+    await capture('session-id');
+    await action(copySession).click();
+    assert.equal(await page.evaluate(() => window.copied), '1794096000123');
+    await action('Copy thread id').click();
+    assert.equal(await page.evaluate(() => window.copied), 'thread');
+    await page.evaluate(() => { window.denyCopy = true; });
+    await action(copySession).click();
+    await page.waitForFunction(() => document.querySelector('.thread-manual-copy input')?.selectionEnd === 13);
+    assert.equal(await options.getByRole('textbox').inputValue(), '1794096000123');
+    await options.getByText('Clipboard unavailable. Copy this eagent session ID.').waitFor();
+    await capture('session-id-manual');
+    await page.evaluate(() => { window.denyCopy = false; });
+    await action('Close options').click();
+    await update({ external_id: 'other:1794096000123' });
+    await openMenu();
+    await action('Copy thread id').waitFor();
+    assert.equal(await action(copySession).count(), 0);
+    await action('Close options').click();
 
     const rename = page.getByRole('button', { name: 'Rename thread', exact: true });
     const panel = page.getByRole('dialog', { name: 'Rename thread' });
