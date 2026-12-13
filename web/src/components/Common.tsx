@@ -217,7 +217,13 @@ if (typeof window !== "undefined") {
   window.addEventListener("pointercancel", up, true);
 }
 
-const sheetControls = "input:not([type=hidden]), textarea, button, [href], [tabindex]:not([tabindex='-1'])";
+// A responsive sheet can have inactive panes in the DOM. A hidden control
+// cannot receive focus or serve as either end of the Tab loop.
+function sheetControls(root: HTMLElement) {
+  return Array.from(root.querySelectorAll<HTMLElement>("input, textarea, select, button, [href], [tabindex]"))
+    .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert]") &&
+      el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible");
+}
 
 /** Bottom sheet: locks the page behind it, traps focus, restores it on close.
  * A sheet opened by a long press ignores the click that the finger's lift
@@ -264,7 +270,7 @@ export function Sheet({ onClose, children, label, className = "" }: { onClose: (
     document.body.style.position = "fixed";
     document.body.style.top = `-${scrollY}px`;
     document.body.style.width = "100%";
-    const first = ref.current?.querySelector<HTMLElement>(sheetControls);
+    const first = ref.current && sheetControls(ref.current)[0];
     first?.focus({ preventScroll: true });
     return () => {
       sheetsOpen--;
@@ -286,7 +292,7 @@ export function Sheet({ onClose, children, label, className = "" }: { onClose: (
       if (sheetStack[sheetStack.length - 1] !== me) return;
       if (e.key === "Escape") onCloseRef.current();
       if (e.key === "Tab" && ref.current) {
-        const items = Array.from(ref.current.querySelectorAll<HTMLElement>(sheetControls)).filter((el) => !el.hasAttribute("disabled"));
+        const items = sheetControls(ref.current);
         if (items.length === 0) return;
         const firstEl = items[0] as HTMLElement;
         const lastEl = items[items.length - 1] as HTMLElement;

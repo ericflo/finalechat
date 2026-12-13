@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { AttachmentList, ImageViewer, UploadTray } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, upload, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -24,6 +24,7 @@ import { relayBlocked } from "../lib/inbox";
 import { LinkedMessage, locateMessage, MessageLink, messagePath, useLinkedMessage } from "../components/LinkedMessage";
 import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
+import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
 import { ThreadQuestions } from "../components/ThreadQuestions";
 import { ThreadJump } from "../components/ThreadJump";
@@ -1053,6 +1054,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const [stopping, setStopping] = useState(false);
   useEffect(() => setStopping(false), [relay?.state, threadId]);
   const toAgent = live && route !== "eagent";
+  const [editor, setEditor] = useState<SelectionRange | null>(null);
   const [sendMenu, setSendMenu] = useState(false);
   // Keep the recipient visible even after the placeholder disappears.
   const [routeOpen, setRouteOpen] = useState(false);
@@ -1240,6 +1242,17 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     }
   };
 
+  const openEditor = () => {
+    const field = ref.current;
+    if (!field) return;
+    setEditor({ start: field.selectionStart + prefix.length, end: field.selectionEnd + prefix.length });
+  };
+  const expand = (
+    <button type="button" className="expand-reply" aria-label="Expand reply" aria-haspopup="dialog" title="Expand reply (Ctrl/⌘ Shift Enter)" onClick={openEditor}>
+      <IconMaximize aria-hidden /><span>Expand</span>
+    </button>
+  );
+
   const startPress = () => {
     window.clearTimeout(pressTimer.current);
     if (!toAgent || !canSend) return;
@@ -1323,6 +1336,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
               </div>
             )}
           </div>
+          {expand}
           {toAgent && (
             <button type="button" className="delivery-options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
               <IconClock aria-hidden="true" /> Send options
@@ -1375,12 +1389,16 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey || !touch)) {
+              if (e.key === "Enter" && e.shiftKey && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                openEditor();
+              } else if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey || !touch)) {
                 e.preventDefault();
                 void send();
               }
             }}
           />
+          {!live && expand}
           {working && (
             <button
               type="button"
@@ -1426,6 +1444,14 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         </button>
       </form>
     </div>
+    {editor && (
+      <ReplyEditor recipient={toAgent ? agent : host} text={text} selection={editor} files={uploads.map(u => u.file.name)}
+        onChange={value => update(value, value.startsWith(prefix) ? quote : "")}
+        onClose={selection => {
+          setEditor(null);
+          requestAnimationFrame(() => focusReply(Math.max(0, selection.start - prefix.length), Math.max(0, selection.end - prefix.length)));
+        }} />
+    )}
     {sendMenu && toAgent && (
       <Sheet onClose={() => setSendMenu(false)} label={`Send to ${agent}`} className="delivery-sheet">
         <div className="sheet-title">

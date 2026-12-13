@@ -63,13 +63,13 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
   if (data.attrName === "class" && node.tagName === "CODE" && /^language-[\w+.#-]+$/.test(data.attrValue)) data.forceKeepAttr = true;
 });
 
-export function renderMarkdown(source: string, mode: "message" | "document" = "message"): string {
+export function renderMarkdown(source: string, mode: "message" | "document" | "draft" = "message"): string {
   const key = mode + ":" + source;
-  const hit = cache.get(key);
+  const hit = mode === "draft" ? undefined : cache.get(key);
   if (hit !== undefined) return hit;
   let html: string;
   try {
-    html = marked.parse(stripANSI(source), { async: false, breaks: mode === "message" }) as string;
+    html = marked.parse(stripANSI(source), { async: false, breaks: mode !== "document" }) as string;
   } catch {
     html = escapeHTML(source);
   }
@@ -80,10 +80,12 @@ export function renderMarkdown(source: string, mode: "message" | "document" = "m
     // so could borrowing the app's own class names (.viewer, .sheet); ids
     // would let a link scroll the page anywhere. Only a code fence's
     // language class survives (see the hook below).
-    FORBID_ATTR: ["style", "class", "id"],
+    // Previewing an unsent draft must not load a remote resource.
+    FORBID_ATTR: ["style", "class", "id", ...(mode === "draft" ? ["src", "srcset", "poster", "background"] : [])],
     ADD_ATTR: ["target"],
   });
-  return remember(key, decorateCode(clean));
+  // Avoid keeping a copy of every keystroke in the rendered message cache.
+  return mode === "draft" ? decorateCode(clean) : remember(key, decorateCode(clean));
 }
 
 export function escapeHTML(s: string): string {

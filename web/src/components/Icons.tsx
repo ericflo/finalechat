@@ -158,3 +158,6 @@ export const IconCompare = (p: P) => (
     <path d="M3 16l4-4 2 2m6 0 2-2 4 4" />
   </svg>
 );
+export const IconMaximize = (p: P) => (
+  <svg {...base} {...p}><path d="M14 4h6v6m0-6-7 7m-3 9H4v-6m0 6 7-7" /></svg>
+);
