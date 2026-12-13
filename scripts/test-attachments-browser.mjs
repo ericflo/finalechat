@@ -9,6 +9,7 @@ import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-attachments';
 const engine = process.env.FINALECHAT_BROWSER || 'chromium';
 const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'warn' });
 await server.listen();
@@ -25,7 +26,7 @@ const images = Array.from({ length: 8 }, (_, n) => ({
   width: 1200, height: 630, size: 46000, url: `/og.jpg?original=${n}`,
   thumb_url: `/og.jpg?thumb=${n}`, display_url: `/og.jpg?display=${n}`,
 }));
-const messages = [1, 3, 8].map((count, i) => ({
+const messages = [1, 3, 8, 2].map((count, i) => ({
   id: 'm' + i, thread_id: 'thread', created_at: now, body: 'Check these images.',
   format: 'text', sender: 'agent', origin: 'token', importance: 'normal', meta: {},
   attachments: images.slice(0, count),
@@ -74,6 +75,31 @@ try {
     assert.equal(await position.innerText(), '2 / 8');
     await button('Zoom in').click();
     assert.equal(await scale.innerText(), '150%');
+    await button('Compare images').click();
+    const comparison = dialog.locator('.image-comparison');
+    await comparison.waitFor();
+    await button('Split view').click();
+    if (width === 320) {
+      const capture = async name => {
+        const file = path.join(shots, name + '.png');
+        await page.screenshot({ path: file, animations: 'disabled' });
+        console.log(file);
+      };
+      assert.ok(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await capture('narrow-compare');
+      await page.setViewportSize({ width: height, height: width });
+      await button('Slider').click();
+      const divider = dialog.getByRole('slider');
+      const bounds = await dialog.locator('.compare-drag').boundingBox();
+      await page.touchscreen.tap(bounds.x + bounds.width * 0.25, bounds.y + bounds.height * 0.5);
+      assert.equal(await divider.inputValue(), '25');
+      assert.ok(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+      await capture('landscape-compare');
+      await page.setViewportSize({ width, height });
+    }
+    await button('Done').click();
+    assert.equal(await scale.innerText(), '150%', 'comparison preserves zoom');
+    assert.equal(await position.innerText(), '2 / 8');
     await button('Zoom out').click();
     assert.equal(await scale.innerText(), 'Fit');
     await page.keyboard.press('=');
@@ -112,9 +138,18 @@ try {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
     assert.ok(await opener.evaluate(el => el === document.activeElement), 'return to thumbnail');
+    await page.locator('#message-m3 .att-image').last().click();
+    await button('Compare images').click();
+    await dialog.locator('.compare-stage').waitFor();
+    assert.equal(await dialog.locator('.compare-label').first().locator('small').textContent(), '2 of 2');
+    assert.equal(await dialog.locator('.compare-label').last().locator('small').textContent(), '1 of 2');
+    assert.equal(await dialog.locator('.compare-picker').count(), 0);
+    await button('Done').click();
+    await button('Close').click();
     await page.locator('.att-grid.single button').click();
     await dialog.waitFor();
     assert.equal(await position.count(), 0, 'single image needs no paging');
+    assert.equal(await button('Compare images').count(), 0);
     await button('Close').click();
     await dialog.waitFor({ state: 'detached' });
     await page.close();

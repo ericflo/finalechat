@@ -188,6 +188,49 @@ try {
     assert.ok(await panel.isVisible());
     await button('Open Design review.png').click();
     await viewer.waitFor();
+    const compare = viewer.getByRole('button', { name: 'Compare images' });
+    const divider = viewer.getByRole('slider', { name: 'Image divider' });
+    const sideBySide = viewer.getByRole('button', { name: 'Split view' });
+    const stage = viewer.locator('.compare-stage');
+    const left = viewer.locator('.compare-label').first();
+    const right = viewer.locator('.compare-label').last();
+    await compare.click();
+    await stage.waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('.compare-pane img')].every(el => el.complete && el.naturalWidth));
+    assert.equal(await divider.isVisible(), width < 700);
+    assert.match(await left.textContent(), /Design review/);
+    assert.match(await right.textContent(), /Inbox on mobile/);
+    assert.ok(await viewer.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await capture('comparison');
+    if (width >= 700) await viewer.getByRole('button', { name: 'Slider', exact: true }).click();
+    const track = viewer.locator('.compare-drag');
+    const bounds = await track.boundingBox();
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + bounds.width * 0.7, bounds.y + 20, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await divider.inputValue(), '70');
+    await divider.focus();
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await divider.inputValue(), '69');
+    await page.keyboard.press('Home');
+    assert.equal(await divider.inputValue(), '0');
+    await page.keyboard.press('End');
+    assert.equal(await divider.inputValue(), '100');
+    assert.equal(await position.textContent(), '1 / 21', 'image controls are suspended during comparison');
+    await sideBySide.click();
+    assert.equal(await divider.count(), 0);
+    await viewer.getByRole('button', { name: 'Swap images' }).click();
+    assert.match(await left.textContent(), /Inbox on mobile/);
+    await viewer.getByRole('button', { name: 'Compare with Home page.png' }).click();
+    assert.match(await left.textContent(), /Inbox on mobile/);
+    assert.match(await right.textContent(), /Home page/);
+    await page.keyboard.press('Escape');
+    await stage.waitFor({ state: 'hidden' });
+    assert.ok(await viewer.isVisible());
+    await page.waitForFunction(() => document.activeElement?.classList.contains('viewer-compare'));
+    await compare.click();
+    await stage.waitFor();
     await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('message.deleted', {
       data: JSON.stringify({ thread, message_id: 'm9' }),
     })), thread);
@@ -255,6 +298,13 @@ try {
     await page.waitForFunction(() => document.activeElement?.id === 'message-m1');
     assert.equal(await page.locator('#message-m1').count(), 1);
     assert.equal(await selected.count(), 0);
+    await page.locator('#message-m1 .att-image').click();
+    await viewer.waitFor();
+    await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('message.deleted', {
+      data: JSON.stringify({ thread, message_id: 'm1' }),
+    })), thread);
+    await viewer.waitFor({ state: 'hidden' });
+    await page.locator('#message-m1').waitFor({ state: 'hidden' });
     fail = true;
     await page.goto(base + '/t/thread?m=m3');
     await page.getByText('Couldn’t load the linked message.').waitFor();

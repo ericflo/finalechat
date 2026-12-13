@@ -151,3 +151,10 @@ export const IconReply = (p: P) => (
 export const IconPanel = (p: P) => (
   <svg {...base} {...p}><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>
 );
+
+export const IconCompare = (p: P) => (
+  <svg {...base} {...p} aria-hidden="true">
+    <path d="M8 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3M16 5h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3M12 3v18" />
+    <path d="M3 16l4-4 2 2m6 0 2-2 4 4" />
+  </svg>
+);

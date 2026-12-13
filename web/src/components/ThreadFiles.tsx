@@ -73,9 +73,6 @@ function FileResults({ thread, kind, term, onMessage }: Search) {
     if (owner !== thread) return;
     removed.current.add(id);
     setFiles(old => old.filter(file => file.message_id !== id));
-    // An open viewer holds its own copy of the list. Don't leave a removed
-    // screenshot visible, or let a swipe bring it back.
-    setViewing(old => old?.images.some(file => file.message_id === id) ? null : old);
   }), [thread]);
 
   useEffect(() => {

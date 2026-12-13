@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Attachment } from "../lib/types";
-import { toast } from "../lib/store";
-import { IconBack, IconClose, IconDownload, IconFile, IconMinus, IconPlus } from "./Icons";
+import { ImageComparison } from "./ImageComparison";
+import { onMessageRemoved, toast } from "../lib/store";
+import { IconBack, IconClose, IconCompare, IconDownload, IconFile, IconMinus, IconPlus } from "./Icons";
 
 export function humanSize(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -192,6 +193,17 @@ interface Gesture {
 export function ImageViewer({ items, index, onClose }: { items: Attachment[]; index: number; onClose: () => void }) {
   const [i, setI] = useState(Math.min(index, items.length - 1));
   const item = items[i] as Attachment;
+  const [comparing, setComparing] = useState(false);
+  const compare = useRef<HTMLButtonElement>(null);
+  const finishComparison = () => {
+    setComparing(false);
+    requestAnimationFrame(() => compare.current?.focus({ preventScroll: true }));
+  };
+  // Both the gallery and individual messages open a snapshot of the images.
+  // Close it on deletion so no slide or comparison can resurface the file.
+  useEffect(() => onMessageRemoved((thread, message) => {
+    if (items.some(file => file.thread_id === thread && file.message_id === message)) onClose();
+  }), [items, onClose]);
   // The images mounted, first to last: the current one and its neighbours,
   // and for as long as the strip is still moving, any that a quick run of
   // swipes has left on their way out of view.
@@ -271,7 +283,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     if (picker && active && picker.scrollWidth > picker.clientWidth) {
       picker.scrollLeft = active.offsetLeft - (picker.clientWidth - active.offsetWidth) / 2;
     }
-  }, [i]);
+  }, [i, comparing]);
 
   /** How image `item` sits in the viewer: `fill` is the zoom at which it is
    * as wide as the viewer (more than 1 only for an image much taller than
@@ -453,7 +465,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     zoomAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX, event.clientY);
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (comparing || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     // Keep plain left/right for paging, even while zoomed. Shift and the
     // arrow keys pan a magnified screenshot without needing a pointer.
     if (event.shiftKey && view.scale > 1 && event.key.startsWith("Arrow")) {
@@ -477,7 +489,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     event.preventDefault();
   });
   const onResize = useEffectEvent(() => {
-    if (view.scale > 1) setView(clamp(view));
+    if (!comparing && view.scale > 1) setView(clamp(view));
   });
   useEffect(() => {
     const body = bodyRef.current!;
@@ -493,11 +505,13 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
   }, []);
 
   return (
-    <dialog ref={dialogRef} className="viewer" aria-label="Image viewer" aria-description="Arrow keys change image. Plus and minus zoom, Shift and arrow keys pan, and zero fits the image." onCancel={(e) => {
+    <dialog ref={dialogRef} className="viewer" aria-label="Image viewer" aria-description={comparing ? "Compare images. Escape returns to the viewer." : "Arrow keys change image. Plus and minus zoom, Shift and arrow keys pan, and zero fits the image."} onCancel={(e) => {
       e.preventDefault();
-      onClose();
+      if (comparing) finishComparison();
+      else onClose();
     }}>
-      <div className="viewer-bar">
+      {comparing && <ImageComparison items={items} index={i} onDone={finishComparison} />}
+      <div className="viewer-bar" hidden={comparing}>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
           <IconClose />
         </button>
@@ -507,11 +521,17 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
             {item.width && item.height ? `${item.width} × ${item.height} · ` : ""}{humanSize(item.size)}
           </div>
         </div>
+        {items.length > 1 && (
+          <button ref={compare} type="button" className="icon-btn viewer-compare" onClick={() => setComparing(true)}
+            aria-label="Compare images" title="Compare images">
+            <IconCompare /><span>Compare</span>
+          </button>
+        )}
         <a className="icon-btn" href={item.url} download={item.filename} target="_blank" rel="noopener" aria-label="Download" title="Download original">
           <IconDownload />
         </a>
       </div>
-      <div ref={bodyRef} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      <div ref={bodyRef} hidden={comparing} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div
           ref={trackRef}
           className="viewer-track"
@@ -524,7 +544,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
           )}
         </div>
       </div>
-      <div className="viewer-controls">
+      <div className="viewer-controls" hidden={comparing}>
         {items.length > 1 && (
           <>
             <div className="viewer-group">
