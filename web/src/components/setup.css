@@ -1,0 +1,29 @@
+.setup-choice { display: inline-flex; gap: 3px; padding: 4px; border-radius: 14px; background: var(--border); }
+.setup-choice label {
+  flex: 1; display: flex; align-items: center; justify-content: center; position: relative;
+  cursor: pointer; min-height: 38px; padding: 5px 8px; border-radius: 10px;
+  color: var(--text-2); font-weight: 600; text-align: center; font-size: 14px;
+}
+.setup-choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.setup-choice label:has(:checked) { color: var(--accent-strong); background: var(--surface); box-shadow: var(--shadow); }
+.setup-choice label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.setup-install .setup-choice { display: flex; margin-bottom: 12px; }
+.setup-install, .setup-commands { min-width: 0; }
+.setup-commands { border-radius: 16px; border: 1px solid #363646; background: #171721; color: #ecebf6; overflow: hidden; }
+.setup-command { padding: 6px 16px 15px; }
+.setup-command + .setup-command { border-top: 1px solid #343442; }
+.setup-command-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.setup-command-head h3 { color: #b7b2ff; font-size: 14px; letter-spacing: 0; }
+.setup-command pre { margin: 0; color: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.setup-command code { font-size: inherit; }
+.setup-copy { display: grid; place-items: center; width: 40px; height: 40px; margin-right: -9px; color: #c5c5d2; border-radius: 10px; }
+.setup-copy svg { width: 17px; height: 17px; }
+.setup-copy:hover, .setup-copy:focus-visible { color: white; background: #343442; }
+.setup-copy[aria-label="Copied"] { color: #79dfa0; }
+.setup-requirement { display: flex; align-items: center; gap: 6px; margin: 12px 0 0 3px; font-size: 13px; color: var(--text-2); }
+.setup-requirement svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 440px) {
+  .setup-install .setup-choice label { flex: auto; min-width: 0; padding: 4px 3px; font-size: 13px; }
+  .setup-command { padding-inline: 12px; }
+  .setup-command pre { font-size: 12px; }
+}

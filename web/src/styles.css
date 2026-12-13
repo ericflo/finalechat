@@ -673,19 +673,14 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .device-row .meta { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .device-row .meta.bad { color: var(--red); }
 
-.token-secret { background: var(--code-bg); color: var(--code-text); padding: 12px 14px; border-radius: 12px; font-family: var(--mono); font-size: 13.5px; word-break: break-all; position: relative; }
 .snippet-wrap { position: relative; margin-top: 8px; }
 .snippet { margin: 0; background: var(--code-bg); color: var(--code-text); padding: 12px 44px 12px 14px; border-radius: 12px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; white-space: pre; overflow-x: auto; -webkit-overflow-scrolling: touch; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), rgba(0,0,0,0.25)); mask-image: linear-gradient(to right, #000 calc(100% - 44px), rgba(0,0,0,0.25)); }
-.snippet-wrap .copy, .token-secret .copy { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #cfcfe0; background: rgba(255,255,255,0.12); }
-.snippet-wrap .copy svg, .token-secret .copy svg { width: 16px; height: 16px; }
+.snippet-wrap .copy { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #cfcfe0; background: rgba(255,255,255,0.12); }
+.snippet-wrap .copy svg { width: 16px; height: 16px; }
 .snippet-title { font-size: 13px; font-weight: 600; color: var(--text-2); margin-top: 14px; }
 .callout { padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); color: var(--text); font-size: 14px; line-height: 1.45; }
 .callout.accent { background: var(--accent-soft); }
 .callout.green { background: var(--green-soft); }
-.token-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); }
-.token-row:first-child { border-top: 0; }
-.token-row .name { font-weight: 600; }
-.token-row .meta { font-size: 13px; color: var(--text-2); font-family: var(--mono); }
 
 /* Overlays ---------------------------------------------------------------- */
 .toast-host { position: fixed; left: 0; right: 0; bottom: calc(var(--composer-h, 0px) + 14px + var(--sab)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 100; pointer-events: none; padding: 0 16px; }

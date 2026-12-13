@@ -1,0 +1,48 @@
+.agents-page, .agents-page .topbar-inner { max-width: 1060px; }
+.agent-setup { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 14px; }
+.agent-setup .card { margin: 0; padding: clamp(15px, 3vw, 22px); border-radius: 18px; }
+.agent-setup h2 { font-size: 20px; letter-spacing: -0.025em; }
+.agent-hint { color: var(--text-2); font-size: 14px; margin: 6px 0 16px; line-height: 1.5; }
+.agent-setup a { font-weight: 600; color: var(--accent-strong); }
+.agent-next { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--border); font-size: 14px; color: var(--text-2); }
+.agent-next a { display: inline-block; }
+.agent-setup .agent-manual { padding-block: 0; }
+.agent-manual summary { display: flex; align-items: center; gap: 8px; min-height: 56px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.agent-manual summary::-webkit-details-marker { display: none; }
+.agent-manual summary svg { width: 18px; height: 18px; color: var(--accent); flex-shrink: 0; }
+.agent-manual[open] summary svg { transform: rotate(90deg); }
+.agent-guides { display: flex; gap: 10px 20px; flex-wrap: wrap; font-size: 14px; padding: 16px 0; }
+
+.token-header, .token-error, .token-actions { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.token-header .btn { color: var(--accent-strong); background: var(--accent-soft); border-color: transparent; min-height: 40px; }
+.token-error, .token-manager .skeleton { margin-top: 16px; }
+.token-manager .skeleton { height: 48px; }
+.token-actions .btn { flex: 1; padding-inline: 12px; }
+.token-manager label { color: var(--text); }
+.token-manager input { width: 100%; }
+.token-manager input:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
+.token-receipt { margin-top: 10px; }
+.token-receipt h3 { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--green-text); scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.token-receipt h3 svg { width: 16px; height: 16px; }
+.token-receipt p { margin: 5px 0 12px; color: var(--text-2); font-size: 14px; }
+.token-value {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 4px 6px 4px 14px; margin-bottom: 12px; background: var(--surface-2); border-radius: 12px; border: 1px solid var(--border-strong);
+}
+.token-value code { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; user-select: all; }
+.token-value button { color: var(--accent-strong); font-weight: 600; font-size: 14px; min-height: 42px; padding: 0 6px; }
+.token-list { margin-top: 14px; }
+.token-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.token-row:last-child { padding-bottom: 0; }
+.token-row .name { font-weight: 600; overflow-wrap: anywhere; }
+.token-row .meta { margin-top: 2px; font-size: 13px; color: var(--text-2); font-family: var(--mono); }
+.token-row .icon-btn:hover { background: var(--red-soft); color: var(--red); }
+.token-row svg { width: 19px; height: 19px; }
+.token-more { width: 100%; border-top: 1px solid var(--border); min-height: 44px; color: var(--accent-strong); font-size: 14px; font-weight: 600; }
+@media (min-width: 780px) {
+  .agent-setup { grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr); grid-template-rows: auto 1fr; gap: 20px; padding-top: 24px; }
+  .agent-install { grid-area: 1 / 2 / 3 / 3; }
+}
+@media (max-width: 370px) {
+  .token-actions .btn { padding-inline: 8px; font-size: 14px; gap: 5px; }
+}

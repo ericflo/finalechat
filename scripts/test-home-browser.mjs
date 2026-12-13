@@ -110,7 +110,7 @@ try {
     if (name === 'phone') {
       for (const w of [320, 360, 370, 415, 516, 700, 760, 960, 1024]) {
         await page.setViewportSize({ width: w, height });
-        const overflow = await page.locator('.home-nav, .home-phone, .home-term-body, .home-command pre, .home-choice, .home-setup, .home-examples, .home-choice label').evaluateAll(elements =>
+        const overflow = await page.locator('.home-nav, .home-phone, .home-term-body, .setup-command pre, .setup-choice, .home-setup, .home-examples, .setup-choice label').evaluateAll(elements =>
           elements.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className));
         assert.deepEqual(overflow, [], 'layout at ' + w);
       }

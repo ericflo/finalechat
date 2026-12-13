@@ -74,13 +74,23 @@ export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChang
   );
 }
 
-export function CopyButton({ text, className = "copy", label = "Copy" }: { text: string; className?: string; label?: string }) {
-  const [done, setDone] = useState(false);
+export function CopyButton({ text, className = "copy", label = "Copy", showLabel = false }: { text: string; className?: string; label?: string; showLabel?: boolean }) {
+  const [copiedAt, setCopiedAt] = useState<number | null>(null);
+  const done = copiedAt !== null;
   useEffect(() => {
-    if (!done) return;
-    const t = setTimeout(() => setDone(false), 1600);
-    return () => clearTimeout(t);
-  }, [done]);
+    if (copiedAt === null) return;
+    // A second copy replaces the clipboard, even while the first check
+    // mark is still visible. Never broadcast the copied contents.
+    const reset = () => setCopiedAt(null);
+    const timer = setTimeout(reset, 1600);
+    window.addEventListener("copy", reset);
+    window.addEventListener("finalechat:copied", reset);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("copy", reset);
+      window.removeEventListener("finalechat:copied", reset);
+    };
+  }, [copiedAt]);
   return (
     <button
       type="button"
@@ -90,13 +100,15 @@ export function CopyButton({ text, className = "copy", label = "Copy" }: { text:
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
-          setDone(true);
+          window.dispatchEvent(new Event("finalechat:copied"));
+          setCopiedAt(Date.now());
         } catch {
           toast("Could not copy. Select the text to copy it manually.", "error");
         }
       }}
     >
       {done ? <IconCheck /> : <IconCopy />}
+      {showLabel && (done ? "Copied" : label)}
     </button>
   );
 }

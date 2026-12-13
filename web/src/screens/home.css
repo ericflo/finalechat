@@ -174,38 +174,11 @@
 }
 .home-steps p { margin-top: 4px; line-height: 1.5; color: var(--text-2); font-size: 15px; }
 .home-steps a, .home-examples a { font-weight: 600; color: var(--accent-strong); }
-.home-choice { display: inline-flex; gap: 3px; padding: 4px; border-radius: 14px; background: var(--border); }
-.home-choice label {
-  flex: 1; display: flex; align-items: center; justify-content: center; position: relative;
-  cursor: pointer; min-height: 38px; padding: 5px 8px; border-radius: 10px;
-  color: var(--text-2); font-weight: 600; text-align: center; font-size: 14px;
-}
-.home-choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
-.home-choice label:has(:checked) { color: var(--accent-strong); background: var(--surface); box-shadow: var(--shadow); }
-.home-choice label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-.home-install .home-choice { display: flex; margin-bottom: 12px; }
-.home-install, .home-commands { min-width: 0; }
-.home-commands { border-radius: 16px; border: 1px solid #363646; background: #171721; color: #ecebf6; overflow: hidden; }
-.home-command { padding: 6px 16px 15px; }
-.home-command + .home-command { border-top: 1px solid #343442; }
-.home-command-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.home-command-head h3 { color: #b7b2ff; font-size: 14px; letter-spacing: 0; }
-.home-command pre { margin: 0; color: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.home-command code { font-size: inherit; }
-.home-copy { display: grid; place-items: center; width: 40px; height: 40px; margin-right: -9px; color: #c5c5d2; border-radius: 10px; }
-.home-copy svg { width: 17px; height: 17px; }
-.home-copy:hover, .home-copy:focus-visible { color: white; background: #343442; }
-.home-copy[aria-label="Copied"] { color: #79dfa0; }
-.home-requirement { display: flex; align-items: center; gap: 6px; margin: 12px 0 0 3px; font-size: 13px; color: var(--text-2); }
-.home-requirement svg { width: 16px; height: 16px; flex: none; }
-.home-examples .home-choice { margin: 20px 0 4px; }
-.home-examples .home-choice label { flex: none; min-width: 84px; }
+.home-examples .setup-choice { margin: 20px 0 4px; }
+.home-examples .setup-choice label { flex: none; min-width: 84px; }
 .home-examples .home-sub { overflow-wrap: anywhere; }
 .home-doc-links { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 14px; }
 @media (max-width: 440px) {
-  .home-install .home-choice label { flex: auto; min-width: 0; padding: 4px 3px; font-size: 13px; }
-  .home-command { padding-inline: 12px; }
-  .home-command pre { font-size: 12px; }
   .home-steps { gap: 16px; margin-top: 20px; }
   .home-steps p { font-size: 14px; }
 }

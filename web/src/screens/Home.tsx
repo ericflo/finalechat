@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { CopyButton, Link } from "../components/Common";
+import { Link } from "../components/Common";
+import { Choices, ExampleCommands, INTEGRATIONS, InstallCommands, type Agent } from "../components/AgentSetup";
 import { ExplainerVideo } from "../components/ExplainerVideo";
 import { IconCheck, IconRefresh, IconTerminal } from "../components/Icons";
 import { useStore } from "../lib/store";
@@ -148,66 +149,10 @@ function Demo() {
   );
 }
 
-/** The page a signed-out visitor lands on, and /homepage for anyone. */
-const INTEGRATIONS = {
-  "Claude Code": {
-    command: "claude-code",
-    detail: "Start a new Claude Code session. Its prompts, replies, questions and activity appear in one thread.",
-  },
-  Codex: {
-    command: "codex",
-    detail: "Start a new Codex session and ask it to send you a message with the Finalechat MCP tools.",
-  },
-  Antigravity: {
-    command: "antigravity",
-    detail: "Start a new Antigravity CLI session. Follow its tool activity and answer questions from your phone.",
-  },
-};
-
-type Agent = keyof typeof INTEGRATIONS;
-const agents = Object.keys(INTEGRATIONS) as Agent[];
 const formats = ["CLI", "cURL"] as const;
-
-function Choices<T extends string>({ label, values, value, onChange }: { label: string; values: readonly T[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="home-choice" role="radiogroup" aria-label={label}>
-      {values.map(v => (
-        <label key={v}>
-          <input type="radio" name={label} checked={v === value} onChange={() => onChange(v)} />
-          {v}
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function Command({ label, code }: { label: string; code: string }) {
-  return (
-    <div className="home-command">
-      <div className="home-command-head">
-        <h3>{label}</h3>
-        <CopyButton key={code} text={code} label={`Copy command for ${label}`} className="home-copy" />
-      </div>
-      <pre><code>{code}</code></pre>
-    </div>
-  );
-}
-
-/** Keep ordinary origins readable, and quote shell metacharacters on custom hosts. */
-function shellOrigin() {
-  const { origin } = window.location;
-  return /^[a-z0-9:./-]+$/i.test(origin) ? origin : "'" + origin.replaceAll("'", "'\\''") + "'";
-}
 
 function QuickStart({ signedIn, canRegister }: { signedIn: boolean; canRegister: boolean }) {
   const [agent, setAgent] = useState<Agent>("Claude Code");
-  const integration = INTEGRATIONS[agent];
-  const origin = shellOrigin();
-  // On a private instance both the installer and the saved login must use
-  // this server. Never put a token in the command or the clipboard.
-  const custom = origin !== "https://www.finalechat.com";
-  const install = `curl -fsSL ${origin}/install.sh | ${custom ? `FINALECHAT_URL=${origin} ` : ""}sh`;
-  const login = custom ? `finalechat --url ${origin} login` : "finalechat login";
   return (
     <section className="home-wrap home-section" id="setup" tabIndex={-1} aria-labelledby="home-setup">
       <div className="home-setup home-split">
@@ -227,19 +172,11 @@ function QuickStart({ signedIn, canRegister }: { signedIn: boolean; canRegister:
             </li>
             <li aria-live="polite">
               <h3>Open your inbox</h3>
-              <p>{integration.detail}</p>
+              <p>{INTEGRATIONS[agent].detail}</p>
             </li>
           </ol>
         </div>
-        <div className="home-install">
-          <Choices label="Choose an agent" values={agents} value={agent} onChange={setAgent} />
-          <div className="home-commands">
-            <Command label="Install the CLI" code={install} />
-            <Command label="Sign in" code={login} />
-            <Command label={`Connect ${agent}`} code={`finalechat install ${integration.command}`} />
-          </div>
-          <p className="home-requirement"><IconTerminal aria-hidden="true" /> Python 3.9 or newer · Standard library only</p>
-        </div>
+        <InstallCommands agent={agent} onChange={setAgent} />
       </div>
     </section>
   );
@@ -248,14 +185,6 @@ function QuickStart({ signedIn, canRegister }: { signedIn: boolean; canRegister:
 function Examples() {
   const [format, setFormat] = useState<typeof formats[number]>("CLI");
   const cli = format === "CLI";
-  const base = window.location.origin.replaceAll("'", "'\\''") + "/api/v1/threads/ext:quickstart";
-  const curl = (path: string, data?: object) => [
-    `curl -fsS '${base}/${path}'`,
-    '-H "Authorization: Bearer $FINALECHAT_TOKEN"',
-    ...(data ? ["-H 'Content-Type: application/json'", `-d '${JSON.stringify(data)}'`] : []),
-  ].join(" \\\n  ");
-  const message = "The preview is ready.";
-  const prompt = "Which layout should I check first?";
   return (
     <section className="home-wrap home-section home-split home-examples" aria-labelledby="home-calls">
       <div>
@@ -265,15 +194,12 @@ function Examples() {
         <p className="home-sub" aria-live="polite">{cli ? <>Run these after signing in with the <Link href="#setup">command-line tool</Link>.</> : <>Set <code>FINALECHAT_TOKEN</code> in your environment before running these requests.</>}</p>
         <div className="home-doc-links"><Link href="/agents">Agent guide →</Link><Link href="/api/">API reference →</Link></div>
       </div>
-      <div className="home-commands">
-        <Command label="Post a message" code={cli ? `finalechat say -t ext:quickstart "${message}"` : curl("messages", { body: message })} />
-        <Command label="Ask a question and wait" code={cli ? `finalechat ask -t ext:quickstart "${prompt}" -o Phone -o Desktop --wait 600` : curl("questions?wait=600", { prompt, options: [{ label: "Phone" }, { label: "Desktop" }] })} />
-        <Command label="Wait for your next reply" code={cli ? "finalechat wait -t ext:quickstart --timeout 600" : curl("messages?sender=user&wait=600")} />
-      </div>
+      <ExampleCommands cli={cli} />
     </section>
   );
 }
 
+/** The page a signed-out visitor lands on, and /homepage for anyone. */
 export function HomeScreen() {
   const user = useStore((s) => s.user);
   const signup = useStore((s) => s.signup);
