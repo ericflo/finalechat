@@ -68,6 +68,19 @@ try {
     assert.equal(await field.inputValue(), quoted + sample);
     assert.equal(await field.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), 'Inbox');
     await capture('write');
+    const format = async label => {
+      const button = sheet.getByRole('button', { name: label, exact: true });
+      if (name === 'desktop') await button.click();
+      else await button.tap();
+      assert.ok(await field.evaluate(el => el === document.activeElement), 'lost editor focus');
+    };
+    await format('Bold');
+    assert.ok((await field.inputValue()).includes('## **Inbox** polish'));
+    assert.equal(await field.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), 'Inbox');
+    await field.press('Control+b');
+    assert.equal(await field.inputValue(), quoted + sample);
+    assert.equal(await sheet.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, 'formatting overflow');
+
     if (width < 760) {
       // Hidden preview controls must not break the sheet's tab loop.
       await field.press('Tab');
@@ -101,6 +114,18 @@ try {
     });
     assert.equal(await composer.inputValue(), sample + '\nThanks');
     await page.getByRole('button', { name: 'Expand reply' }).click();
+    await field.fill('Check mobile\nCheck tablet');
+    await field.selectText();
+    await format('Bulleted list');
+    assert.equal(await field.inputValue(), '- Check mobile\n- Check tablet');
+    await format('Bulleted list');
+    assert.equal(await field.inputValue(), 'Check mobile\nCheck tablet');
+    await format('Code block');
+    assert.equal(await field.inputValue(), '```\nCheck mobile\nCheck tablet\n```');
+    await format('Code block');
+    assert.equal(await field.inputValue(), 'Check mobile\nCheck tablet');
+    await field.press('Control+z');
+    assert.equal(await field.inputValue(), '```\nCheck mobile\nCheck tablet\n```', 'Undo missed a toolbar change');
     await field.fill('A new start');
     await field.press('Escape');
     await sheet.waitFor({ state: 'detached' });
