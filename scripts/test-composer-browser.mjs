@@ -8,7 +8,7 @@ import { createServer } from '../web/node_modules/vite/dist/node/index.js';
 import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { chromium } = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
 const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-composer';
 await mkdir(shots, { recursive: true });
 
@@ -24,7 +24,8 @@ const thread = (id, meta) => ({
 const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
 await server.listen();
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');
-const browser = await chromium.launch({ headless: true });
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 const errors = [];
 try {
   for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1280, 900]]) {
@@ -32,6 +33,8 @@ try {
     const messages = [
       { id: 'a', thread_id: 'work', sender: 'agent', body: 'The new ranking is ready to try. Results now favor exact matches.', format: 'text', meta: {}, created_at: ago(10) },
       { id: 'b', thread_id: 'work', sender: 'user', body: 'Does it work with short queries?', format: 'text', meta: {}, created_at: ago(8) },
+      { id: 'f', thread_id: 'work', sender: 'agent', body: '', format: 'text', meta: {}, created_at: ago(7),
+        attachments: [{ id: 'log', kind: 'file', size: 23450, filename: 'search_results.csv', url: '/api/v1/attachments/log' }] },
       { id: 'c', thread_id: 'work', sender: 'agent', body: '**All 42 tests passed.**\n\nThe two-letter queries now return results in 30 ms.', format: 'markdown', meta: {}, created_at: ago(6) },
     ];
     const sent = [];
@@ -63,7 +66,7 @@ try {
         sent.push(body);
         if (sent.length === 1) await delay;
         if (fail) return json({ error: { message: 'Could not deliver', code: 'busy' } }, 503);
-        const message = { ...messages[1], id: 'sent' + sent.length, body: body.body, created_at: now() };
+        const message = { ...messages[1], format: 'markdown', id: 'sent' + sent.length, body: body.body, created_at: now() };
         return json({ message, thread: threads.work, created: true }, 201);
       }
       if (m) return json({ messages, has_more: false });
@@ -76,6 +79,26 @@ try {
     const retry = page.getByRole('button', { name: 'Retry', exact: true });
     await page.locator('#message-c').waitFor();
     const add = file => page.locator('.composer input[type=file]').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(file) });
+    const reply = id => page.locator('#message-' + id).getByRole('button', { name: 'Reply to message' });
+    const quote = page.locator('#quoted-text');
+    const remove = page.getByRole('button', { name: 'Remove quote' });
+    assert.equal(await page.locator('#message-b .message-action.labeled').count(), 0);
+    await reply('c').click();
+    assert.equal(await quote.innerText(), 'All 42 tests passed.');
+    assert.equal(await input.inputValue(), '');
+    assert.ok(await send.isDisabled(), 'a quote alone should not enable Send');
+    await input.fill('  Keep my draft');
+    await reply('f').click();
+    assert.equal(await quote.innerText(), 'search_results.csv');
+    await remove.click();
+    assert.equal(await input.inputValue(), '  Keep my draft');
+    assert.ok(await input.evaluate(el => document.activeElement === el));
+    await reply('c').click();
+    await page.getByRole('button', { name: 'Edit quote' }).click();
+    assert.equal(await input.inputValue(), '> All 42 tests passed.\n\n  Keep my draft');
+    await page.waitForFunction(() => document.querySelector('.composer textarea').selectionStart === 2);
+    await page.keyboard.insertText('All checks passed');
+    assert.equal(await input.inputValue(), '> All checks passed\n\n  Keep my draft');
     await input.fill('First message');
     await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true, ctrlKey: true });
     await add('first.txt');
@@ -123,17 +146,45 @@ try {
     assert.equal(sent[5].meta['eagent.route'], 'eagent');
     assert.equal(await input.inputValue(), '');
 
-    // Backgrounding before the debounce fires must keep exactly this text.
-    await input.fill('Unsent follow-up');
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    assert.equal(await page.evaluate(() => localStorage.getItem('fc.draft.work')), 'Unsent follow-up');
+    // Only selected text from this message is quoted and the outgoing
+    // Markdown stays compatible with agents that read the message body.
+    await page.emulateMedia({ colorScheme: name === 'tablet' ? 'dark' : 'light' });
     await page.reload();
     await page.locator('#message-c').waitFor();
-    assert.equal(await input.inputValue(), 'Unsent follow-up');
+    const selected = 'The two-letter queries now return results in 30 ms.';
+    await page.locator('#message-c .body p').last().evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await reply('c').click();
+    assert.equal(await quote.innerText(), selected);
+    await input.fill('How fast were they before?');
+    await page.screenshot({ path: `${shots}/${name}-quoted-reply.png` });
+    console.log(`${shots}/${name}-quoted-reply.png`);
+    await send.click();
+    await page.locator('#message-sent7').waitFor();
+    assert.equal(sent[6].body, `> ${selected}\n\nHow fast were they before?`);
+    assert.equal(await page.locator('#message-sent7 blockquote').innerText(), selected);
+    assert.equal(await quote.count(), 0);
+    await page.screenshot({ path: `${shots}/${name}-sent-reply.png` });
+    console.log(`${shots}/${name}-sent-reply.png`);
+
+    // Backgrounding before the debounce fires must keep exactly this text.
+    await reply('f').click();
+    await input.fill('Unsent follow-up');
+    const saved = '> search_results.csv\n\nUnsent follow-up';
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    assert.equal(await page.evaluate(() => localStorage.getItem('fc.draft.work')), saved);
+    await page.reload();
+    await page.locator('#message-c').waitFor();
+    assert.equal(await input.inputValue(), saved);
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS composer delays, uploads, retries, recipients and saved drafts');
+  console.log('PASS composer quotes, delays, uploads, retries, recipients and saved drafts');
 } finally {
   await browser.close();
   await server.close();

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Linkified, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBranch, IconChevron, IconClock, IconCoins, IconCopy, IconCpu, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSend, IconServer, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBranch, IconChevron, IconClock, IconClose, IconCoins, IconCopy, IconCpu, IconDown, IconEdit, IconFolder, IconMore, IconReply, IconSend, IconServer, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { api } from "../lib/api";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -80,7 +80,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const relayName = relay ? relayAgent(relay) : "";
   // Who runs the session and relays to that agent, by the thread's own name for it.
   const host = relayHost(thread);
-  // Lets a report's Reply quote it into the composer.
+  // Reply inserts a quote without losing the current draft.
   const composer = useRef<ComposerHandle | null>(null);
 
   useEffect(() => {
@@ -849,12 +849,45 @@ function leadLine(body: string): string {
   for (const raw of body.split("\n")) {
     const line = raw
       .replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, "")
-      .replace(/[*_`]+/g, "")
+      .replace(/[*`]+/g, "")
+      .replace(/^(_{1,3})(.+)\1$/, "$2")
       .replace(/\s+/g, " ")
       .trim();
     if (line && !/^(`{3,}|~{3,})/.test(raw.trim())) return line;
   }
   return "";
+}
+
+/** Quote the selected passage only when both ends are inside this message.
+ * Otherwise use the rendered lead line, keeping identifiers and filenames intact. */
+function ReplyButton({ onReply, fallback, label }: { onReply: (quote: string) => void; fallback: string; label: string }) {
+  const reply = (button: HTMLButtonElement) => {
+    const body = button.closest(".msg")?.querySelector<HTMLElement>(".body");
+    const selection = window.getSelection();
+    const selected = body && selection && body.contains(selection.anchorNode) && body.contains(selection.focusNode)
+      ? selection.toString().trim()
+      : "";
+    // A code block's header contains its language and a Copy control.
+    const first = body?.firstElementChild;
+    const rendered = first?.matches(".code-block") ? first.querySelector("pre")?.innerText : body?.innerText;
+    const source = selected || rendered?.trim().split("\n", 1)[0] || fallback;
+    const chars = Array.from(source.replace(/\s+/g, " ").trim());
+    if (!chars.length) return;
+    if (selected) selection?.removeAllRanges();
+    onReply(chars.length > 120 ? chars.slice(0, 119).join("").trimEnd() + "…" : chars.join(""));
+  };
+  return (
+    <button
+      type="button"
+      className="message-action labeled"
+      aria-label={label}
+      title="Reply to the message or selected text"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => reply(e.currentTarget)}
+    >
+      <IconReply aria-hidden="true" /> Reply
+    </button>
+  );
 }
 
 /** "45s", "4m", "1h 5m". */
@@ -920,11 +953,7 @@ function RelayReportBubble({ m, grouped, showMeta, inspectThread, onReply }: Bub
           </div>
         )}
         <div className="message-actions">
-          {onReply && line && (
-            <button type="button" className="message-action labeled" aria-label={`Reply to ${who}'s report`} title="Reply" onClick={() => onReply(line.length > 120 ? `${line.slice(0, 119).trimEnd()}…` : line)}>
-              <IconReply aria-hidden="true" /> Reply
-            </button>
-          )}
+          {onReply && line && <ReplyButton onReply={onReply} fallback={line} label={`Reply to ${who}'s report`} />}
           <CopyButton text={text} className="message-action" label={part ? `Copy part ${part.part} of ${part.parts}` : "Copy report"} />
           {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
         </div>
@@ -1005,7 +1034,7 @@ function Receipt({ m, status, agent, host, onRetry }: { m: Message; status: Rela
   );
 }
 
-function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry }: BubbleProps) {
+function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt, relayName, hostName, onRetry, onReply }: BubbleProps) {
   const html = useMemo(() => (m.format === "markdown" ? renderMarkdown(m.body) : renderText(m.body)), [m.format, m.body]);
   const kind = typeof m.meta.kind === "string" ? m.meta.kind : "";
   const via = typeof m.meta.via === "string" ? m.meta.via : "";
@@ -1054,6 +1083,9 @@ function TranscriptBubble({ m, grouped, showMeta, inspectThread, onOpen, receipt
         </div>
       )}
       <div className="message-actions">
+        {onReply && m.sender === "agent" && (hasBody || attachments.length > 0) && (
+          <ReplyButton onReply={onReply} fallback={hasBody ? m.body : attachments.map((a) => a.filename).join(", ")} label="Reply to message" />
+        )}
         {hasBody && <CopyButton text={m.body} className="message-action" label="Copy message" />}
         {inspectThread && <InspectMessage message={m} thread={inspectThread} />}
       </div>
@@ -1101,6 +1133,11 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const connection = useStore((s) => s.connection);
   const draft = useStore((s) => s.drafts[threadId] ?? "");
   const [text, setText] = useState(draft);
+  // Keep one complete, editable Markdown draft for storage, retry and send.
+  // Only the prefix inserted by Reply gets a separate preview while composing.
+  const [quote, setQuote] = useState("");
+  const prefix = quote ? `> ${quote}\n\n` : "";
+  const replyText = text.slice(prefix.length);
   const [busy, setBusy] = useState(false);
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -1217,7 +1254,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   };
 
-  useLayoutEffect(resize, []);
+  useLayoutEffect(resize, [quote]);
 
   const update = (value: string) => {
     revision.current++;
@@ -1228,19 +1265,21 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     draftTimer.current = window.setTimeout(flushDraft, 300);
   };
 
-  // Reply to a report: its line goes in as a quote, ahead of anything typed.
-  useEffect(() => {
+  // Focus during the user gesture so mobile keyboards open. Move the
+  // caret after React commits the new textarea value.
+  const focusReply = (start?: number, end?: number) => {
+    ref.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (el && document.activeElement === el) el.setSelectionRange(start ?? el.value.length, end ?? el.value.length);
+    });
+  };
+  useLayoutEffect(() => {
     handle.current = {
       quote: (line) => {
-        const next = `> ${line}\n\n${textNow.current.replace(/^\s+/, "")}`;
-        update(next);
-        requestAnimationFrame(() => {
-          const el = ref.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(next.length, next.length);
-          resize();
-        });
+        setQuote(line);
+        update(`> ${line}\n\n${replyText}`);
+        focusReply();
       },
     };
     return () => {
@@ -1289,7 +1328,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const uploading = uploads.some((u) => !u.attachment && !u.error);
   const ready = uploads.filter((u) => u.attachment);
   const offline = connection === "offline";
-  const canSend = !busy && !uploading && (text.trim().length > 0 || ready.length > 0);
+  const canSend = !busy && !uploading && (replyText.trim().length > 0 || ready.length > 0);
 
   const send = async (delivery?: EagentDelivery, retryKey?: string) => {
     const body = text.trim();
@@ -1320,6 +1359,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         setRoute((current) => current === route ? null : current);
         textNow.current = "";
         setText("");
+        setQuote("");
         if (getState().drafts[threadId] === text) setDraft(threadId, "");
         requestAnimationFrame(resize);
       }
@@ -1374,6 +1414,18 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         addFiles(e.dataTransfer.files);
       }}
     >
+      {quote && (
+        <div className="reply-preview" role="group" aria-label="Quoted message">
+          <IconReply aria-hidden="true" />
+          <span id="quoted-text" role="status">{quote}</span>
+          <button type="button" aria-label="Edit quote" title="Edit quote" onClick={() => { setQuote(""); focusReply(2, 2 + quote.length); }}>
+            <IconEdit aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Remove quote" title="Remove quote" onClick={() => { setQuote(""); update(replyText); focusReply(); }}>
+            <IconClose aria-hidden="true" />
+          </button>
+        </div>
+      )}
       <UploadTray items={uploads} onRemove={removeUpload} />
       {ended && <div className="composer-note">This session has ended. Your reply is kept here for the next one.</div>}
       <form
@@ -1429,9 +1481,11 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
             ref={ref}
             rows={1}
             placeholder={offline ? "Offline. Your reply is kept until you're back." : live ? `Message ${toAgent ? agent : host}…` : "Reply to the agent…"}
-            value={text}
+            value={replyText}
+            aria-label="Message"
+            aria-describedby={quote ? "quoted-text" : undefined}
             enterKeyHint={touch ? "enter" : "send"}
-            onChange={(e) => update(e.target.value)}
+            onChange={(e) => update(prefix + e.target.value)}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files ?? []);
               if (files.length > 0) {

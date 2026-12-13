@@ -324,6 +324,8 @@ try {
     assert.ok(!(await parts.nth(2).locator('.report-body').textContent()).includes('part 3 of 3'), 'the marker is not rendered');
     await parts.nth(2).getByRole('button', { name: 'Copy part 3 of 3' }).waitFor();
     await parts.nth(0).getByRole('button', { name: /^Reply to/ }).click();
+    assert.equal(await page.locator('#quoted-text').innerText(), 'Audit of every invoice export since 2024.');
+    await page.getByRole('button', { name: 'Edit quote' }).click();
     assert.match(await page.locator('.composer textarea').inputValue(), /^> Audit of every invoice export since 2024\./);
     await page.locator('.composer textarea').fill('');
     await settle();
