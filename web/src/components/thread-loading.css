@@ -1,0 +1,17 @@
+.thread-loading { display: flex; flex-direction: column; gap: 28px; margin-top: 10px; }
+.loading-message {
+  display: grid; gap: 10px; width: min(76%, 360px); padding: 17px 16px;
+  border-radius: 17px 17px 17px 5px; background: var(--surface); box-shadow: var(--shadow);
+}
+.loading-message:nth-child(even) {
+  align-self: flex-end; width: min(61%, 280px);
+  border-radius: 17px 17px 5px 17px; background: var(--accent-soft);
+}
+.loading-message .skeleton { height: 10px; background-color: var(--surface-2); }
+.loading-message .skeleton:last-child:not(:first-child) { width: 64%; }
+.loading-message:nth-child(even) .skeleton { opacity: .6; }
+.thread-recovery svg { flex: none; }
+.thread-recovery .btn { margin-top: 16px; }
+.thread-refresh.status-strip { min-height: 44px; gap: 10px; }
+.thread-refresh.checking { color: var(--accent-strong); background: var(--accent-soft); }
+.thread-refresh .spinner { height: 15px; width: 15px; }

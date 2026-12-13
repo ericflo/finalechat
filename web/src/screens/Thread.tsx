@@ -9,11 +9,12 @@ import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconFolder, IconMaximize, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconFolder, IconMaximize, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
 import { QuestionCard } from "../components/QuestionCard";
+import { ThreadLoading, ThreadRecovery, ThreadRefresh } from "../components/ThreadLoading";
 import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
@@ -157,12 +158,11 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     // the newest page would throw away the reader's earlier pages, even
     // while following a saved message in this same thread.
     if (catchUp) {
-      void refreshThread(id);
+      void refreshThread(id).then(setLoad);
       return () => setCurrentThread(null);
     }
     setLoad(null);
     initialised.current = null;
-    previousItems.current = [];
     setUnseen(null);
     setAtBottom(true);
     atBottomRef.current = true;
@@ -173,8 +173,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
   const retry = useCallback(() => {
     setLoad(null);
-    void loadThread(id).then(setLoad);
-  }, [id]);
+    void (loaded ? refreshThread(id) : loadThread(id)).then(setLoad);
+  }, [id, loaded]);
 
   // Mark as read when viewing and new agent messages arrive while visible.
   useEffect(() => {
@@ -237,6 +237,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
+  const cachedTop = useRef<number | null>(null);
   const onScroll = useCallback(() => {
     const el = document.scrollingElement;
     // A sheet pins the body; the scroll it causes is not the reader moving.
@@ -249,7 +250,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     atBottomRef.current = nearBottom;
     setAtBottom(nearBottom);
     if (nearBottom) setUnseen(null);
-  }, []);
+    // If the reader starts browsing a cached transcript during a slow
+    // refresh, incoming rows should use the same controls as live updates.
+    if (loaded && !boundary) {
+      cachedTop.current = nearBottom ? null : el.scrollTop;
+      if (!nearBottom) initialised.current = id;
+    }
+  }, [id, loaded, boundary]);
 
   // Scroll management: stick to the bottom for appended items, hold the
   // anchor for prepended history, and never move on a shrink. A send always
@@ -258,6 +265,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     if (!loaded) return;
     const el = document.scrollingElement;
     const head = messages?.[0]?.id ?? null;
+    // Removing the temporary refresh strip moves both the header edge
+    // and transcript up. Keep their relative offset even if the browser
+    // would anchor the text to its previous screen pixel.
+    if (boundary && cachedTop.current !== null) {
+      if (!sheetsOpen) window.scrollTo({ top: cachedTop.current, behavior: "instant" });
+      cachedTop.current = null;
+    }
     const before = previousItems.current;
     previousItems.current = items;
     if (initialised.current !== id) {
@@ -474,6 +488,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             <button type="button" className="icon-btn" aria-label="Thread options" onClick={() => setMenu(true)}><IconMore /></button>
           </>
         }
+        status={loaded && !boundary ? <ThreadRefresh failed={load === "error"} retry={retry} /> : undefined}
         below={finding ? (
           <ThreadSearch items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
         ) : thread ? (
@@ -511,25 +526,9 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             {loadingOlder ? "Loading…" : "Load earlier messages"}
           </button>
         )}
-        {!loaded && !error && (
-          <>
-            <div className="skeleton" style={{ height: 60, width: "70%" }} />
-            <div className="skeleton" style={{ height: 40, width: "45%", alignSelf: "flex-end" }} />
-            <div className="skeleton" style={{ height: 90, width: "80%" }} />
-          </>
-        )}
-        {!loaded && error && (
-          <div className="empty">
-            <div className="glyph warn">
-              <IconAlert />
-            </div>
-            <h2>Couldn't load this thread</h2>
-            <p>{error}</p>
-            <button type="button" className="btn primary" style={{ marginTop: 14 }} onClick={retry}>
-              Try again
-            </button>
-          </div>
-        )}
+        {!loaded && (load === "error" && error
+          ? <ThreadRecovery error={error} retry={retry} />
+          : <ThreadLoading />)}
         {loaded && items.length === 0 && (
           <div className="empty">
             <h2>Nothing here yet</h2>

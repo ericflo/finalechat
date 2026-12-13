@@ -61,7 +61,7 @@ function BackButton({ to, onHold }: { to: string; onHold?: () => void }) {
   );
 }
 
-export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below }: { title: ReactNode; subtitle?: ReactNode; backTo?: string; onBackHold?: () => void; right?: ReactNode; big?: boolean; below?: ReactNode }) {
+export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below, status }: { title: ReactNode; subtitle?: ReactNode; backTo?: string; onBackHold?: () => void; right?: ReactNode; big?: boolean; below?: ReactNode; status?: ReactNode }) {
   const showBack = !!backTo;
   const ref = useRef<HTMLElement>(null);
   // Anything that scrolls into view (the "New" divider, a highlighted
@@ -86,7 +86,7 @@ export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below 
         {right}
       </div>
       {below}
-      <ConnectionStrip />
+      {status ?? <ConnectionStrip />}
     </header>
   );
 }

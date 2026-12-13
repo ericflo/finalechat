@@ -755,11 +755,10 @@ export async function loadThread(id: string): Promise<ThreadLoad> {
 }
 
 /** Brings an open thread up to date without discarding what is loaded. */
-export async function refreshThread(id: string): Promise<void> {
+export async function refreshThread(id: string): Promise<ThreadLoad> {
   const current = state.messages[id];
   if (!current || !state.threadLoaded[id]) {
-    await loadThread(id);
-    return;
+    return loadThread(id);
   }
   const last = current[current.length - 1];
   const source = rest();
@@ -770,12 +769,11 @@ export async function refreshThread(id: string): Promise<void> {
       api.listThreadQuestions(id),
       last ? api.listMessages(id, { after: last.id, limit: 200 }) : api.listMessages(id, { limit: 100 }),
     ]);
-    if (source.session !== session || visit !== currentVisit) return;
+    if (source.session !== session || visit !== currentVisit) return "error";
     for (const message of newer.messages) if (message.deleted) removeMessage(id, message.id);
     if (newer.has_more && last) {
       // Too much happened; start over from the newest page.
-      await loadThread(id);
-      return;
+      return loadThread(id);
     }
     set((s) => {
       const list = s.messages[id] ?? [];
@@ -797,13 +795,16 @@ export async function refreshThread(id: string): Promise<void> {
         readBoundary: readBoundary(s, thread.thread),
       };
     });
+    return "ok";
   } catch (err) {
-    if (source.session !== session || visit !== currentVisit) return;
+    if (source.session !== session || visit !== currentVisit) return "error";
     if (err instanceof APIError && err.status === 404) {
       set((s) => ({ threadError: { ...s.threadError, [id]: "gone" } }));
       forgetThread(id);
+      return "missing";
     }
-    // Transport errors: the stream reconnect will try again.
+    // The stream reconnect will try again, or the reader can retry now.
+    return "error";
   }
 }
 
