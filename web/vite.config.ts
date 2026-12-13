@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { execSync } from "node:child_process";
 
 function buildId(): string {
@@ -19,11 +20,19 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      // Identify the installed shell even offline. Embedding the release
+      // stamp in application JS would change its URL on every deployment.
+      name: "finalechat-client-version",
+      transformIndexHtml() {
+        return [{ tag: "meta", attrs: { name: "finalechat-version", content: encodeURIComponent(version) } }];
+      },
+    },
+    {
       // The Go module embeds dist/ and Git tracks an empty marker there so a
       // fresh checkout still compiles; emptyOutDir removes it, so restore it.
       name: "finalechat-keep-marker",
-      closeBundle() {
-        writeFileSync("../internal/webassets/dist/.gitkeep", "");
+      writeBundle(options) {
+        if (options.dir) writeFileSync(join(options.dir, ".gitkeep"), "");
       },
     },
   ],
@@ -41,9 +50,14 @@ export default defineConfig({
         sw: "sw/sw.ts",
       },
       output: {
-        // A UI-only release can reuse the browser's immutable React and
-        // markdown dependencies. Keep the app's routes available offline.
-        codeSplitting: { groups: [{ name: "vendor", test: /[\\/]node_modules[\\/]/ }] },
+        // Keep these static imports in the HTML module preloads for
+        // offline installation. UI changes can reuse both stable chunks.
+        codeSplitting: {
+          groups: [
+            { name: "vendor", test: /[\\/]node_modules[\\/]/ },
+            { name: "client", test: /[\\/]src[\\/]lib[\\/]/ },
+          ],
+        },
         entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
         chunkFileNames: "assets/[name]-[hash].js",
         assetFileNames: "assets/[name]-[hash][extname]",

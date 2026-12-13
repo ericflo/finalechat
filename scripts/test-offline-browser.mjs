@@ -87,6 +87,10 @@ try {
     await page.reload();
     await item.first().waitFor();
     await page.getByRole('button', { name: 'Showing saved inbox Retry' }).waitFor();
+    assert.ok(await page.evaluate(async () => {
+      const stamp = document.querySelector('meta[name="finalechat-version"]')?.content;
+      return stamp && (await caches.keys()).includes('fc-shell-' + decodeURIComponent(stamp));
+    }), 'the offline HTML should still identify the installed release');
     assert.equal(await page.locator('.inbox-welcome, .inbox-tip').count(), 0);
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(17, 17, 20)');
     assert.ok(await page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')]

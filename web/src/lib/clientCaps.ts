@@ -62,8 +62,8 @@ function readDevice(minSide?: number): string | undefined {
 
 function readApp(): string | undefined {
   try {
-    const version = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
-    return `finalechat-web/${version || "unknown"}`;
+    const stamp = document.querySelector<HTMLMetaElement>('meta[name="finalechat-version"]')?.content;
+    return `finalechat-web/${stamp ? decodeURIComponent(stamp) : "unknown"}`;
   } catch {
     return undefined;
   }

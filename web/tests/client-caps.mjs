@@ -18,6 +18,10 @@ const ALLOWED_KEYS = new Set(["timezone", "locale", "device", "app", "screen", "
 function stubBrowser({ language, mobile, coarse, width, height, timezone, appVersion } = {}) {
   delete globalThis.navigator;
   delete globalThis.window;
+  globalThis.document = {
+    querySelector: selector => selector === 'meta[name="finalechat-version"]' && appVersion
+      ? { content: encodeURIComponent(appVersion) } : null,
+  };
   if (language !== undefined || mobile !== undefined) {
     globalThis.navigator = {};
     if (language !== undefined) {
@@ -52,7 +56,7 @@ function resetEnv(restoreIntl) {
   restoreIntl?.();
   delete globalThis.navigator;
   delete globalThis.window;
-  delete globalThis.__APP_VERSION__;
+  delete globalThis.document;
   mod.resetClientCapsuleForTests();
 }
 
@@ -64,8 +68,7 @@ describe("client capsule", () => {
   });
 
   it("declares the full phone capsule eagent reads", () => {
-    globalThis.__APP_VERSION__ = "9.9.9";
-    restore = stubBrowser({ language: "en-US", mobile: true, coarse: true, width: 390, height: 844, timezone: "America/Los_Angeles" });
+    restore = stubBrowser({ appVersion: "9.9.9", language: "en-US", mobile: true, coarse: true, width: 390, height: 844, timezone: "America/Los_Angeles" });
     const capsule = mod.getClientCapsule();
     assert.deepEqual(capsule, {
       timezone: "America/Los_Angeles",
@@ -78,6 +81,14 @@ describe("client capsule", () => {
     const meta = mod.clientCapsMeta();
     assert.deepEqual(meta, { "eagent.client": capsule });
     for (const key of Object.keys(capsule)) assert.ok(ALLOWED_KEYS.has(key), `unexpected key ${key}`);
+  });
+
+  it("reads the installed version from HTML and tolerates an unstamped development shell", () => {
+    restore = stubBrowser({ appVersion: '1.2 + "preview"', language: "en" });
+    assert.equal(mod.getClientCapsule().app, 'finalechat-web/1.2 + "preview"');
+    resetEnv(restore);
+    restore = stubBrowser({ language: "en" });
+    assert.equal(mod.getClientCapsule().app, "finalechat-web/unknown");
   });
 
   it("reports tablet for large coarse screens", () => {
@@ -127,8 +138,7 @@ describe("client capsule", () => {
   });
 
   it("never sends anything beyond the documented keys", () => {
-    globalThis.__APP_VERSION__ = "1.2.3";
-    restore = stubBrowser({ language: "en-US", mobile: false, coarse: false, width: 800, height: 600, timezone: "UTC" });
+    restore = stubBrowser({ appVersion: "1.2.3", language: "en-US", mobile: false, coarse: false, width: 800, height: 600, timezone: "UTC" });
     const raw = JSON.stringify(mod.clientCapsMeta());
     assert.ok(!raw.includes("userAgent") && !raw.includes("canvas") && !raw.includes("battery"));
     for (const key of Object.keys(mod.getClientCapsule())) assert.ok(ALLOWED_KEYS.has(key));
@@ -158,8 +168,7 @@ describe("api request bodies", () => {
   });
 
   it("sendMessage posts the capsule in meta", async () => {
-    globalThis.__APP_VERSION__ = "9.9.9";
-    restore = stubBrowser({ language: "en-US", mobile: true, coarse: true, width: 390, height: 844, timezone: "America/Los_Angeles" });
+    restore = stubBrowser({ appVersion: "9.9.9", language: "en-US", mobile: true, coarse: true, width: 390, height: 844, timezone: "America/Los_Angeles" });
     await api.api.sendMessage("thread-1", "hi");
     assert.ok(lastRequest.url.endsWith("/threads/thread-1/messages"));
     assert.deepEqual(lastRequest.body.meta, { "eagent.client": mod.getClientCapsule() });
@@ -167,8 +176,7 @@ describe("api request bodies", () => {
   });
 
   it("answerQuestion posts the capsule in meta", async () => {
-    globalThis.__APP_VERSION__ = "9.9.9";
-    restore = stubBrowser({ language: "en-US", mobile: false, coarse: false, width: 1512, height: 982, timezone: "UTC" });
+    restore = stubBrowser({ appVersion: "9.9.9", language: "en-US", mobile: false, coarse: false, width: 1512, height: 982, timezone: "UTC" });
     await api.api.answerQuestion("q-1", { selected: ["Yes"] });
     assert.ok(lastRequest.url.endsWith("/questions/q-1/answer"));
     assert.deepEqual(lastRequest.body.selected, ["Yes"]);
