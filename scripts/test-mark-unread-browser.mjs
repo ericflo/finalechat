@@ -167,6 +167,16 @@ try {
       await dialog.waitFor({ state: 'detached' });
       assert.equal(await page.evaluate(() => window.copied), base + '/t/a?m=m38');
     }
+    const source = page.locator('#message-m39');
+    if (compact) await source.locator('.message-more').click();
+    await (compact ? dialog : source).getByRole('button', { name: 'Reuse text' }).click();
+    assert.equal(await input.inputValue(), 'Check keyboard shortcuts too.\n\n' + messages[39].body);
+    await capture('reuse');
+    const undo = page.locator('.composer .undo-reuse');
+    const expand = await page.locator('.composer .expand-reply').boundingBox();
+    assert.ok((await undo.boundingBox()).y >= expand.y + expand.height);
+    await undo.click();
+    assert.equal(await input.inputValue(), 'Check keyboard shortcuts too.');
     if (name === 'desktop') await line.hover();
     await choose.click();
     await button(compact ? 'Mark unread from here' : 'Mark unread').click();

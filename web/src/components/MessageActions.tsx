@@ -7,17 +7,18 @@ import { markUnread, onMessageRemoved, toast } from "../lib/store";
 import { fullDateTime, shortTime } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
 import { CopyButton, ManualCopy, Sheet } from "./Common";
-import { IconBookmark, IconCheck, IconClose, IconLink, IconMore, IconReply, IconUnread } from "./Icons";
+import { IconBookmark, IconCheck, IconClose, IconLink, IconMore, IconRepeat, IconReply, IconUnread } from "./Icons";
 import { InspectMessage } from "./InspectMessage";
 import { messagePath } from "./LinkedMessage";
 import "./message-actions.css";
 
 type Reply = { onReply: (quote: string) => void; label: string; fallback: string };
 type MessageCopy = { text: string; label: string };
-type Tools = { message: Message; copy?: MessageCopy; inspectThread?: Thread; delivery?: string };
+type Reuse = (text: string) => void;
+type Tools = { message: Message; copy?: MessageCopy; inspectThread?: Thread; delivery?: string; reuse?: Reuse };
 export type MessageMenu = Tools & { mode: "more" | "unread"; selection?: string; reply?: { label: string; run: () => void } };
 type Open = (menu: MessageMenu) => void;
-const Actions = createContext<{ direct: boolean; open: Open } | null>(null);
+const Actions = createContext<{ direct: boolean; open: Open; reuse: Reuse } | null>(null);
 
 // Use the same pointer rule as the hover toolbar. A single subscription
 // covers the transcript, including archived messages and changes of input.
@@ -28,9 +29,9 @@ const subscribe = (changed: () => void) => {
 };
 const directActions = () => pointer.matches;
 
-export function MessageActionProvider({ open, children }: { open: Open; children: ReactNode }) {
+export function MessageActionProvider({ open, reuse, children }: { open: Open; reuse: Reuse; children: ReactNode }) {
   const direct = useSyncExternalStore(subscribe, directActions);
-  const value = useMemo(() => ({ direct, open }), [direct, open]);
+  const value = useMemo(() => ({ direct, open, reuse }), [direct, open, reuse]);
   return <Actions.Provider value={value}>{children}</Actions.Provider>;
 }
 
@@ -88,7 +89,8 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
   const outgoing = m.sender === "user";
   const terminal = outgoing && m.origin === "token";
   const bookmark = <BookmarkButton id={m.id} saved={m.saved} />;
-  const tools = { message: m, copy, inspectThread, delivery };
+  const reuse = outgoing && copy ? actions?.reuse : undefined;
+  const tools = { message: m, copy, inspectThread, delivery, reuse };
   const menuButton = menu && <MenuButton {...tools} author={author || (terminal ? "Terminal" : undefined)} open={actions.open} reply={reply} />;
   const replyButton = reply && (
     <button type="button" className="message-action labeled" data-reply aria-label={reply.label}
@@ -100,6 +102,17 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
         reply.onReply(quote);
       }}>
       <IconReply aria-hidden /> Reply
+    </button>
+  );
+  const reuseButton = reuse && (
+    <button type="button" className="message-action message-reuse" aria-label="Reuse text"
+      title="Add this message or selected text to your draft" onMouseDown={e => e.preventDefault()}
+      onClick={e => {
+        const text = selectedPassage(e.currentTarget) || m.body;
+        window.getSelection()?.removeAllRanges();
+        reuse(text);
+      }}>
+      <IconRepeat aria-hidden />
     </button>
   );
   const meta = (
@@ -123,6 +136,7 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
             <div className="byline-tools">
               {bookmark}
               {replyButton}
+              {reuseButton}
               <Copies {...tools} />
             </div>
           </div>
@@ -130,6 +144,7 @@ export function MessageFooter({ m, author, quickActions, showMeta, inspectThread
           <>
             {!outgoing && bookmark}
             {replyButton}
+            {reuseButton}
             <Copies {...tools} />
             {actions && !outgoing && (
               <button className="message-action mark-unread" type="button" title="Mark unread from here"
@@ -188,6 +203,14 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
     if (text === null) onClose();
     else setManual(text);
   };
+  const compose = () => {
+    // Restore document scroll before focusing the composer, while
+    // still in this tap so the phone keyboard can open.
+    flushSync(onClose);
+    window.getSelection()?.removeAllRanges();
+    if (menu.reuse) menu.reuse(selection || message.body);
+    else menu.reply?.run();
+  };
   const destination = backTo === "/board" ? "the watchlist" : backTo === "/saved" ? "Saved" : backTo === "/search" ? "search results" : "the inbox";
   const excerpt = selection || menu.copy?.text.trim() || message.body.trim() || message.attachments?.map(a => a.filename).join(", ");
   const more = mode === "more";
@@ -229,13 +252,12 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
           <>
             <fieldset ref={tools} disabled={busy}>
               {menu.reply && (
-                <button type="button" className="item" aria-label={menu.reply.label} onClick={() => {
-                  // Restore document scroll before focusing the composer,
-                  // while still in this tap so the phone keyboard can open.
-                  flushSync(onClose);
-                  window.getSelection()?.removeAllRanges();
-                  menu.reply?.run();
-                }}><IconReply aria-hidden /> Reply</button>
+                <button type="button" className="item" aria-label={menu.reply.label} onClick={compose}><IconReply aria-hidden /> Reply</button>
+              )}
+              {menu.reuse && (
+                <button type="button" className="item" onClick={compose}>
+                  <IconRepeat aria-hidden /> {selection ? "Use selection" : "Reuse text"}
+                </button>
               )}
               <BookmarkButton id={message.id} saved={message.saved} onChoose={onClose} />
               <Copies {...menu} onResult={copied} />

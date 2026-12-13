@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 // code blocks, galleries and their own key handlers alone.
 const rows = (list: HTMLElement) => Array.from(list.querySelectorAll<HTMLElement>(".msg[id]:has(.message-actions)"));
 const tools = ".message-actions button.message-action, .report-toggle, .message-fold";
-const kinds = [".message-more", ".bookmark", ".labeled", ".message-copy", ".message-link", ".mark-unread", ".message-inspect", ".report-toggle", ".message-fold"];
+const kinds = [".message-more", ".bookmark", ".labeled", ".message-reuse", ".message-copy", ".message-link", ".mark-unread", ".message-inspect", ".report-toggle", ".message-fold"];
 const viewport = () => ({
   top: document.querySelector(".thread-page .topbar")?.getBoundingClientRect().bottom ?? 0,
   bottom: document.querySelector(".thread-page .composer-wrap")?.getBoundingClientRect().top ?? innerHeight,

@@ -110,6 +110,13 @@ try {
       const button = await reply(id);
       await button.click();
     };
+    const reuse = async id => {
+      const source = page.locator('#message-' + id);
+      const more = source.locator('.message-more');
+      if (await more.count()) await more.click();
+      const scope = await more.count() ? page.getByRole('dialog', { name: 'Message actions' }) : source;
+      await scope.getByRole('button', { name: 'Reuse text' }).click();
+    };
     const quote = page.locator('#quoted-text');
     const remove = page.getByRole('button', { name: 'Remove quote' });
     assert.equal(await page.locator('#message-b .message-action.labeled').count(), 0);
@@ -272,6 +279,12 @@ try {
     });
     await tapReply('c');
     assert.equal(await quote.innerText(), selected);
+    await reuse('b');
+    assert.equal(await quote.innerText(), selected);
+    assert.equal(await input.inputValue(), messages[1].body);
+    await input.press('Control+z');
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await quote.innerText(), selected);
     await input.fill('How fast were they before?');
     await page.screenshot({ path: `${shots}/${name}-quoted-reply.png` });
     console.log(`${shots}/${name}-quoted-reply.png`);
@@ -313,6 +326,11 @@ try {
     }
     await add('baseline.csv');
     await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    await reuse('sent7');
+    assert.equal(await input.inputValue(), followUp + '\n\n' + sent[6].body);
+    await page.screenshot({ path: `${shots}/${name}-reuse-markdown.png`, animations: 'disabled' });
+    await input.press('Meta+z');
+    assert.equal(await input.inputValue(), followUp);
     await options.press('Enter');
     const sheet = page.getByRole('dialog', { name: 'Send to Claude' });
     await sheet.getByText(followUp).waitFor();

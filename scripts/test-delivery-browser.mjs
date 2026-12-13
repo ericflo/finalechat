@@ -129,13 +129,41 @@ try {
         const menu = page.getByRole('dialog', { name: 'Message actions' });
         await menu.getByText('Codex has it').waitFor();
         await capture(mode.toLowerCase() + '-menu');
-        await page.keyboard.press('Escape');
+        await menu.getByRole('button', { name: 'Reuse text' }).click();
         await menu.waitFor({ state: 'hidden' });
       } else {
         await done.getByRole('img', { name: 'Codex has it' }).waitFor();
         await done.locator('.bookmark[aria-pressed="true"]').waitFor();
+        await done.hover();
+        await capture('toolbar');
+        await done.getByRole('button', { name: 'Reuse text' }).click();
       }
+      assert.equal(await input.inputValue(), 'Keep this draft\n\nWhat about mobile?');
+      assert.ok(await input.evaluate(el => document.activeElement === el && el.selectionStart === el.value.length));
+      const undo = page.getByRole('button', { name: 'Undo', exact: true });
+      assert.ok(await page.locator('.route-pip strong').evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth), 'recipient should be fully visible');
+      await capture(mode.toLowerCase() + '-reuse');
+      await undo.click();
       assert.equal(await input.inputValue(), 'Keep this draft');
+
+      // Only the selected passage is appended. A later edit retires Undo.
+      await done.locator('.body').evaluate(el => {
+        const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+        window.getSelection().setBaseAndExtent(node, 11, node, 17);
+      });
+      if (await more.count()) {
+        await more.click();
+        await page.getByRole('button', { name: 'Use selection' }).click();
+      } else {
+        await done.getByRole('button', { name: 'Reuse text' }).click();
+      }
+      assert.equal(await input.inputValue(), 'Keep this draft\n\nmobile');
+      await undo.waitFor();
+      await page.keyboard.type(' version');
+      await undo.waitFor({ state: 'detached' });
+      assert.equal(await input.inputValue(), 'Keep this draft\n\nmobile version');
+      assert.equal(requests, 0);
+      await input.fill('Keep this draft');
     }
     const original = page.locator('#message-missed');
     const retry = original.locator('.receipt-retry');

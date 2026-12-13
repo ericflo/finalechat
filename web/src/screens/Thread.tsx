@@ -12,7 +12,7 @@ import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconRefresh, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconRefresh, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash, IconUndo } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -483,6 +483,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   }, [id, handleSending]);
   const relayTarget = relay?.target || relay?.agent || relay?.name || "";
   const retryReceipt = useCallback((m: Message) => retryRelayMessage(m, relayTarget), [relayTarget]);
+  const reuseText = useCallback((text: string) => composer.current?.reuse(text), []);
   const quoteReply = useCallback((line: string) => composer.current?.quote(line), []);
   const openViewer = useCallback((items: Attachment[], index: number) => setViewing({ items, index }), []);
 
@@ -618,7 +619,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         data-visited-thread={loaded ? id : undefined}
         data-reading-thread={!atBottom && !finding && !highlightMessage && !highlightQuestion ? "" : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
-        <MessageActionProvider open={setMessageMenu}>
+        <MessageActionProvider open={setMessageMenu} reuse={reuseText}>
           {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
             <LinkedMessage
               key={focusedMessage.id}
@@ -1077,7 +1078,7 @@ function SendingStatus({ recipient }: { recipient: string }) {
 }
 
 /** What the thread can ask of its composer. */
-type ComposerHandle = { quote: (line: string) => void };
+type ComposerHandle = { quote: (line: string) => void; reuse: (text: string) => void };
 
 function Composer({ navigation, threadId, ended, relay, host, onSending, onCommand, handle }: { navigation?: ReactNode; threadId: string; ended: boolean; relay: ThreadRelay | null; host: string; onSending: (sending: boolean) => void; onCommand: (command: string) => void; handle: React.MutableRefObject<ComposerHandle | null> }) {
   const attachmentsEnabled = useStore((s) => s.attachmentsEnabled);
@@ -1230,8 +1231,39 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
     el.focus({ preventScroll: true });
     el.setSelectionRange(start ?? el.value.length, end ?? el.value.length);
   };
+  // Undo belongs only to this exact draft. Typing, sending, or
+  // switching threads retires it immediately.
+  const [insertion, setInsertion] = useState<{ before: string; after: typeof draft } | null>(null);
+  const canUndo = insertion?.after === draft;
+  useEffect(() => {
+    if (insertion && !canUndo) setInsertion(null);
+  }, [insertion, canUndo]);
+  const undoReuse = () => {
+    if (!insertion || getState().drafts[threadId] !== insertion.after) return;
+    flushSync(() => update(insertion.before));
+    focusReply();
+  };
+  const undo = canUndo && (
+    <button type="button" className="undo-reuse" aria-label="Undo" title="Undo adding text (Ctrl/⌘ Z)"
+      aria-keyshortcuts="Control+Z Meta+Z" onMouseDown={e => e.preventDefault()} onClick={undoReuse}>
+      <IconUndo aria-hidden /><span>Undo</span>
+    </button>
+  );
   useLayoutEffect(() => {
     handle.current = {
+      reuse: (passage) => {
+        if (busy) {
+          toast("Wait for the current message to finish sending.");
+          return;
+        }
+        const gap = !replyText || replyText.endsWith("\n\n") ? "" : replyText.endsWith("\n") ? "\n" : "\n\n";
+        flushSync(() => {
+          update(text + gap + passage);
+          const after = getState().drafts[threadId];
+          if (after) setInsertion({ before: text, after });
+        });
+        focusReply();
+      },
       quote: (line) => {
         update(quotePrefix(line) + replyText, line);
         focusReply();
@@ -1407,6 +1439,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
                 </div>
               )}
             </div>
+            {undo}
             {!compact && expand}
             {toAgent && !compact && (
               <button type="button" className="delivery-options" aria-label="Send options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
@@ -1463,7 +1496,10 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              if (e.key === "Enter" && e.shiftKey && (e.metaKey || e.ctrlKey)) {
+              if (canUndo && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+                e.preventDefault();
+                undoReuse();
+              } else if (e.key === "Enter" && e.shiftKey && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 openEditor();
               } else if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey || enterSends)) {
@@ -1473,6 +1509,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
             }}
           />
           {!live && expand}
+          {!live && undo}
           {working && (
             <button
               type="button"

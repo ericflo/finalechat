@@ -83,3 +83,28 @@
   .composer-routing .expand-reply span { display: none; }
   .composer-routing .expand-reply { width: 38px; }
 }
+
+/* Reuse leaves Undo alongside the existing editor controls until the
+   next edit. A non-relay thread has no recipient row. */
+.undo-reuse {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border-radius: 10px; color: var(--accent-strong); background: var(--accent-soft);
+  flex: none; min-height: 36px; padding: 0 9px; font-size: 13.5px; font-weight: 600;
+}
+.undo-reuse svg { width: 17px; height: 17px; }
+.undo-reuse:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.composer-routing .undo-reuse { margin-left: auto; }
+.composer-routing .undo-reuse + .expand-reply { margin-left: 0; }
+.composer-field .undo-reuse { position: absolute; right: 5px; bottom: 4px; width: 36px; border-radius: 50%; }
+.composer-field .undo-reuse span { display: none; }
+.composer-field:has(.undo-reuse) textarea { min-height: 80px; }
+@media (max-width: 459px) {
+  .composer-routing:has(.undo-reuse) { gap: 3px; }
+  .composer-routing:has(.undo-reuse) .delivery-options > span > span,
+  .composer-routing .undo-reuse svg { display: none; }
+  .composer-routing:has(.undo-reuse) .delivery-options > span::first-letter { text-transform: uppercase; }
+}
+@media (max-width: 359px) {
+  .composer-routing:has(.undo-reuse) .route-pip { padding-inline-start: 9px; }
+  .composer-routing:has(.undo-reuse) .route-pip .avatar { display: none; }
+}
