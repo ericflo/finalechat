@@ -124,7 +124,8 @@ export function SavedScreen({ thread }: { thread: string | null }) {
             <div className="search">
               <IconSearch aria-hidden />
               <input ref={search} type="search" dir="auto" value={query} maxLength={200}
-                aria-keyshortcuts="Control+k Meta+k" aria-label="Search saved messages" placeholder="Search text, threads and files"
+                aria-keyshortcuts="Control+k Meta+k ArrowDown" aria-description="Down Arrow moves to the first result."
+                aria-label="Search saved messages" placeholder="Search text, threads and files"
                 onChange={e => setQuery(e.target.value)}
                 onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) query ? clear() : e.currentTarget.blur(); }} />
               {query && <button type="button" aria-label="Clear search" onClick={clear}><IconClose aria-hidden /></button>}

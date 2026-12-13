@@ -473,7 +473,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       disabled={bulkBusy}
                       type="search"
                       enterKeyHint="search"
-                      aria-keyshortcuts="Control+k Meta+k"
+                      aria-keyshortcuts="Control+k Meta+k ArrowDown"
+                      aria-description={selectMode ? "Down Arrow moves to the first checkbox." : "Down Arrow moves to the first thread. Enter searches all messages."}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.nativeEvent.isComposing && searching && !selectMode) {
                           e.preventDefault();
@@ -925,7 +926,7 @@ function ThreadRow({
     return (
       <label {...(disabled ? {} : presses)} className={`${className} selecting ${selected ? "selected" : ""}`}>
         <span className="select-hit">
-          <input type="checkbox" className="select-box" disabled={disabled} aria-label={`Select ${title}`} checked={!!selected}
+          <input type="checkbox" className="select-box" data-search-result="" disabled={disabled} aria-label={`Select ${title}`} checked={!!selected}
             onChange={e => onToggleSelect?.({ shiftKey: (e.nativeEvent as MouseEvent).shiftKey })} />
         </span>
         {content}
@@ -934,7 +935,7 @@ function ThreadRow({
   }
   return (
     <div className="thread-entry">
-      <Link {...presses} href={`/t/${t.id}`} data-scroll-anchor={`/t/${t.id}`} className={className}
+      <Link {...presses} href={`/t/${t.id}`} data-search-result="" data-scroll-anchor={`/t/${t.id}`} className={className}
         onClick={() => { lastOpened = t.id; }}>
         {content}
       </Link>

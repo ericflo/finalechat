@@ -283,6 +283,16 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .thread-entry .thread-actions:hover { background: transparent; color: var(--accent-strong); }
 .thread-row.selecting { cursor: pointer; }
 .thread-row:focus-visible { outline-offset: -3px; }
+.thread-row, .saved-entry, .inbox-tools .search input {
+  scroll-margin-block: calc(var(--topbar-h, 64px) + 8px) 12px;
+}
+.thread-row.selecting { scroll-margin-bottom: calc(136px + var(--sab)); }
+.thread-row:focus-visible, .saved-entry:focus-visible, .thread-row.selecting:has(:focus-visible) {
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
 .row-actions .sheet-title > span { overflow-wrap: anywhere; flex: 1; min-width: 0; max-height: 4.5em; overflow-y: auto; }
 .row-actions [role="alert"] { margin: 10px 12px; color: var(--red); font-size: 14px; overflow-wrap: anywhere; }
 .row-actions .sheet-title .icon-btn { margin-right: -8px; }

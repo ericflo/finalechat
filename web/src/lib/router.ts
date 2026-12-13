@@ -34,6 +34,7 @@ interface Spot {
   y: number;
   anchor?: string;
   offset?: number;
+  focusResult?: boolean;
 }
 const positions = new Map<string, Spot>();
 
@@ -70,6 +71,16 @@ function scrollPosition(): number {
  * anchor, since new activity there is what moves it up the list. */
 function remember(leaving?: string) {
   const spot: Spot = { y: scrollPosition() };
+  // A keyboard user returning to a result needs the same link under
+  // focus, even after the list moves or a saved page has to be refetched.
+  const focused = document.activeElement;
+  if (leaving && focused?.matches("a[data-search-result]:focus-visible") && focused.getAttribute("href") === leaving) {
+    const row = focused.closest<HTMLElement>("[data-scroll-anchor]");
+    if (row?.dataset.scrollAnchor) {
+      positions.set(currentKey, { ...spot, anchor: row.dataset.scrollAnchor, offset: row.getBoundingClientRect().top, focusResult: true });
+      return;
+    }
+  }
   const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 0;
   const skip = leaving ? pathOf(leaving) : null;
   for (const el of document.querySelectorAll<HTMLElement>("[data-scroll-anchor]")) {
@@ -92,9 +103,15 @@ let cancelRestore: (() => void) | null = null;
 
 function restore(spot: Spot) {
   cancelRestore?.();
+  let focus = spot.focusResult;
   const target = () => {
     if (spot.anchor !== undefined) {
-      const el = document.querySelector(`[data-scroll-anchor="${CSS.escape(spot.anchor)}"]`);
+      const el = document.querySelector<HTMLElement>(`[data-scroll-anchor="${CSS.escape(spot.anchor)}"]`);
+      if (el && focus) {
+        focus = false;
+        const link = el.matches("a") ? el : el.querySelector<HTMLElement>("a[data-search-result]");
+        if (document.activeElement === document.body) link?.focus({ preventScroll: true });
+      }
       if (el) return window.scrollY + el.getBoundingClientRect().top - (spot.offset ?? 0);
     }
     return spot.y;

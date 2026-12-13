@@ -155,15 +155,22 @@ try {
     await rows.nth(6).waitFor();
     assert.equal(await rows.count(), 7);
     const last = rows.nth(6);
-    await last.scrollIntoViewIfNeeded();
+    await field.press('ArrowDown');
+    await page.keyboard.press('End');
+    assert.ok(await last.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Home');
+    assert.ok(await rows.first().evaluate(el => el.getBoundingClientRect().top >= document.querySelector('.topbar').getBoundingClientRect().bottom));
+    await page.keyboard.press('End');
+    await capture('keyboard-list');
     const offset = (await last.boundingBox()).y;
-    await last.click();
+    await page.keyboard.press('Enter');
     await page.locator('#message-m6').waitFor();
     assert.match(await button('Back').getAttribute('title'), /Saved messages/);
     slowPage = name === 'phone';
     await button('Back').click();
     await last.waitFor();
     slowPage = false;
+    await page.waitForFunction(() => document.activeElement === document.querySelectorAll('.saved-entry')[6]);
     await page.waitForFunction(y => Math.abs(document.querySelectorAll('.saved-entry')[6].getBoundingClientRect().y - y) < 3, offset);
     await capture('restored');
     // A save in a different tab must not flash an empty list or drop the last page.

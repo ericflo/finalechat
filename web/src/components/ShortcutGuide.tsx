@@ -68,6 +68,8 @@ function Keyboard() {
     { title: "Navigation", Icon: IconInbox, rows: [
       ["Open this guide", "?"],
       ["Focus search", mod, "K"],
+      ["Move through results", "↑", "↓"],
+      ["Return to the search field", "Esc"],
       ["Search messages from inbox search", "Enter"],
       ["Switch threads with Back focused", "Alt", "↓"],
       ["Close a dialog", "Esc"],
@@ -75,6 +77,7 @@ function Keyboard() {
     { title: "In a conversation", Icon: IconReply, rows: [
       ["Send a reply", mod, "Enter"],
       ["Start a new line", "Shift", "Enter"],
+      ["Send a new session prompt", mod, "Enter"],
       ["Expand your draft", mod, "Shift", "Enter"],
       ["Bold in the expanded editor", mod, "B"],
       ["Italic in the expanded editor", mod, "I"],

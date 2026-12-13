@@ -25,7 +25,7 @@ export function MessageResults({ messages, term }: { messages: SavedMessage[] | 
         const file = m.filenames.find(name => match?.test(name)) ?? m.filenames[0];
         return (
           <li key={m.id} data-scroll-anchor={`/${source}#${m.id}`}>
-            <Link className="saved-entry" href={href}>
+            <Link className="saved-entry" data-search-result="" href={href}>
               <Avatar name={from} />
               <span className="saved-content">
                 <span className="saved-heading">

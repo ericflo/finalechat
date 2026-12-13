@@ -107,7 +107,8 @@ export function MessageSearchScreen() {
           <div className="search">
             <IconSearch aria-hidden />
             <input type="search" ref={field} value={input} dir="auto" enterKeyHint="search"
-              aria-label="Search messages and filenames" aria-keyshortcuts="Control+k Meta+k"
+              aria-label="Search messages and filenames" aria-keyshortcuts="Control+k Meta+k ArrowDown"
+              aria-description="Down Arrow moves to the first result."
               placeholder="Message or filename" maxLength={200}
               onChange={e => e.target.value ? setInput(e.target.value) : search("")}
               onKeyDown={e => {

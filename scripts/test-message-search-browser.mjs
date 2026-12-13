@@ -121,6 +121,15 @@ try {
     assert.equal(await rows.locator('.saved-files bdi').textContent(), 'mobile-installation steps.png');
     await page.getByText('Searched back to', { exact: false }).waitFor();
     await capture('results');
+    await field.press('ArrowDown');
+    await page.keyboard.press('End');
+    assert.ok(await rows.last().evaluate(el => el === document.activeElement));
+    await capture('keyboard-result');
+    await page.keyboard.press('Home');
+    assert.ok(await rows.first().evaluate(el => el === document.activeElement));
+    await page.keyboard.press('ArrowUp');
+    assert.ok(await field.evaluate(el => el === document.activeElement));
+    assert.equal(await field.inputValue(), 'installation steps');
     await button('Save message').click();
     await page.getByText('Message saved').waitFor();
     failPage = true;
