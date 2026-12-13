@@ -23,20 +23,37 @@ try {
     const context = await browser.newContext({
       viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: 'light',
     });
+    await context.addInitScript(() => {
+      window.EventSource = class extends EventTarget { close() {} };
+    });
     const page = await context.newPage();
     const user = { id: 'u1', email: 'ada@example.com', display_name: 'Ada', settings: { notify_all_messages: false, remote_mode: false } };
     const config = { user, push_enabled: true, attachments_enabled: true };
+    const sent = [];
+    const now = new Date().toISOString();
+    const thread = { id: 'work', title: 'Inbox redesign', agent: 'Codex', meta: {}, unread_count: 0, pending_questions: 0,
+      last_activity_at: now, last_read_at: now, created_at: now };
     await context.route('**/*', route => {
       const req = route.request();
       const url = new URL(req.url());
       assert.equal(url.origin, base);
+      if (req.method() === 'POST' && url.pathname === '/api/v1/threads/work/messages') {
+        const { body } = req.postDataJSON();
+        sent.push(body);
+        return route.fulfill({ status: 201, json: { created: true, thread, message: {
+          id: 'sent' + sent.length, thread_id: 'work', body, format: 'text', sender: 'user', origin: 'session',
+          importance: 'normal', attachments: [], meta: {}, created_at: new Date().toISOString(),
+        } } });
+      }
       assert.equal(req.method(), 'GET');
       if (!url.pathname.startsWith('/api/')) return route.continue();
       const p = url.pathname.slice('/api/v1'.length);
       const json = value => route.fulfill({ json: value });
       if (p === '/auth/status') return json({ ...config, authenticated: true, signup: 'open' });
       if (p === '/me') return json({ ...config, counts: { pending_questions: 0, unread_threads: 0 } });
-      if (p === '/events') return new Promise(() => {});
+      if (p === '/threads/work') return json({ thread });
+      if (p === '/threads/work/messages') return json({ messages: [], has_more: false });
+      if (p === '/threads/work/artifacts') return json({ artifacts: [] });
       return json({ threads: [], questions: [], sessions: [], connectors: [], subscriptions: [], tokens: [] });
     });
     const capture = async state => {
@@ -110,6 +127,68 @@ try {
     await page.reload();
     await check(page, 'dark');
     assert.ok(await radio('System').isChecked());
+    // The device default remains in effect until explicitly changed.
+    // Use a separate conversation tab with an unsent reply.
+    const enter = page.getByRole('switch', { name: 'Enter sends replies' });
+    const defaultSend = await page.evaluate(() => !matchMedia('(pointer: coarse)').matches);
+    assert.equal(await enter.isChecked(), defaultSend);
+    await other.goto(base + '/t/work');
+    const input = other.locator('.composer textarea');
+    const mode = send => other.waitForFunction(send =>
+      document.querySelector('.composer textarea')?.getAttribute('enterkeyhint') === (send ? 'send' : 'enter'), send);
+    await mode(defaultSend);
+    if (name === 'phone') {
+      await other.setViewportSize({ width: 320, height: 680 });
+      await other.waitForFunction(() => document.querySelector('.composer textarea').offsetHeight < 48);
+      await other.screenshot({ path: path.join(shots, 'phone-empty.png') });
+    }
+    await input.fill('First line');
+    await enter.click();
+    await mode(!defaultSend);
+    await page.reload();
+    assert.equal(await enter.isChecked(), !defaultSend);
+    await enter.scrollIntoViewIfNeeded();
+    await capture('keyboard');
+    if (!defaultSend) await enter.click();
+    await mode(false);
+    await input.press('Enter');
+    await input.pressSequentially('Second line');
+    assert.equal(await input.inputValue(), 'First line\nSecond line');
+    assert.equal(sent.length, 0);
+    await input.press('Control+Enter');
+    await other.locator('#message-sent1').waitFor();
+    await enter.click();
+    await mode(true);
+    await input.fill('One');
+    await input.press('Shift+Enter');
+    await input.pressSequentially('Two');
+    await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    assert.equal(sent.length, 1);
+    await input.press('Enter');
+    await other.locator('#message-sent2').waitFor();
+    assert.deepEqual(sent, ['First line\nSecond line', 'One\nTwo']);
+    await page.evaluate(() => {
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('fc.reply.enter.')) throw new DOMException('Storage disabled', 'QuotaExceededError');
+        return save.call(this, key, value);
+      };
+    });
+    await enter.click();
+    await page.getByText(/Keyboard setting changed for this tab only/).waitFor();
+    assert.equal(await enter.isChecked(), false);
+    await mode(true);
+    await page.reload();
+    assert.ok(await enter.isChecked());
+    if (defaultSend) await enter.click();
+    await mode(!defaultSend);
+    await other.close();
+    user.id = 'u2';
+    await page.reload();
+    assert.equal(await enter.isChecked(), defaultSend);
+    user.id = 'u1';
+    await page.reload();
+    assert.equal(await enter.isChecked(), !defaultSend);
     await context.close();
   }
   assert.deepEqual(errors, []);

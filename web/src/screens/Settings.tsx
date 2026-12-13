@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
-import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
+import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconKeyboard, IconLogout, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
 import { PasswordField } from "../components/PasswordField";
 import { NotificationDevices } from "../components/NotificationDevices";
+import { useReplyKeys } from "../lib/replyKeys";
 import { AppearancePicker } from "../components/AppearancePicker";
 import { InstallApp } from "../components/InstallApp";
 import { DeviceLink } from "../components/DeviceLink";
@@ -213,6 +214,23 @@ function AccountPreference({ field }: { field: "remote_mode" | "notify_all_messa
   );
 }
 
+function ReplyKeys() {
+  const { enterSends, setEnterSends, sendKey } = useReplyKeys();
+  return (
+    <div className="setting">
+      <div>
+        <div className="label"><IconKeyboard aria-hidden />Enter sends replies</div>
+        <div className="desc">{enterSends
+          ? "On this device, use Shift+Enter or expand your reply for new lines."
+          : `On this device, Enter starts a new line. Press ${sendKey} to send.`}</div>
+      </div>
+      <Toggle label="Enter sends replies" on={enterSends} onChange={next => {
+        if (!setEnterSends(next)) toast("Keyboard setting changed for this tab only. Browser storage is unavailable.");
+      }} />
+    </div>
+  );
+}
+
 function GeneralSettings() {
   const pushEnabled = useStore((s) => s.pushEnabled);
   const [changing, setChanging] = useState(false);
@@ -281,6 +299,7 @@ function GeneralSettings() {
       <h2 className="section-title">Agent replies</h2>
       <div className="card settings-list">
         <AccountPreference field="remote_mode" />
+        <ReplyKeys />
       </div>
 
       <MessengerCard />

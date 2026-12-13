@@ -4,6 +4,7 @@ import { useMarkdownActions } from "../components/MarkdownActions";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
 import { BookmarkButton } from "../components/BookmarkButton";
+import { useReplyKeys } from "../lib/replyKeys";
 import { ReplyFailure } from "../components/ReplyFailure";
 import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib/reply";
 import { ReplyExtras } from "../components/ReplyExtras";
@@ -1054,7 +1055,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const fileRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const draftTimer = useRef<number | undefined>(undefined);
-  const touch = useMemo(() => isTouch(), []);
+  const { enterSends, sendKey } = useReplyKeys();
   // In a relay thread: who the next message is for (null leaves it to the
   // host agent, which passes it on unless it is meant for the host; route
   // "eagent" is the protocol's word for the host), and a long press on send
@@ -1385,11 +1386,12 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
             dir="auto"
             ref={ref}
             rows={1}
-            placeholder={offline ? "Offline. Your reply is kept until you're back." : live ? `Message ${toAgent ? agent : host}…` : "Reply to the agent…"}
+            placeholder={offline ? "Offline. Your reply is kept until you're back." : live ? `Message ${toAgent ? agent : host}…` : "Write a reply…"}
             value={replyText}
             aria-label="Message"
             aria-describedby={quote ? "quoted-text" : undefined}
-            enterKeyHint={touch ? "enter" : "send"}
+            enterKeyHint={enterSends ? "send" : "enter"}
+            aria-keyshortcuts={`Control+Enter Meta+Enter${enterSends ? " Enter" : ""}`}
             onChange={(e) => update(prefix + e.target.value)}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files ?? []);
@@ -1403,7 +1405,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
               if (e.key === "Enter" && e.shiftKey && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 openEditor();
-              } else if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey || !touch)) {
+              } else if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey || enterSends)) {
                 e.preventDefault();
                 void send();
               }
@@ -1429,6 +1431,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         <button
           type="submit"
           className="send-btn"
+          title={`Send (${sendKey})`}
           aria-label={toAgent ? `Send to ${agent}` : live ? `Send to ${host}` : "Send"}
           aria-description={toAgent ? "Hold or right-click to interrupt it or wait for its turn" : undefined}
           disabled={!canSend}
@@ -1496,8 +1499,4 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
 
 function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-function isTouch(): boolean {
-  return window.matchMedia("(pointer: coarse)").matches;
 }
