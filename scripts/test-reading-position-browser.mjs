@@ -32,6 +32,8 @@ try {
       window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
     });
+    let failEarlier = false;
+    const earlierRequests = [];
     let readCount = 0;
     let delayThread = false;
     let requested, releaseThread;
@@ -90,7 +92,12 @@ try {
         const before = url.searchParams.get('before');
         if (before === 'm40' && name === 'phone') await delayed;
         const end = before ? messages.findIndex(m => m.id === before) : messages.length;
-        return json({ messages: messages.slice(Math.max(0, end - 100), end), has_more: end > 100 });
+        const limit = Number(url.searchParams.get('limit')) || 100;
+        if (before) {
+          earlierRequests.push(limit);
+          if (failEarlier) return route.fulfill({ status: 503, json: { error: { message: 'Try again.' } } });
+        }
+        return json({ messages: messages.slice(Math.max(0, end - limit), end), has_more: end > limit });
       }
       return json({ questions: [], sessions: [], resources: [], connectors: [], artifacts: [], subscriptions: [], tokens: [] });
     });
@@ -237,6 +244,57 @@ try {
     assert.equal(await divider.textContent(), '28 new messages');
     assert.ok(Math.abs(await position(divider) - 12) < 2, 'show the first unread update even with live activity');
     assert.equal(readCount, 1);
+    // A backlog spans multiple pages, including one mirrored user message.
+    earlierRequests.length = 0;
+    delayThread = false;
+    const total = name === 'desktop' ? 341 : 168;
+    const updates = Array.from({ length: total + 1 }, (_, i) => ({
+      ...next, id: 'update-' + i, sender: i === 18 ? 'user' : 'agent',
+      created_at: new Date(cutoff + 30000 + 60 * i).toISOString(),
+      body: [
+        'I tested the search changes on mobile, tablet and desktop.',
+        'The first thing I checked was the reading position.',
+        'Back returns you to the same message, even after a rotation.',
+        'I also checked a long conversation with 200 updates.',
+        'The latest messages loaded first. I’ll check the earlier ones next.',
+      ][i] || batch[i % batch.length].body,
+    }));
+    project.last_read_at = messages.at(-1).created_at;
+    project.unread_count = total;
+    project.last_activity_at = updates.at(-1).created_at;
+    messages.push(...updates);
+    await page.reload();
+    await page.locator('#message-update-' + total).waitFor();
+    const more = button('Show earlier updates');
+    const marker = page.locator('.unread-start');
+    await more.waitFor();
+    assert.equal(await page.locator('.new-divider').innerText(), ('Latest 100 of ' + total + ' new messages').toUpperCase());
+    await capture('backlog');
+    assert.deepEqual(earlierRequests, [], 'no eager history downloads');
+    if (name === 'phone') {
+      failEarlier = true;
+      await more.click();
+      await page.getByText('Could not load older messages', { exact: true }).waitFor();
+      assert.ok(await more.isEnabled());
+      failEarlier = false;
+    }
+    await more.click();
+    if (name === 'desktop') {
+      await page.locator('#message-update-42').waitFor();
+      await page.waitForFunction(() => document.activeElement === document.querySelector('.unread-start button'));
+      assert.equal(await page.locator('.new-divider').textContent(), 'Latest 300 of 341 new messages');
+      assert.ok(Math.abs(await position(marker) - 12) < 2);
+      await capture('backlog-middle');
+      await more.press('Enter');
+      assert.deepEqual(earlierRequests.slice(0, 1), [200]);
+    }
+    await page.locator('#message-update-0').waitFor();
+    await page.locator('.unread-start:focus').waitFor();
+    assert.equal(await page.locator('.new-divider').textContent(), total + ' new messages');
+    assert.equal(await more.count(), 0);
+    assert.ok(Math.abs(await position(marker) - 12) < 2);
+    assert.ok((await position(page.locator('#message-update-0'))) > 12);
+    await capture('backlog-first');
     await page.close();
   }
   assert.deepEqual(errors, []);

@@ -9,7 +9,7 @@ import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconFolder, IconMaximize, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -75,6 +75,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [unreadError, setUnreadError] = useState(false);
   const [searchThread, setSearchThread] = useState<string | null>(null);
   const [match, setMatch] = useState<string | null>(null);
   const finding = searchThread === id;
@@ -120,7 +121,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const previousItems = useRef<Item[]>([]);
   // Keyed to the oldest message, not the oldest item: an old question can
   // sit above the first loaded message and would otherwise hold the key.
-  const restore = useRef<{ height: number; top: number; head: string | null; pinned: ReturnType<typeof capturePlace> } | null>(null);
+  const restore = useRef<{ height: number; top: number; head: string | null; revealUnread: boolean; pinned: ReturnType<typeof capturePlace> } | null>(null);
   // Set by the composer before a send: your own message always comes into
   // view, however far up you had scrolled.
   const justSent = useRef(false);
@@ -230,6 +231,24 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     return items.findIndex((it) => it.at > unreadMarker && (it.kind === "question" || it.m.sender !== "user"));
   }, [items, unreadMarker]);
 
+  // The server counts agent and system messages. Mirrored user rows,
+  // questions and later arrivals must not hide the earlier-page action.
+  const earlierUnread = useMemo(() => {
+    if (!hasOlder || !messages?.length || !boundary?.after || messages[0]!.created_at <= boundary.after) return 0;
+    const visible = messages.reduce((n, m) => n + Number(m.sender !== "user" && m.created_at <= boundary.through), 0);
+    return Math.max(0, boundary.count - visible);
+  }, [messages, hasOlder, boundary]);
+  const moreUnread = earlierUnread > 0 && newIndex >= 0;
+
+  const revealDivider = (focus = false) => {
+    const divider = dividerRef.current;
+    if (!divider) return;
+    // A summary or pending question can change the header on this frame.
+    const header = document.querySelector(".thread-page .topbar")?.getBoundingClientRect().height ?? 0;
+    window.scrollBy(0, divider.getBoundingClientRect().top - header - 12);
+    if (focus) (divider.querySelector("button") ?? divider).focus({ preventScroll: true });
+  };
+
   // The document, not the sentinel: the sticky composer sits in flow after
   // the list, so the true bottom leaves the last bubble clear of it.
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
@@ -247,6 +266,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     // against the taller of the two so the true bottom still counts.
     const distance = el.scrollHeight - el.scrollTop - Math.max(el.clientHeight, window.innerHeight);
     const nearBottom = distance < 80;
+    // A delayed history page should not pull someone back after they
+    // moved away from the divider or chose Latest.
+    const pending = restore.current;
+    if (pending && !pending.pinned && Math.abs(pending.top - el.scrollTop) > 2) {
+      pending.revealUnread = false;
+      pending.top = el.scrollTop;
+    }
     atBottomRef.current = nearBottom;
     setAtBottom(nearBottom);
     if (nearBottom) setUnseen(null);
@@ -287,10 +313,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         return;
       }
       if (newIndex >= 0 && dividerRef.current) {
-        // Measure the actual header on this frame. A project summary or
-        // pending question can arrive in the same response as the divider.
-        const header = document.querySelector(".thread-page .topbar")?.getBoundingClientRect().height ?? 0;
-        window.scrollBy(0, dividerRef.current.getBoundingClientRect().top - header - 12);
+        revealDivider();
         // Live activity also scrolls in a layout effect, before the browser
         // dispatches a scroll event. Don't let it skip the unread batch.
         onScroll();
@@ -320,7 +343,9 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     if (prepended && el) {
       // The day picker holds the body still and restores on close. If
       // it closed before the request finished, restore here instead.
-      if (anchor.pinned) {
+      if (anchor.revealUnread && !sheetsOpen && dividerRef.current) {
+        revealDivider(true);
+      } else if (anchor.pinned) {
         if (!sheetsOpen && listRef.current) restorePlace(listRef.current, anchor.pinned);
       } else el.scrollTop = anchor.top + (el.scrollHeight - anchor.height);
     }
@@ -398,18 +423,21 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     requestAnimationFrame(() => { if (node.isConnected) locateMessage(node); });
   };
 
-  const loadOlder = async () => {
+  const loadOlder = async (revealUnread = false) => {
     const el = document.scrollingElement;
     if (!el || loadingOlder) return;
     setLoadingOlder(true);
+    setUnreadError(false);
     restore.current = {
-      height: el.scrollHeight, top: el.scrollTop, head: messages?.[0]?.id ?? null,
+      revealUnread, height: el.scrollHeight, top: el.scrollTop, head: messages?.[0]?.id ?? null,
       pinned: sheetsOpen && listRef.current ? capturePlace(listRef.current) : null,
     };
     try {
-      await loadOlderMessages(id);
+      // One bounded request per tap. Keep regular history pages small.
+      await loadOlderMessages(id, revealUnread && earlierUnread > 100 ? 200 : 100);
     } catch {
-      toast("Could not load older messages", "error");
+      if (revealUnread) setUnreadError(true);
+      else toast("Could not load older messages", "error");
     } finally {
       // An anchor the prepend did not spend (nothing older came) must not
       // be spent by a later structural change.
@@ -521,8 +549,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             />
           )}
         {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
-        {hasOlder && (
-          <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={loadOlder}>
+        {hasOlder && !moreUnread && (
+          <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={() => void loadOlder()}>
             {loadingOlder ? "Loading…" : "Load earlier messages"}
           </button>
         )}
@@ -545,9 +573,17 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
             <div key={itemKey(it)} style={{ display: "contents" }}>
               {showDay && <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>}
               {i === newIndex && boundary && (
-                <div ref={dividerRef} className="new-divider" role="separator"
-                  aria-label={boundary.count === 1 ? "1 new message" : `${boundary.count} new messages`}>
-                  {boundary.count} new {boundary.count === 1 ? "message" : "messages"}
+                <div ref={dividerRef} tabIndex={-1} className="unread-start">
+                  <div className="new-divider">
+                    {moreUnread && `Latest ${boundary.count - earlierUnread} of `}
+                    {boundary.count} new {boundary.count === 1 ? "message" : "messages"}
+                  </div>
+                  {moreUnread && unreadError && <p role="status">Could not load older messages</p>}
+                  {moreUnread && (
+                    <button type="button" aria-disabled={loadingOlder} onClick={() => void loadOlder(true)}>
+                      <IconDown aria-hidden />{loadingOlder ? "Loading…" : "Show earlier updates"}
+                    </button>
+                  )}
                 </div>
               )}
               {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}

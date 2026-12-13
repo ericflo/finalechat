@@ -72,7 +72,7 @@ export interface State {
   threadError: Record<string, string>;
   /** Set only after fetching the transcript for this visit. Cached rows
    * can render immediately, but cannot acknowledge unseen messages. */
-  readBoundary: { thread: string; after: string | null; count: number } | null;
+  readBoundary: { thread: string; after: string | null; through: string; count: number } | null;
   /** Server time of the last status event applied per thread; older activity in any payload is ignored. */
   activitySeen: Record<string, number>;
   pending: Question[];
@@ -697,7 +697,7 @@ function after(a: { created_at: string; id: string }, b: { created_at: string; i
 function readBoundary(s: State, thread: Thread) {
   if (s.readBoundary || currentThreadId() !== thread.id) return s.readBoundary;
   const count = thread.unread_count;
-  return { thread: thread.id, after: count ? thread.last_read_at : null, count };
+  return { thread: thread.id, after: count ? thread.last_read_at : null, through: thread.last_activity_at, count };
 }
 
 export async function loadThread(id: string): Promise<ThreadLoad> {
@@ -808,13 +808,14 @@ export async function refreshThread(id: string): Promise<ThreadLoad> {
   }
 }
 
-export async function loadOlderMessages(id: string): Promise<number> {
+export async function loadOlderMessages(id: string, limit = 100): Promise<number> {
   const current = state.messages[id] ?? [];
   const first = current[0];
   if (!first) return 0;
   const started = session;
-  const res = await api.listMessages(id, { before: first.id, limit: 100 });
-  if (started !== session) return 0;
+  const visit = currentVisit;
+  const res = await api.listMessages(id, { before: first.id, limit });
+  if (started !== session || visit !== currentVisit || state.messages[id]?.[0]?.id !== first.id) return 0;
   set((s) => ({
     messages: { ...s.messages, [id]: [...res.messages, ...(s.messages[id] ?? [])] },
     hasOlder: { ...s.hasOlder, [id]: res.has_more },
