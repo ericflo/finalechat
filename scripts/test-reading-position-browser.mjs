@@ -125,6 +125,41 @@ try {
     await anchor.waitFor();
     await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
     await button('Jump to latest').waitFor();
+    const prompts = page.getByRole('navigation', { name: 'Jump to your messages' });
+    if (name === 'desktop') {
+      const tick = id => prompts.locator('button[value="m' + id + '"]');
+      const preview = prompts.locator('.prompt-preview');
+      await prompts.locator('[aria-current][value="m77"]').waitFor();
+      const reading = await page.evaluate(() => scrollY);
+      assert.ok((await prompts.boundingBox()).x >= await page.locator('.messages').evaluate(el => el.getBoundingClientRect().right));
+      await tick(79).hover();
+      await preview.getByText('What happens with short queries?', { exact: true }).waitFor();
+      assert.match(await preview.innerText(), /Two-letter searches take 30 ms/);
+      await capture('prompt-preview');
+      await tick(81).hover();
+      await preview.getByText('Terminal').waitFor();
+      assert.equal(await page.evaluate(() => scrollY), reading);
+      await tick(81).click();
+      await prompts.locator('[aria-current][value="m81"]').waitFor();
+      assert.ok(Math.abs(await position(page.locator('#message-m81')) - 12) < 2);
+      assert.equal(await preview.count(), 0);
+
+      // Keep the pointer still. Scrolling the index under it must not
+      // steal preview focus from the keyboard or move the conversation.
+      const afterClick = await page.evaluate(() => scrollY);
+      await tick(81).press('Home');
+      await preview.getByText(messages[41].body).waitFor();
+      await page.keyboard.press('ArrowDown');
+      await preview.getByText(messages[43].body).waitFor();
+      await page.keyboard.press('End');
+      await preview.getByText(messages[239].body).waitFor();
+      await page.keyboard.press('Escape');
+      await preview.waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => scrollY), afterClick);
+      await tick(77).press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'message-m77');
+      await page.mouse.move(1, 1);
+    } else assert.equal(await prompts.count(), 0);
     const offset = await position();
     await capture('reading');
     if (name === 'desktop') {
@@ -159,6 +194,7 @@ try {
     assert.ok(Math.abs((await filter.boundingBox()).y - beforeFilter.y) < 1, 'the search field moved while filtering');
     await page.keyboard.press('Enter');
     await page.locator('#message-review').waitFor();
+    assert.equal(await prompts.count(), 0, 'no index on a short thread');
     const editor = page.locator('.composer textarea');
     await editor.fill('Please check the tablet too.');
     await editor.press('Alt+ArrowDown');

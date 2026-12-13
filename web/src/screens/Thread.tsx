@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
+import { PromptNavigation } from "../components/PromptNavigation";
 import { ReadingControls } from "../components/ReadingControls";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
@@ -687,6 +688,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
+      {loaded && !finding && <PromptNavigation items={items} list={listRef} onJump={setJumpedTo} />}
       <SwipeBack list={listRef} to={backTo} />
       <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}

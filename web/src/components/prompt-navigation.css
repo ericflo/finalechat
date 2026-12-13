@@ -1,0 +1,39 @@
+/* The margin is outside the reading column, even at the widest
+   sidebar setting. No message or action has to give up any space. */
+.prompt-navigation {
+  position: fixed; z-index: 8; top: 50%; left: calc(50% + 391px); transform: translateY(-50%);
+}
+.thread-sidebar + .thread-page .prompt-navigation { left: calc(50% + 584px); }
+.prompt-ticks {
+  position: relative; overflow-y: auto; max-height: min(56dvh, 576px);
+  scrollbar-width: none; overscroll-behavior: contain; width: 42px;
+}
+.prompt-ticks button {
+  display: flex; justify-content: flex-end; align-items: center; width: 100%; height: 24px;
+  padding-right: 9px; outline-offset: -3px; border-radius: 9px;
+}
+.prompt-ticks button::after {
+  content: ""; width: 12px; height: 2px; border-radius: 3px;
+  background: color-mix(in srgb, var(--text-3) 42%, transparent);
+  transition: width .15s var(--ease), background .15s;
+}
+.prompt-ticks button[aria-current]::after { width: 22px; height: 3px; background: var(--accent); }
+.prompt-ticks button[data-preview]::after { width: 28px; background: var(--accent); }
+.prompt-ticks button[data-preview] + button:not([aria-current])::after,
+.prompt-ticks button:has(+ button[data-preview]):not([aria-current])::after { width: 18px; background: var(--text-3); }
+.prompt-preview {
+  position: absolute; right: 100%; width: 330px; pointer-events: none; transform: translateY(-50%);
+  padding: 12px 14px; border-radius: 15px; border: 1px solid var(--border-strong);
+  background: var(--elevated); box-shadow: var(--shadow-lg); font-size: 14px; line-height: 1.38;
+}
+.prompt-preview header { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-2); margin-bottom: 5px; }
+.prompt-preview strong { color: var(--accent-strong); }
+.prompt-preview header span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.prompt-preview p {
+  overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  overflow-wrap: anywhere; font-weight: 550; margin: 0;
+}
+.prompt-preview p + p {
+  -webkit-line-clamp: 3; font-weight: 400; margin-top: 6px; color: var(--text-2);
+  border-inline-start: 2px solid var(--border-strong); padding-inline-start: 9px;
+}
