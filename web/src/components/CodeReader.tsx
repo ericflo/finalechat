@@ -16,28 +16,18 @@ const Lines = memo(function Lines({ text, count }: { text: string; count: number
   )}</code>;
 });
 
-export function CodeReader({ snippet, onClose }: { snippet: Snippet; onClose: () => void }) {
-  const { language, text } = snippet;
+export function countLines(text: string) {
+  let n = text.endsWith("\n") || !text ? 0 : 1;
+  for (let i = 0; i < text.length; i++) if (text[i] === "\n") n++;
+  return n;
+}
+
+export function ReaderText({ text, count, label }: { text: string; count: number; label: string }) {
   const [size, setSize] = useState(15);
   const [wrap, setWrap] = useState(true);
-  const count = useMemo(() => {
-    let n = text.endsWith("\n") ? 0 : 1;
-    for (let i = 0; i < text.length; i++) if (text[i] === "\n") n++;
-    return n;
-  }, [text]);
-
   return (
-    <Sheet label="Code viewer" className="code-reader" onClose={onClose}>
-      <div className="reader-heading">
-        <IconTerminal aria-hidden />
-        <div>
-          <h2>{language}</h2>
-          <span>{count.toLocaleString()} {count === 1 ? "line" : "lines"}</span>
-        </div>
-        <CopyButton text={text} className="reader-copy" showLabel />
-        <button type="button" aria-label="Close code viewer" onClick={onClose}><IconClose aria-hidden /></button>
-      </div>
-      <pre dir="ltr" tabIndex={0} aria-label="Code" className={wrap ? "wrapped" : ""} style={{ fontSize: size }}>
+    <>
+      <pre dir="ltr" tabIndex={0} aria-label={label} className={wrap ? "wrapped" : ""} style={{ fontSize: size }}>
         <Lines text={text} count={count} />
       </pre>
       <div className="reader-tools">
@@ -53,6 +43,26 @@ export function CodeReader({ snippet, onClose }: { snippet: Snippet; onClose: ()
           <button type="button" aria-label="Larger text" disabled={size >= 22} onClick={() => setSize(size + 1)}><IconPlus aria-hidden /></button>
         </div>
       </div>
+    </>
+  );
+}
+
+export function CodeReader({ snippet, onClose }: { snippet: Snippet; onClose: () => void }) {
+  const { language, text } = snippet;
+  const count = useMemo(() => countLines(text), [text]);
+
+  return (
+    <Sheet label="Code viewer" className="code-reader" onClose={onClose}>
+      <div className="reader-heading">
+        <IconTerminal aria-hidden />
+        <div>
+          <h2>{language}</h2>
+          <span>{count.toLocaleString()} {count === 1 ? "line" : "lines"}</span>
+        </div>
+        <CopyButton text={text} className="reader-copy" showLabel />
+        <button type="button" aria-label="Close code viewer" onClick={onClose}><IconClose aria-hidden /></button>
+      </div>
+      <ReaderText text={text} count={count} label="Code" />
     </Sheet>
   );
 }

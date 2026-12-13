@@ -58,6 +58,9 @@ try {
       const url = new URL(req.url());
       assert.equal(url.origin, base);
       assert.equal(req.method(), 'GET');
+      if (url.pathname === '/og.jpg' && url.searchParams.get('original') === '7') {
+        return route.fulfill({ body: 'Release 1.2\n\nBrowser checks passed.\n', contentType: 'application/octet-stream' });
+      }
       if (previews && url.pathname === '/og.jpg' && url.searchParams.has('preview')) {
         const preview = Number(url.searchParams.get('preview'));
         return route.fulfill({ path: path.join(previews, preview + '.png'), contentType: 'image/png' });
@@ -169,6 +172,14 @@ try {
     await button('Other files').click();
     await count(2);
     assert.equal(await panel.getByRole('link', { name: 'Download Feedback.pdf' }).getAttribute('download'), 'Feedback.pdf');
+    const preview = page.getByRole('dialog', { name: 'File preview' });
+    const notes = button('Preview Release notes.txt');
+    await notes.focus();
+    await notes.press('Enter');
+    assert.equal(await preview.locator('pre').textContent(), 'Release 1.2\n\nBrowser checks passed.\n');
+    await page.keyboard.press('Escape');
+    await preview.waitFor({ state: 'detached' });
+    assert.ok(await notes.evaluate(el => document.activeElement === el), 'resume gallery after reading a file');
     await button('Images').click();
     await count(14);
     assert.equal(await grid.locator('a').count(), 0);

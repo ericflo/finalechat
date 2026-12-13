@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { PendingUpload } from "../lib/uploads";
 import type { Attachment } from "../lib/types";
+import { canPreviewText, TextPreviewButton } from "./TextPreview";
 import { ImageComparison } from "./ImageComparison";
 import { onMessageRemoved } from "../lib/store";
 import { IconBack, IconClose, IconCompare, IconDownload, IconFile, IconRefresh, IconMinus, IconPlus } from "./Icons";
@@ -65,7 +66,15 @@ export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen:
           })}
         </div>
       )}
-      {files.map((a) => (
+      {files.map((a) => canPreviewText(a) ? (
+        <div className="att-file previewable" key={a.id}>
+          <TextPreviewButton file={a}>
+            <IconFile aria-hidden />
+            <span><bdi className="att-name">{a.filename}</bdi><span className="att-meta">Preview · {humanSize(a.size)}</span></span>
+          </TextPreviewButton>
+          <a href={a.url} target="_blank" rel="noopener" aria-label={`Download ${a.filename}`} download={a.filename}><IconDownload /></a>
+        </div>
+      ) : (
         <a key={a.id} className="att-file" href={a.url} target="_blank" rel="noopener" download={a.filename}>
           <IconFile />
           <span className="att-name">{a.filename}</span>

@@ -6,8 +6,9 @@ import { api, APIError } from "../lib/api";
 import { getState, onMessageRemoved, useStore } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, serverNow, shortTime } from "../lib/time";
 import type { Attachment } from "../lib/types";
+import { canPreviewText, TextPreviewButton } from "./TextPreview";
 import { humanSize, ImageViewer } from "./Attachments";
-import { IconChevron, IconClose, IconDown, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconSearch } from "./Icons";
+import { IconBook, IconChevron, IconClose, IconDown, IconDownload, IconFile, IconFolder, IconGrid, IconList, IconSearch } from "./Icons";
 import "./thread-files.css";
 
 const filters = [["", "All"], ["image", "Images"], ["file", "Other files"]] as const;
@@ -241,12 +242,13 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
             <div className="files-grid">
               {day.files.map(file => {
                 const position = file.kind === "image" ? index++ : -1;
+                const previewable = canPreviewText(file);
                 const facts = layout === "list" ? `file-facts-${file.id}` : undefined;
                 const content = (
                   <>
                     <span className="file-preview">{file.kind === "image"
                       ? <img loading="lazy" decoding="async" src={file.thumb_url ?? file.url} alt="" />
-                      : <><IconFile aria-hidden /><IconDownload aria-hidden /></>}
+                      : <><IconFile aria-hidden />{previewable ? <IconBook aria-hidden /> : <IconDownload aria-hidden />}</>}
                       {recent?.has(file.id) && <span className="file-new">New</span>}
                     </span>
                     <span className="file-details">
@@ -265,6 +267,10 @@ function FileResults({ thread, kind, term, layout, onMessage }: Search) {
                       <button className="file-tile" data-search-result="" aria-describedby={facts} type="button" aria-label={`Open ${file.filename}`} onClick={() => setViewing({ images, index: position })}>
                         {content}
                       </button>
+                    ) : previewable ? (
+                      <TextPreviewButton file={file} className="file-tile" data-search-result="" aria-describedby={facts}>
+                        {content}
+                      </TextPreviewButton>
                     ) : (
                       <a className="file-tile" data-search-result="" aria-describedby={facts} href={file.url} download={file.filename} target="_blank" rel="noopener" aria-label={`Download ${file.filename}`}>
                         {content}

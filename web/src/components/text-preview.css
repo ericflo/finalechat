@@ -1,0 +1,30 @@
+html:has(.text-preview[open]) { overflow: hidden; }
+dialog.text-preview {
+  margin: 0; padding: 0; border: none; background: transparent;
+  width: 100%; max-width: none; height: 100dvh; max-height: none;
+}
+dialog.text-preview[open] { display: flex; align-items: center; justify-content: center; }
+dialog.text-preview::backdrop { background: #0c0b1890; }
+.text-preview .reader-heading a {
+  display: grid; place-items: center; color: inherit; width: 40px; height: 40px; flex: none; border-radius: 10px;
+}
+.text-preview .reader-heading a:hover { background: #383845; }
+.text-preview .reader-heading a svg { width: 19px; height: 19px; }
+.text-preview .reader-heading h2 { font: 600 16px/1.35 var(--font); }
+.file-reader-status { display: grid; flex: 1; align-content: center; justify-items: center; text-align: center; padding: 16px; gap: 12px; color: #cbcbdc; }
+.file-reader-status button { background: #39394a; }
+.file-copy-error { padding: 8px 16px; color: #ffcca1; font-size: 14px; }
+@media (max-width: 639px) {
+  .text-preview .reader-heading > svg { display: none; }
+  .text-preview .reader-heading h2 { font-size: 14px; }
+}
+.att-file.previewable { display: flex; padding: 0; gap: 0; }
+.att-file.previewable > button {
+  flex: 1; min-width: 0; display: flex; align-items: center; padding: 6px 10px; min-height: 46px;
+  gap: 10px; border-radius: inherit; text-align: left;
+}
+.att-file.previewable > button > span { display: flex; flex-direction: column; min-width: 0; }
+.att-file.previewable svg { flex: none; }
+.att-file.previewable .att-meta { font-size: 12px; }
+.att-file.previewable a { display: grid; place-items: center; min-width: 42px; align-self: stretch; border-left: 1px solid var(--border); }
+.att-file.previewable :is(a, button):hover { background: var(--accent-soft); }
