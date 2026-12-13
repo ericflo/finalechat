@@ -101,7 +101,7 @@ function readSnapshot(): Snapshot | null {
     const raw = localStorage.getItem(snapshotKey);
     if (!raw) return null;
     const snap = JSON.parse(raw) as Snapshot;
-    return snap && snap.user && Array.isArray(snap.threads) ? snap : null;
+    return snap?.user?.id && Array.isArray(snap.threads) ? snap : null;
   } catch {
     return null;
   }
@@ -123,51 +123,63 @@ function readDrafts(): Record<string, ReplyDraft> {
   return out;
 }
 
-const snapshot = typeof localStorage !== "undefined" ? readSnapshot() : null;
+// Only hydrate the cached inbox after resolving the account. Until then
+// a second tab may have signed in as someone else on the same device.
+function inboxState(snapshot?: Snapshot) {
+  return {
+    counts: snapshot?.counts ?? emptyCounts,
+    fromSnapshot: !!snapshot,
+    threads: Object.fromEntries((snapshot?.threads ?? []).map((t) => [t.id, t])),
+    archivedLoaded: false,
+    archivedCursor: null,
+    inboxLoaded: !!snapshot,
+    inboxCursor: null,
+    olderThreadIds: undefined,
+    inboxExhausted: false,
+    messages: {},
+    threadQuestions: {},
+    hasOlder: {},
+    threadLoaded: {},
+    threadError: {},
+    unreadMarker: {},
+    activitySeen: {},
+    pending: [],
+    questionDrafts: {},
+    toasts: [],
+    drafts: {},
+    live: {},
+    stopping: {},
+  };
+}
 
 let state: State = {
+  ...inboxState(),
   user: null,
-  settings: snapshot?.settings ?? defaultSettings,
+  settings: defaultSettings,
   preferenceWrites: {},
-  counts: snapshot?.counts ?? emptyCounts,
-  pushEnabled: snapshot?.pushEnabled ?? false,
-  attachmentsEnabled: snapshot?.attachmentsEnabled ?? false,
-  version: snapshot?.version ?? "",
+  pushEnabled: false,
+  attachmentsEnabled: false,
+  version: "",
   signup: "closed",
   connection: "idle",
-  fromSnapshot: !!snapshot,
-  threads: Object.fromEntries((snapshot?.threads ?? []).map((t) => [t.id, t])),
-  archivedLoaded: false,
-  archivedCursor: null,
-  inboxLoaded: !!snapshot,
-  inboxCursor: null,
-  inboxExhausted: false,
-  messages: {},
-  threadQuestions: {},
-  hasOlder: {},
-  threadLoaded: {},
-  threadError: {},
-  unreadMarker: {},
-  activitySeen: {},
-  pending: [],
-  questionDrafts: {},
-  toasts: [],
-  drafts: typeof localStorage !== "undefined" ? readDrafts() : {},
-  live: {},
-  stopping: {},
 };
 
+// A request issued by the previous account can finish after sign-out,
+// or even after a fresh sign-in to that same account.
+let session = 0;
 const listeners = new Set<() => void>();
 let settingsRevision = 0;
 
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === "function" ? patch(state) : patch;
   if (next.user !== undefined && (!next.user || !state.user || next.user.id !== state.user.id)) {
+    session++;
+    loading.clear();
     forgetUploads();
     forgetSearches();
     // Only the stored text can outlive a session. Forget pending requests
     // and recipient choices, including when a session expires mid-send.
-    if (state.user) next.drafts ??= readDrafts();
+    next.drafts = next.user ? readDrafts() : {};
     next.preferenceWrites = {};
   }
   if (next.settings) {
@@ -221,6 +233,7 @@ function persistSnapshot() {
         }
         return;
       }
+      if (!state.inboxLoaded) return;
       const threads = Object.values(state.threads)
         .filter((t) => !t.archived_at)
         .sort((a, b) => Number(!!b.starred) - Number(!!a.starred) || (a.last_activity_at < b.last_activity_at ? 1 : -1))
@@ -276,63 +289,97 @@ function isTransport(err: unknown): boolean {
 // ---------------------------------------------------------------------------
 // Session
 
+// A new account also needs fresh screen-local state (open editors,
+// search results, selected files). Re-enter through the auth check.
+function reloadSession() {
+  disconnect();
+  set({ ...inboxState(), user: null });
+  window.clearTimeout(persistTimer);
+  window.location.reload();
+}
+
+if (typeof window !== "undefined") window.addEventListener("storage", event => {
+  if (!state.user || event.key !== snapshotKey) return;
+  // Tabs of the same account update this key during ordinary use.
+  if (readSnapshot()?.user.id !== state.user.id) reloadSession();
+});
+
 /** The server said the session is gone: paint the login form and forget the device's copy. */
 function markSignedOut() {
+  disconnect();
   starsRequest?.abort();
   signedOut = true;
   sessionStarters.forget();
   saveStartDraft(null);
+  set({ ...inboxState(), user: false, settings: defaultSettings });
+  setBadge(0);
+}
+
+function startSession(user: User, cached: Snapshot | null, offline = false) {
+  if (state.user && state.user.id === user.id) return;
+  const own = cached?.user.id === user.id ? cached : undefined;
+  if (cached && !own) {
+    sessionStarters.forget();
+    void clearMedia();
+    try { localStorage.removeItem(snapshotKey); } catch { /* Storage may be disabled. */ }
+    lastSnapshot = "";
+    setBadge(0);
+  }
+  signedOut = false;
   set({
-    user: false, fromSnapshot: false, threads: {}, live: {}, inboxLoaded: false, inboxExhausted: false,
-    archivedLoaded: false, archivedCursor: null, inboxCursor: null, olderThreadIds: undefined,
+    ...inboxState(own), user, settings: offline && own ? own.settings : user.settings,
+    ...(offline && own && { pushEnabled: own.pushEnabled, attachmentsEnabled: own.attachmentsEnabled, version: own.version }),
   });
 }
 
 export async function bootstrap(): Promise<void> {
+  const cached = readSnapshot();
+  const initial = session;
   try {
     const status = await api.authStatus();
+    if (session !== initial) return;
     set({ signup: status.signup, pushEnabled: status.push_enabled, attachmentsEnabled: status.attachments_enabled, version: status.version });
     if (!status.authenticated || !status.user) {
       markSignedOut();
       return;
     }
-    signedOut = false;
-    set({ user: status.user, settings: status.user.settings });
+    startSession(status.user, cached);
+    const started = session;
     await loadInbox();
+    if (started !== session) return;
     connect();
     void resyncPushSubscription();
   } catch (err) {
+    if (initial !== session) return;
     if (err instanceof APIError && err.status === 401) {
       markSignedOut();
       return;
     }
-    // No network, or a server having a bad minute (a 503 during a rollout,
-    // a 500 while the database blips): neither means the user is signed
-    // out. Keep whatever the device remembers, say so, and keep trying; the
-    // stream's reconnect backoff does the retrying and refreshes on success.
-    if (state.user === null) set({ user: snapshot ? snapshot.user : false });
+    // A transport error or a server restart does not end the last session.
+    if (cached) startSession(cached.user, cached, true);
+    else if (state.user === null) set({ user: false });
     set({ connection: "offline" });
     if (state.user) connect();
-    else if (isTransport(err)) toast("You're offline. Sign in when you're back online.", "error");
-    else toast(errorText(err), "error");
   }
 }
 
 export async function signIn(email: string, password: string) {
   const { user } = await api.login({ email, password });
-  signedOut = false;
-  set({ user, settings: user.settings, fromSnapshot: false });
-  await loadInbox();
-  connect();
+  await enterAccount(user);
 }
 
 export async function register(input: { email: string; password: string; display_name?: string; invite_code?: string }) {
   const { user } = await api.register(input);
-  signedOut = false;
   // A first-account server closes behind its owner; an open server stays open.
-  set({ user, settings: user.settings, signup: state.signup === "first" ? "closed" : state.signup, fromSnapshot: false });
+  if (state.signup === "first") set({ signup: "closed" });
+  await enterAccount(user);
+}
+
+async function enterAccount(user: User) {
+  startSession(user, readSnapshot());
+  const started = session;
   await loadInbox();
-  connect();
+  if (started === session) connect();
 }
 
 /** Signs out. Without a network the server session cannot be ended, so the
@@ -360,34 +407,7 @@ export async function accountDeleted(): Promise<void> {
 async function forgetAccount(): Promise<void> {
   disconnect();
   await forgetPushSubscription();
-  starsRequest?.abort();
-  signedOut = true;
-  sessionStarters.forget();
-  saveStartDraft(null);
-  set({
-    user: false,
-    fromSnapshot: false,
-    threads: {},
-    messages: {},
-    threadQuestions: {},
-    threadLoaded: {},
-    threadError: {},
-    hasOlder: {},
-    unreadMarker: {},
-    activitySeen: {},
-    drafts: {},
-    questionDrafts: {},
-    pending: [],
-    inboxLoaded: false,
-    inboxExhausted: false,
-    archivedLoaded: false,
-    archivedCursor: null,
-    inboxCursor: null,
-    olderThreadIds: undefined,
-    live: {},
-    counts: emptyCounts,
-  });
-  setBadge(0);
+  markSignedOut();
   try {
     lastSnapshot = "";
     localStorage.removeItem(snapshotKey);
@@ -400,6 +420,10 @@ async function forgetAccount(): Promise<void> {
   } catch {
     // ignore
   }
+  await clearMedia();
+}
+
+async function clearMedia() {
   // Attachment bytes the service worker kept for offline reading belong to
   // the account that just left.
   try {
@@ -428,11 +452,12 @@ function applyCounts(counts: Counts) {
  * order, so their status is the truth; a REST response was computed at some
  * point after the request was issued, so its status is compared by the
  * database clock against the one the app holds. */
-type Source = { kind: "event"; at?: string } | { kind: "rest"; issuedAt: number };
+type RestSource = { kind: "rest"; issuedAt: number; session: number };
+type Source = { kind: "event"; at?: string } | RestSource;
 
 /** A REST source stamped now; call it before the fetch it describes. */
-function rest(): Source {
-  return { kind: "rest", issuedAt: serverNow() };
+function rest(): RestSource {
+  return { kind: "rest", issuedAt: serverNow(), session };
 }
 
 /** Merges a payload's status line with the held one and says what the
@@ -457,6 +482,7 @@ function mergeActivity(s: State, t: Thread, source: Source): { thread: Thread; s
 }
 
 function upsertThreads(list: Thread[], source: Source, older = false) {
+  if (source.kind === "rest" && source.session !== session) return;
   set((s) => {
     const threads = { ...s.threads };
     const activitySeen = { ...s.activitySeen };
@@ -504,6 +530,13 @@ export async function loadInbox(): Promise<void> {
   const source = rest();
   try {
     const [threads, pending, me] = await Promise.all([api.listThreads({ limit: 100 }), api.listPendingQuestions(), api.me()]);
+    if (source.session !== session || !state.user) return;
+    if (me.user.id !== state.user.id) {
+      // Another tab changed the session cookie. The parallel requests
+      // may span both accounts. Discard the whole batch and start fresh.
+      reloadSession();
+      return;
+    }
     const page = threads.threads;
     const oldest = page.length ? page[page.length - 1]!.last_activity_at : "";
     // A page with more behind it says nothing about older threads; a page
@@ -555,6 +588,7 @@ export async function loadInbox(): Promise<void> {
         .catch(() => {});
     }
   } catch (err) {
+    if (source.session !== session) return;
     if (err instanceof APIError && err.status === 401) {
       markSignedOut();
       return;
@@ -572,7 +606,7 @@ export async function loadMoreThreads(archived: boolean, signal: AbortSignal): P
   if (!cursor && (!archived || state.archivedLoaded)) return;
   const source = rest();
   const res = await api.listThreads({ archived, limit: 100, cursor: cursor ?? undefined }, signal);
-  if (signal.aborted) return;
+  if (signal.aborted || source.session !== session) return;
   upsertThreads(res.threads, source, !!cursor);
   if (archived) set({ archivedLoaded: true, archivedCursor: res.next_cursor ?? null });
   else set({ inboxCursor: res.next_cursor ?? null, inboxExhausted: !res.next_cursor });
@@ -613,6 +647,7 @@ export async function loadThread(id: string): Promise<ThreadLoad> {
   loading.set(id, { messages: [], questions: [] });
   try {
     const [thread, messages, questions] = await Promise.all([api.getThread(id), api.listMessages(id, { limit: 100 }), api.listThreadQuestions(id)]);
+    if (source.session !== session) return "error";
     const buffered = loading.get(id) ?? { messages: [], questions: [] };
     set((s) => {
       const errors = { ...s.threadError };
@@ -649,6 +684,7 @@ export async function loadThread(id: string): Promise<ThreadLoad> {
     });
     return "ok";
   } catch (err) {
+    if (source.session !== session) return "error";
     if (err instanceof APIError && err.status === 404) {
       // Deleted elsewhere: the row must not linger as a ghost in the inbox.
       forgetThread(id);
@@ -657,7 +693,7 @@ export async function loadThread(id: string): Promise<ThreadLoad> {
     set((s) => ({ threadError: { ...s.threadError, [id]: isTransport(err) ? "You're offline." : errorText(err) } }));
     return "error";
   } finally {
-    loading.delete(id);
+    if (source.session === session) loading.delete(id);
   }
 }
 
@@ -676,6 +712,7 @@ export async function refreshThread(id: string): Promise<void> {
       api.listThreadQuestions(id),
       last ? api.listMessages(id, { after: last.id, limit: 200 }) : api.listMessages(id, { limit: 100 }),
     ]);
+    if (source.session !== session) return;
     for (const message of newer.messages) if (message.deleted) removeMessage(id, message.id);
     if (newer.has_more && last) {
       // Too much happened; start over from the newest page.
@@ -702,6 +739,7 @@ export async function refreshThread(id: string): Promise<void> {
       };
     });
   } catch (err) {
+    if (source.session !== session) return;
     if (err instanceof APIError && err.status === 404) {
       set((s) => ({ threadError: { ...s.threadError, [id]: "gone" } }));
       forgetThread(id);
@@ -714,7 +752,9 @@ export async function loadOlderMessages(id: string): Promise<number> {
   const current = state.messages[id] ?? [];
   const first = current[0];
   if (!first) return 0;
+  const started = session;
   const res = await api.listMessages(id, { before: first.id, limit: 100 });
+  if (started !== session) return 0;
   set((s) => ({
     messages: { ...s.messages, [id]: [...res.messages, ...(s.messages[id] ?? [])] },
     hasOlder: { ...s.hasOlder, [id]: res.has_more },
@@ -730,9 +770,10 @@ export async function markRead(id: string): Promise<void> {
   try {
     const source = rest();
     const res = await api.markRead(id);
+    if (source.session !== session) return;
     upsertThreads([res.thread], source);
     const counts = await api.counts();
-    applyCounts(counts.counts);
+    if (source.session === session) applyCounts(counts.counts);
   } catch {
     // Will reconcile on next load.
   }
@@ -747,6 +788,7 @@ export class AlreadyPostedError extends Error {
 export async function sendMessage(threadId: string, body: string, attachments: string[] = [], clientKey?: string, routing?: MessageRouting): Promise<void> {
   const source = rest();
   const res = await api.sendMessage(threadId, body, attachments, clientKey, routing);
+  if (source.session !== session) return;
   appendMessage(res.message);
   upsertThreads([res.thread], source);
   // A replay of an earlier post: if what was typed differs, the server holds
@@ -837,30 +879,34 @@ function applyActivity(threadId: string, activity: Activity | null, at?: string)
 export async function answerQuestion(id: string, answer: { selected: string[]; text?: string }): Promise<void> {
   const source = rest();
   const res = await api.answerQuestion(id, answer);
+  if (source.session !== session) return;
   upsertQuestion(res.question);
   appendMessage(res.message);
   upsertThreads([res.thread], source);
   const counts = await api.counts().catch(() => null);
-  if (counts) applyCounts(counts.counts);
+  if (counts && source.session === session) applyCounts(counts.counts);
 }
 
 export async function dismissQuestion(id: string): Promise<void> {
+  const source = rest();
   const res = await api.dismissQuestion(id);
+  if (source.session !== session) return;
   upsertQuestion(res.question);
   const counts = await api.counts().catch(() => null);
-  if (counts) applyCounts(counts.counts);
+  if (counts && source.session === session) applyCounts(counts.counts);
 }
 
 export async function updateThread(id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; starred?: boolean; description?: string; summary?: string }): Promise<void> {
   const source = rest();
   const res = await api.updateThread(id, patch);
+  if (source.session !== session) return;
   if (patch.starred !== undefined && res.thread.starred !== patch.starred) {
     throw new Error("Couldn’t save this star. Refresh and try again.");
   }
   upsertThreads([res.thread], source);
   if (patch.archived !== undefined) {
     const counts = await api.counts().catch(() => null);
-    if (counts) applyCounts(counts.counts);
+    if (counts && source.session === session) applyCounts(counts.counts);
   }
 }
 
@@ -1067,6 +1113,7 @@ let hiddenSince = 0;
 const staleAfter = 45000;
 
 export function connect() {
+  if (!state.user) return;
   wantConnection = true;
   if (source) return;
   set({ connection: "connecting" });
@@ -1076,6 +1123,7 @@ export function connect() {
   lastEventAt = Date.now();
 
   es.addEventListener("ready", (ev) => {
+    if (source !== es) return;
     reconnectDelay = 1000;
     lastEventAt = Date.now();
     set({ connection: "online" });
@@ -1094,6 +1142,7 @@ export function connect() {
   });
 
   es.addEventListener("ping", (ev) => {
+    if (source !== es) return;
     lastEventAt = Date.now();
     try {
       syncServerTime((JSON.parse((ev as MessageEvent).data) as { at?: string }).at);
@@ -1104,6 +1153,7 @@ export function connect() {
 
   const withPayload = (name: string, fn: (d: EventPayload) => void) => {
     es.addEventListener(name, (ev) => {
+      if (source !== es) return;
       lastEventAt = Date.now();
       try {
         const data = JSON.parse((ev as MessageEvent).data) as EventPayload;
@@ -1143,9 +1193,11 @@ export function connect() {
   // connector's grants; either may change which sessions are running.
   for (const name of ["settings-resource.updated", "connector.updated"]) withPayload(name, () => scheduleLiveRefresh());
   es.addEventListener("reconnect", () => {
+    if (source !== es) return;
     scheduleReconnect(500);
   });
   es.onerror = () => {
+    if (source !== es) return;
     scheduleReconnect(reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, 30000);
   };
@@ -1231,16 +1283,18 @@ export function refreshLive(): Promise<void> {
     liveAgain = true;
     return liveInFlight;
   }
+  const started = session;
   liveInFlight = (async () => {
     try {
       const { sessions } = await api.liveSessions();
+      if (started !== session) return;
       const live: Record<string, LiveSession> = {};
       for (const l of sessions ?? []) live[l.thread_id] = l;
       const same = Object.keys(live).length === Object.keys(state.live).length && Object.entries(live).every(([id, l]) => JSON.stringify(state.live[id]) === JSON.stringify(l));
       if (!same) set({ live });
     } catch (e) {
       // A server without the endpoint has no running sessions to show.
-      if (e instanceof APIError && e.status === 404) set({ live: {} });
+      if (started === session && e instanceof APIError && e.status === 404) set({ live: {} });
     } finally {
       liveInFlight = null;
       if (liveAgain) {
