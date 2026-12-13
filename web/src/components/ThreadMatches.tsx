@@ -1,6 +1,7 @@
-import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
+import { moveInSection, ThreadSections, useSectionScroll } from "./ThreadSections";
 import { Sheet } from "./Common";
 import { IconBolt, IconChevron, IconClose, IconFile, IconInfo, IconQuestion, IconTerminal, IconUser } from "./Icons";
 import "./thread-matches.css";
@@ -21,9 +22,15 @@ export function snippet(text: string, pattern: RegExp, full = false) {
   const left = text.slice(Math.max(0, match.index - 120), match.index);
   const before = Array.from(clean(left.slice(left.lastIndexOf("\n") + 1)));
   const after = Array.from(clean(text.slice(end, end + 300)));
-  const lead = full ? 42 : 12;
+  const lead = full ? 36 : 12;
   const tail = full ? 120 : 72;
-  const prefix = before.length > lead ? "…" + before.slice(-lead).join("") : before.join("");
+  // Cut at a word boundary if possible. Keep a useful stretch of
+  // contiguous text for paths, code and scripts without spaces.
+  const start = Math.max(0, before.length - lead);
+  const boundary = before.indexOf(" ", start);
+  const from = start && before[start - 1] !== " " && boundary >= start && boundary - start < lead / 2
+    ? boundary + 1 : start;
+  const prefix = (from ? "…" : "") + before.slice(from).join("");
   const suffix = after.slice(0, tail).join("") + (after.length > tail ? "…" : "");
   return <>{prefix}<mark>{match[0]}</mark>{suffix}</>;
 }
@@ -38,31 +45,33 @@ type Props = {
 };
 
 const pageSize = 30;
+type Filter = ThreadMatch["source"] | "All";
+const pageOf = (index: number) => Math.floor(Math.max(0, index) / pageSize) * pageSize;
 
 export function ThreadMatches({ matches, pattern, current, recent, onClose, onSelect }: Props) {
-  // Start on the page containing the selection even deep in a long log.
-  const [start, setStart] = useState(() => Math.floor(current / pageSize) * pageSize);
-  const lastPage = Math.floor(Math.max(matches.length - 1, 0) / pageSize) * pageSize;
+  // Narrow just the picker. Selecting a row returns its id to the
+  // original search so the next/previous buttons keep their full scope.
+  const [filter, setFilter] = useState<Filter>("All");
+  const [start, setStart] = useState(() => pageOf(current));
+  const counts = new Map<Filter, number>();
+  for (const { source } of matches) counts.set(source, (counts.get(source) ?? 0) + 1);
+  // Source order stays stable when a live message arrives.
+  const choices: [Filter, string, number][] = [["All", "All", matches.length]];
+  for (const source of Object.keys(sources) as ThreadMatch["source"][]) {
+    const count = counts.get(source);
+    if (count) choices.push([source, source, count]);
+  }
+  const selectedId = matches[current]?.id;
+  const section = counts.has(filter) ? filter : "All";
+  const narrowed = (by: Filter) => by === "All" ? matches : matches.filter(row => row.source === by);
+  const results = narrowed(section);
+  const lastPage = pageOf(results.length - 1);
   const first = Math.min(start, lastPage);
-  const limit = Math.min(first + pageSize, matches.length);
+  const limit = Math.min(first + pageSize, results.length);
   const list = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = list.current;
-    const selected = el?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (el) el.scrollTop = selected ? selected.offsetTop - (el.clientHeight - selected.offsetHeight) / 2 : 0;
-  }, [first]);
+  useSectionScroll(list, section + first);
 
-  const move = (event: KeyboardEvent) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const rows = Array.from(list.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
-    const index = rows.indexOf(event.target as HTMLButtonElement);
-    const target = event.key === "Home" ? rows[0] : event.key === "End" ? rows.at(-1)
-      : event.key === "ArrowDown" ? rows[index + 1] : event.key === "ArrowUp" ? rows[index - 1] : null;
-    if (!target) return;
-    event.preventDefault();
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: "nearest" });
-  };
+  const move = (event: KeyboardEvent) => moveInSection(list.current, event);
 
   return createPortal(
     <Sheet className="thread-matches" label="Thread matches" onClose={onClose}>
@@ -73,16 +82,24 @@ export function ThreadMatches({ matches, pattern, current, recent, onClose, onSe
         </div>
         <button className="icon-btn" type="button" onClick={onClose} aria-label="Close matches"><IconClose /></button>
       </div>
+      {choices.length > 2 && (
+        <ThreadSections label="Filter results by source" list={list} current={section}
+          choices={choices}
+          onChange={key => {
+            setFilter(key);
+            setStart(pageOf(narrowed(key).findIndex(row => row.id === selectedId)));
+          }} />
+      )}
       <div ref={list} className="thread-match-list" onKeyDown={move}>
-        {matches.slice(first, limit).map(({ id, source, text, at }, index) => {
+        {results.slice(first, limit).map(({ id, source, text, at }, index) => {
           const Icon = sources[source];
-          const showDay = !index || !sameDay(at, matches[first + index - 1]!.at);
+          const showDay = !index || !sameDay(at, results[first + index - 1]!.at);
           return (
             <Fragment key={id}>
               {showDay && <div className="match-day">{dayLabel(at)}</div>}
-              <button type="button" className="thread-match-row" aria-current={current === first + index || undefined} onClick={() => onSelect(id)}>
+              <button type="button" className="thread-match-row" aria-current={selectedId === id || undefined} onClick={() => onSelect(id)}>
                 <span className="match-origin">
-                  <Icon aria-hidden /> {source}
+                  <span><Icon aria-hidden />{source}</span>
                   <time dateTime={at} title={fullDateTime(at)} aria-label={fullDateTime(at)}>{shortTime(at)}</time>
                 </span>
                 <span className="match-context" dir="auto">{snippet(text, pattern, true)}</span>
@@ -95,7 +112,7 @@ export function ThreadMatches({ matches, pattern, current, recent, onClose, onSe
       {lastPage > 0 && (
         <div className="match-pages">
           <button type="button" disabled={!first} onClick={() => setStart(first - pageSize)}>Newer</button>
-          <span role="status">{first + 1}–{limit} of {matches.length}</span>
+          <span role="status">{first + 1}–{limit} of {results.length}</span>
           <button type="button" disabled={first === lastPage} onClick={() => setStart(first + pageSize)}>Older</button>
         </div>
       )}

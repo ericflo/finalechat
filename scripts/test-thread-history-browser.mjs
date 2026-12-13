@@ -176,6 +176,18 @@ try {
   assert.equal(await matchDialog.locator('mark').count(), 3);
   assert.equal(await matchDialog.locator('.match-day').count(), 1);
   await page.screenshot({ path: path.join(shots, name + '-matches.png'), animations: 'disabled' });
+  const sources = matchDialog.getByRole('group', {name:'Filter results by source'});
+  await sources.getByRole('button',{name:'Report 1'}).click();
+  assert.equal(await result.count(), 1);
+  assert.equal(await result.first().getAttribute('aria-current'), 'true');
+  await sources.getByRole('button',{name:'Terminal 1'}).click();
+  assert.equal(await result.count(), 1);
+  assert.equal(await matchDialog.locator('[aria-current]').count(), 0);
+  await page.keyboard.press('Escape');
+  await matchDialog.waitFor({ state:'detached' });
+  await expectHit('m0350');
+  await openMatches.click();
+  await matchDialog.waitFor();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('End');
   assert.ok(await result.last().evaluate(el => el === document.activeElement));
@@ -217,6 +229,13 @@ try {
   assert.equal(await result.count(), 30);
   await matchDialog.getByRole('button', { name: 'Older', exact: true }).click();
   assert.equal(await result.count(), 30);
+  const pickAgent = sources.getByRole('button', { name:/^Agent / });
+  await pickAgent.click();
+  assert.equal(await result.count(), 30);
+  assert.ok((await result.locator('.match-origin').allInnerTexts()).every(label => label.includes('Agent')));
+  await matchDialog.getByRole('button', {name:'Older', exact:true}).click();
+  assert.ok((await result.count()) > 0 && (await result.count()) < 30);
+  await page.screenshot({ path: path.join(shots, name + '-match-filtered.png'), animations: 'disabled' });
   const selectedNumber = Number((await result.last().locator('.match-context').innerText()).split(' ').at(-1));
   await result.last().click();
   await expectHit(mid(selectedNumber));
@@ -229,6 +248,15 @@ try {
       item.offsetTop + item.offsetHeight <= item.parentElement.scrollTop + item.parentElement.clientHeight + 1;
   });
   await page.screenshot({ path: path.join(shots, name + '-match-page.png'), animations: 'disabled' });
+  const visible = await result.evaluateAll(rows => {
+    const list = rows[0].parentElement.getBoundingClientRect();
+    const header = rows[0].parentElement.querySelector('.match-day').clientHeight;
+    return rows.filter(row => {
+      const r = row.getBoundingClientRect();
+      return r.top >= list.top + header - 1 && r.bottom <= list.bottom + 1;
+    }).length;
+  });
+  console.log(name, visible, 'full matches visible');
   await matchDialog.getByRole('button', { name: 'Newer', exact: true }).click();
   await matchDialog.getByRole('button', { name: 'Close matches' }).click();
   await search.fill('earlier page');

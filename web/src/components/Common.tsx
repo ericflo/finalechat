@@ -316,26 +316,24 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const [armed, setArmed] = useState(false);
+  // The first Enter can arrive before an effect-driven render. A sheet
+  // opened by a completed click or the keyboard needs no guard at all.
+  const armed = useRef(pointersDown === 0);
 
   useLayoutEffect(() => {
     if (fitKeyboard) return fitToKeyboard(ref.current?.parentElement ?? null);
   }, [fitKeyboard]);
 
   useEffect(() => {
-    if (armed) return;
-    if (pointersDown === 0) {
-      setArmed(true);
-      return;
-    }
+    if (armed.current) return;
     // Opened under a held finger: arm shortly after it lifts, or at the next
     // press or keystroke, which is a new gesture. Never on a clock alone.
     let timer: number | undefined;
-    const lifted = () => {
-      timer = window.setTimeout(() => setArmed(true), 120);
-    };
-    const pressed = () => setArmed(true);
-    const typed = () => { if (!pointersDown) setArmed(true); };
+    const pressed = () => { armed.current = true; };
+    const lifted = () => { timer = window.setTimeout(pressed, 120); };
+    const typed = () => { if (!pointersDown) pressed(); };
+    // A release between render and subscription must also start the timer.
+    if (!pointersDown) lifted();
     window.addEventListener("pointerup", lifted, { once: true, capture: true });
     window.addEventListener("pointercancel", lifted, { once: true, capture: true });
     window.addEventListener("pointerdown", pressed, { once: true, capture: true });
@@ -347,7 +345,7 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
       window.removeEventListener("keydown", typed, true);
       window.clearTimeout(timer);
     };
-  }, [armed]);
+  }, []);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -410,7 +408,7 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
   }, []);
 
   const swallowUnarmed = (e: ReactPointerEvent | React.MouseEvent) => {
-    if (!armed) {
+    if (!armed.current) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -420,7 +418,7 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
       className={`sheet-backdrop ${className}`}
       onClickCapture={swallowUnarmed}
       onPointerDown={(e) => {
-        if (armed && e.isPrimary && e.target === e.currentTarget) onClose();
+        if (armed.current && e.isPrimary && e.target === e.currentTarget) onClose();
       }}
     >
       <div ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>

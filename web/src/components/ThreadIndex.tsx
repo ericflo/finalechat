@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { capturePlace, restorePlace } from "../lib/threadPlace";
 import { reportPart, reportPreview, reportText } from "../lib/reports";
@@ -7,6 +7,7 @@ import type { Message } from "../lib/types";
 import { dayLabel, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import { Sheet } from "./Common";
 import { IconChevron, IconClose, IconTerminal } from "./Icons";
+import { moveInSection, ThreadSections, useSectionScroll } from "./ThreadSections";
 import type { ThreadItem } from "./ThreadSearch";
 import "./thread-index.css";
 
@@ -82,19 +83,6 @@ function indexMessages(items: ThreadItem[], anchor?: string) {
   return { you: you.reverse(), reports: reports.reverse(), current };
 }
 
-function move(event: KeyboardEvent<HTMLElement>) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-  const rows = Array.from(event.currentTarget.querySelectorAll("button"));
-  const index = rows.indexOf(event.target as HTMLButtonElement);
-  const next = event.key === "ArrowDown" ? rows[index + 1] : event.key === "ArrowUp" ? rows[index - 1]
-    : event.key === "Home" ? rows[0] : event.key === "End" ? rows.at(-1) : undefined;
-  if (!next) return;
-  event.preventDefault();
-  next.focus({ preventScroll: true });
-  next.scrollIntoView({ block: "nearest" });
-}
-
 export function ThreadIndex({ list, items, reading, loading, earlier, onClose }: Props) {
   const days = useMemo(() => groupDays(items), [items]);
   const { you, reports, current } = useMemo(() => indexMessages(items, reading.row), [items, reading.row]);
@@ -106,26 +94,12 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
   const rows = section === "you" ? you : reports;
   const activeId = section === "you" ? current.you : current.reports;
   const excerpts = useMemo(() => section === "days" ? [] : rows.map(excerpt), [section, rows]);
-  const selected = useRef<HTMLButtonElement>(null);
   const entries = useRef<HTMLDivElement>(null);
   const position = useRef<ReturnType<typeof capturePlace>>(null);
   const now = new Date(useNow(60000));
   const day = days.find(d => sameDay(d.at, reading.at)) ?? days[0];
 
-  // Center the reading position, then line up a full row beneath
-  // the sticky date. Loading another page must leave the list alone.
-  useLayoutEffect(() => {
-    const row = selected.current;
-    const box = row?.parentElement;
-    if (!row || !box) return;
-    const dateHeight = section === "days" ? 0 : box.firstElementChild?.clientHeight ?? 0;
-    const center = row.offsetTop - (box.clientHeight - row.clientHeight - dateHeight) / 2;
-    let first: HTMLElement = row;
-    while (first.previousElementSibling instanceof HTMLElement && first.previousElementSibling.offsetTop >= center) {
-      first = first.previousElementSibling;
-    }
-    box.scrollTop = first.offsetTop - (first.tagName === "BUTTON" ? dateHeight : 0);
-  }, [section]);
+  useSectionScroll(entries, section);
 
   const close = (target?: Day | Message) => {
     onClose(target && "id" in target ? target.id : undefined);
@@ -154,29 +128,10 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
         <button type="button" className="icon-btn" aria-label="Close index" onClick={() => close()}><IconClose /></button>
       </div>
       {(you.length > 0 || reports.length > 0) && (
-        <div className="index-sections" role="group" aria-label="Jump by" onKeyDown={e => {
-          if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            (selected.current ?? entries.current?.querySelector("button"))?.focus();
-          } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-            e.preventDefault();
-            const buttons = Array.from(e.currentTarget.querySelectorAll("button"));
-            const at = buttons.indexOf(e.target as HTMLButtonElement);
-            const next = buttons[(at + buttons.length + (e.key === "ArrowLeft" ? -1 : 1)) % buttons.length];
-            next?.focus();
-            next?.click();
-          }
-        }}>
-          {sections.map(([key, title, n]) => n > 0 && (
-            <button type="button" key={key} aria-pressed={key === section} onClick={() => setChosen(key)}>
-              {title} <span>{n}</span>
-            </button>
-          ))}
-        </div>
+        <ThreadSections label="Jump by" current={section} choices={sections} onChange={setChosen} list={entries} />
       )}
       {section !== "days" ? (
-        <div ref={entries} className="index-messages" key={section} onKeyDown={move}>
+        <div ref={entries} className="index-messages" key={section} onKeyDown={e => moveInSection(entries.current, e)}>
           {rows.map((m, i) => {
             const active = m.id === activeId;
             return (
@@ -184,7 +139,7 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
                 {(!i || !sameDay(m.created_at, rows[i - 1]!.created_at)) && (
                   <div className="index-day">{dayLabel(m.created_at, now)}</div>
                 )}
-                <button type="button" ref={active ? selected : undefined} aria-current={active || undefined}
+                <button type="button" aria-current={active || undefined}
                   onClick={() => close(m)}>
                   <time dateTime={m.created_at} title={fullDateTime(m.created_at)}>{shortTime(m.created_at)}</time>
                   <span dir="auto">{m.origin === "token" && m.sender === "user" && <IconTerminal aria-label="Terminal" />}{excerpts[i]}</span>
@@ -195,7 +150,7 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
           })}
         </div>
       ) : (
-        <div ref={entries} className="day-list" onKeyDown={move}>
+        <div ref={entries} className="day-list" onKeyDown={e => moveInSection(entries.current, e)}>
           {days.slice().reverse().map(d => {
             const date = new Date(d.at);
             const active = d === day;
@@ -203,7 +158,7 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
             const weekday = date.toLocaleDateString(undefined, { weekday: "long" });
             const title = today ? "Today" : date.getFullYear() === now.getFullYear() ? weekday : `${weekday}, ${date.getFullYear()}`;
             return (
-              <button key={d.at} type="button" ref={active ? selected : undefined} aria-current={active ? "date" : undefined}
+              <button key={d.at} type="button" aria-current={active ? "date" : undefined}
                 onClick={() => close(d)}>
                 <time dateTime={d.at}>
                   <span>{date.toLocaleDateString(undefined, { month: "short" })}</span>
