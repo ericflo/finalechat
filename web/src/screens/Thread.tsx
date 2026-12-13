@@ -16,7 +16,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
-import { readingPosition, restorePlace } from "../lib/threadPlace";
+import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { goBack, historyEntryKey, navigate } from "../lib/router";
 import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
@@ -35,6 +35,7 @@ import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
 import { QuestionHistory } from "../components/QuestionHistory";
 import { focusQuestion, ThreadQuestions } from "../components/ThreadQuestions";
+import { ThreadDays } from "../components/ThreadDays";
 import { ThreadJump } from "../components/ThreadJump";
 import { SwipeReply } from "../components/SwipeReply";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
@@ -116,7 +117,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const previousItems = useRef<Item[]>([]);
   // Keyed to the oldest message, not the oldest item: an old question can
   // sit above the first loaded message and would otherwise hold the key.
-  const restore = useRef<{ height: number; top: number; head: string | null } | null>(null);
+  const restore = useRef<{ height: number; top: number; head: string | null; pinned: ReturnType<typeof capturePlace> } | null>(null);
   // Set by the composer before a send: your own message always comes into
   // view, however far up you had scrolled.
   const justSent = useRef(false);
@@ -274,7 +275,13 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       setUnseen(null);
       return;
     }
-    if (prepended && el) el.scrollTop = anchor.top + (el.scrollHeight - anchor.height);
+    if (prepended && el) {
+      // The day picker holds the body still and restores on close. If
+      // it closed before the request finished, restore here instead.
+      if (anchor.pinned) {
+        if (!sheetsOpen && listRef.current) restorePlace(listRef.current, anchor.pinned);
+      } else el.scrollTop = anchor.top + (el.scrollHeight - anchor.height);
+    }
     if (appended.length) setUnseen(ids => new Set([...(ids ?? []), ...appended]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, id]);
@@ -360,7 +367,10 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     const el = document.scrollingElement;
     if (!el || loadingOlder) return;
     setLoadingOlder(true);
-    restore.current = { height: el.scrollHeight, top: el.scrollTop, head: messages?.[0]?.id ?? null };
+    restore.current = {
+      height: el.scrollHeight, top: el.scrollTop, head: messages?.[0]?.id ?? null,
+      pinned: sheetsOpen && listRef.current ? capturePlace(listRef.current) : null,
+    };
     try {
       await loadOlderMessages(id);
     } catch {
@@ -513,7 +523,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           const showMeta = !groupedWith(it, next);
           return (
             <div key={itemKey(it)} style={{ display: "contents" }}>
-              {showDay && <div className="day-divider">{dayLabel(it.at)}</div>}
+              {showDay && <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>}
               {i === newIndex && (
                 <div ref={dividerRef} className="new-divider" aria-label="New messages">
                   New
@@ -528,7 +538,9 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       </div>
       <SwipeReply key={`swipe-${id}`} list={listRef} />
       {!finding && loaded && items.length > 0 && (
-        <ThreadJump list={listRef} atBottom={atBottom} unseen={unseenCount} onLatest={scrollToBottom} />
+        <ThreadJump list={listRef} atBottom={atBottom} unseen={unseenCount} onLatest={scrollToBottom}>
+          <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined} loading={loadingOlder} />
+        </ThreadJump>
       )}
       <Composer
         key={id}

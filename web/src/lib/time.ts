@@ -77,30 +77,41 @@ export function useNow(intervalMs = 30000): number {
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
+// Count local dates even when a clock change makes a day 23 or 25 hours.
+function calendarDays(a: Date, b: Date) {
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return (day(a) - day(b)) / 86400000;
+}
+
 /** Long form for places with room: "12 minutes ago", "yesterday". */
 export function relativeTime(iso: string, now = serverNow()): string {
-  const then = new Date(iso).getTime();
-  const diff = Math.round((then - now) / 1000);
-  const abs = Math.abs(diff);
-  if (abs < 45) return "now";
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
-  if (abs < 7 * 86400) return rtf.format(Math.round(diff / 86400), "day");
   const d = new Date(iso);
-  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  const diff = d.getTime() - now;
+  const abs = Math.abs(diff);
+  if (abs < 45000) return "now";
+  const minutes = Math.round(abs / 60000);
+  if (minutes < 60) return rtf.format(Math.sign(diff) * minutes, "minute");
+  const hours = Math.round(abs / 3600000);
+  if (hours < 24) return rtf.format(Math.sign(diff) * hours, "hour");
+  const today = new Date(now);
+  const days = calendarDays(d, today);
+  if (Math.abs(days) < 7) return rtf.format(days, "day");
+  const sameYear = d.getFullYear() === today.getFullYear();
   return d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
 }
 
 /** Compact form for list rows: "now", "4m", "2h", "Tue", "Mar 3", "3/24/25". */
 export function compactTime(iso: string, now = serverNow()): string {
-  const then = new Date(iso).getTime();
-  const secs = Math.max(0, Math.round((now - then) / 1000));
-  if (secs < 45) return "now";
-  if (secs < 3600) return `${Math.max(1, Math.round(secs / 60))}m`;
-  if (secs < 86400) return `${Math.round(secs / 3600)}h`;
   const d = new Date(iso);
-  if (secs < 7 * 86400) return d.toLocaleDateString(undefined, { weekday: "short" });
-  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  const diff = now - d.getTime();
+  if (diff < 45000) return "now";
+  const minutes = Math.round(diff / 60000);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(diff / 3600000);
+  if (hours < 24) return `${hours}h`;
+  const today = new Date(now);
+  if (calendarDays(today, d) < 7) return d.toLocaleDateString(undefined, { weekday: "short" });
+  const sameYear = d.getFullYear() === today.getFullYear();
   return d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { year: "2-digit", month: "numeric", day: "numeric" });
 }
 
@@ -116,14 +127,13 @@ export function shortTime(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
-export function dayLabel(iso: string, now = new Date()): string {
+export function dayLabel(iso: string, now = new Date(serverNow())): string {
   const d = new Date(iso);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfThat = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfToday - startOfThat) / 86400000);
+  const days = calendarDays(now, d);
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  if (days > 1 && days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  if (d.getFullYear() !== now.getFullYear()) return d.toLocaleDateString(undefined, { weekday: "short", month: "long", day: "numeric", year: "numeric" });
   return d.toLocaleDateString(undefined, { weekday: "short", month: "long", day: "numeric" });
 }
 

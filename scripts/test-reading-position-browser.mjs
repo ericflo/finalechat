@@ -33,9 +33,14 @@ try {
       localStorage.setItem('fc.setup.dismissed', '1');
     });
     const project = thread('a', 'Search ranking', { agent: 'Codex' });
+    // Local days cross a DST boundary and include last year's archive.
+    const start = (Math.floor(Date.now() / 86400000) - 90) * 86400000 + 19 * 3600000;
+    const at = i => new Date(start + (i < 16 ? -366 : Math.floor(i / 16) * 6) * 86400000 + (i % 16) * 60000).toISOString();
+    let releasePage;
+    const delayed = new Promise(resolve => { releasePage = resolve; });
     const messages = Array.from({ length: 240 }, (_, i) => ({
       id: 'm'+i, thread_id: 'a', sender: i % 2 ? 'user' : 'agent', origin: i % 2 ? 'session' : 'token',
-      format: 'markdown', body: 'Review search results for build ' + (i + 312) + '.', created_at: ago(240 - i), meta: {}, attachments: [],
+      format: 'markdown', body: 'Review search results for build ' + (i + 312) + '.', created_at: at(i), meta: {}, attachments: [],
     }));
     [
       'What changed in the ranking?',
@@ -68,6 +73,7 @@ try {
         const after = url.searchParams.get('after');
         if (after) return json({ messages: messages.slice(messages.findIndex(m => m.id === after) + 1), has_more: false });
         const before = url.searchParams.get('before');
+        if (before === 'm40' && name === 'phone') await delayed;
         const end = before ? messages.findIndex(m => m.id === before) : messages.length;
         return json({ messages: messages.slice(Math.max(0, end - 100), end), has_more: end > 100 });
       }
@@ -88,6 +94,41 @@ try {
     await button('Jump to latest').waitFor();
     const offset = await position();
     await capture('reading');
+    const picker = page.getByRole('button', { name: /^Jump to day, reading/ });
+    await picker.click();
+    const selectedDay = page.locator('.day-list [aria-current] time');
+    assert.equal(await selectedDay.getAttribute('datetime'), at(64));
+    await capture('days');
+    await button('Load earlier').click();
+    if (name === 'phone') {
+      await page.keyboard.press('Escape');
+      await page.locator('.day-list').waitFor({ state: 'detached' });
+      releasePage();
+    }
+    await page.locator('#message-m0').waitFor();
+    if (name !== 'phone') {
+      assert.equal(await selectedDay.getAttribute('datetime'), at(64), 'adding older dates preserves the active day');
+      assert.equal(await page.locator('.day-list button').count(), 15);
+      await button('Close day list').click();
+    }
+    await page.waitForFunction(() => document.body.style.position !== 'fixed');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(Math.abs(offset - await position()) < 2, 'earlier pages preserve the original line');
+    const jump = async i => {
+      await picker.click();
+      const day = page.locator(`.day-list time[datetime="${at(i)}"]`);
+      await day.click();
+      const divider = page.locator(`[data-thread-day="${at(i)}"]:focus`);
+      await divider.waitFor();
+      assert.ok(Math.abs(12 - await position(divider)) < 2, 'date clears the header');
+      return divider;
+    };
+    const first = await jump(0);
+    assert.ok((await first.textContent()).includes(String(new Date(at(0)).getFullYear())));
+    await jump(176);
+    await capture('day-jump');
+    await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
+    await picker.waitFor();
     const visitSaved = async () => {
       await button('Thread options').click();
       await button('Saved messages').click();
@@ -135,7 +176,7 @@ try {
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log("PASS reading position, saved deep links, rotation, catch-up, deletions and fresh visits");
+  console.log("PASS reading position, day picker, delayed history, saved deep links, rotation, catch-up, deletions and fresh visits");
 } finally {
   await browser.close();
   await server.close();

@@ -1,16 +1,17 @@
-import { useState, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { capturePlace, restorePlace } from "../lib/threadPlace";
 import { toast } from "../lib/store";
 import { IconBook, IconClose, IconDown } from "./Icons";
 
 type Props = {
+  children?: ReactNode;
   list: RefObject<HTMLDivElement | null>;
   atBottom: boolean;
   unseen: number;
   onLatest: (behavior: ScrollBehavior) => void;
 };
 
-export function ThreadJump({ list, atBottom, unseen, onLatest }: Props) {
+export function ThreadJump({ list, atBottom, unseen, onLatest, children }: Props) {
   const [place, setPlace] = useState<ReturnType<typeof capturePlace>>(null);
   const latest = () => {
     const remaining = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
@@ -29,6 +30,7 @@ export function ThreadJump({ list, atBottom, unseen, onLatest }: Props) {
   if (atBottom && !place) return null;
   return (
     <div className="jump-dock">
+      {!atBottom && children}
       <div className={`jump-pill${unseen > 0 && !atBottom ? " has-new" : ""}`}>
         <button type="button" onClick={atBottom ? resume : latest}
           aria-label={atBottom ? "Back to reading" : unseen ? `${unseen} new ${unseen === 1 ? "message" : "messages"}, jump to latest` : "Jump to latest"}>
