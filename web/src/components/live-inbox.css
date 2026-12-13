@@ -1,0 +1,12 @@
+.live-problem {
+  display: flex; gap: 10px; align-items: center; padding: 12px; margin-bottom: 12px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--amber-soft); color: var(--amber-text);
+}
+.live-problem > svg { flex: none; width: 20px; height: 20px; }
+.live-problem h2 { font-size: 14px; line-height: 1.3; }
+.live-problem p { margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.live-problem .btn.small { flex: none; margin-left: auto; min-height: 40px; }
+@media (max-width: 429px) {
+  .live-problem > svg { display: none; }
+  .live-problem .btn.small { padding-inline: 10px; }
+}

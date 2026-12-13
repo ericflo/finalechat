@@ -41,6 +41,7 @@ try {
     const requests = [];
     let live = [];
     let failLookup = false;
+    let failSessions = false;
     const lookups = [];
     let releaseLookup;
     const held = new Promise(resolve => { releaseLookup = resolve; });
@@ -52,6 +53,7 @@ try {
       const json = (data, status = 200) => route.fulfill({ json: data, status });
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: {}, features: [] });
+      if (p === '/live-sessions' && failSessions) return json({ error: { message: 'Unavailable' } }, 503);
       if (p === '/live-sessions') return json({ sessions: live.map(thread_id => ({ thread_id, label: 'Active session' })) });
       if (p === '/threads/lookup') {
         assert.equal(route.request().method(), 'POST');
@@ -135,16 +137,28 @@ try {
     live = ['2', '3', '4'];
     failLookup = true;
     delay = false;
-    const failed = page.waitForResponse('**/threads/lookup');
+    failSessions = true;
     await page.goto(base + '/?view=live');
+    const problem = page.getByText('Couldn’t check active sessions');
+    const empty = page.getByText('No active sessions');
+    await problem.waitFor();
+    assert.equal(await empty.count(), 0);
+    await capture('session-error');
+    const failed = page.waitForResponse('**/threads/lookup');
+    failSessions = false;
+    await button('Try again').click();
     assert.equal((await failed).status(), 503);
     await button('Load older threads').waitFor();
     assert.deepEqual(lookups, [['2', '3', '4']]);
+    await page.getByText('Some sessions couldn’t load').waitFor();
+    await capture('session-partial');
     failLookup = false;
     const retried = page.waitForRequest('**/threads/lookup');
-    await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
-    await button('Load older threads').waitFor();
+    await button('Try again').click();
     await retried;
+    await page.getByRole('status', { name: 'Checking active sessions' }).waitFor();
+    assert.equal(await empty.count(), 0);
+    await capture('session-pending');
     // A newer event wins while the missing rows are still loading.
     await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('thread.updated', {
       data: JSON.stringify({ thread }),
@@ -155,7 +169,18 @@ try {
     assert.deepEqual(await titles(), ['Verify launch checklist', 'Settings review']);
     assert.equal(await button('Load older threads').count(), 0);
     await capture('active');
+    failSessions = true;
     await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
+    await problem.waitFor();
+    await page.getByText(/Last checked at/).waitFor();
+    assert.deepEqual(await titles(), ['Verify launch checklist', 'Settings review']);
+    assert.equal(await page.locator('.session-mark.last-seen').count(), 2);
+    assert.equal(await page.locator('.session-dot').count(), 0);
+    await capture('session-stale');
+    failSessions = false;
+    await button('Try again').click();
+    await problem.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.session-dot').count(), 2);
     assert.equal(lookups.length, 2, 'known sessions were requested again');
     // The background lookup neither advances nor consumes page two.
     await page.getByRole('button', { name: /^All/ }).click();
@@ -163,6 +188,11 @@ try {
     await button('Load older threads').waitFor({ state: 'detached' });
     assert.deepEqual(requests.at(-1), { archived: false, q: '', offset: 2 });
     assert.deepEqual(await titles(), entries.slice(0, 4).map(t => t.title));
+    live = [];
+    await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshLive());
+    await page.getByRole('button', { name: /^Active/ }).click();
+    await empty.waitFor();
+    assert.equal(await problem.count(), 0);
     await page.close();
   }
   assert.deepEqual(errors, []);

@@ -32,6 +32,7 @@ import { StarAction, ThreadStar } from "../components/ThreadStar";
 import { RenameSheet } from "../components/ThreadDetails";
 import { TopBar } from "../components/TopBar";
 import { InboxDrafts } from "../components/InboxDrafts";
+import { LiveProblem, useLiveStatus } from "../components/LiveInbox";
 import { InboxLoading, InboxRecovery } from "../components/InboxLoading";
 import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
 import { navigate } from "../lib/router";
@@ -347,6 +348,9 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   }, [finding, collapsedQuestions, searchInput]);
   const showThreads = !needsYou || list.length > 0 || !inboxLoaded;
   const waitingForInbox = !inboxLoaded && !searching && tab === "active";
+  const liveStatus = useLiveStatus(view === "live" && !waitingForInbox);
+  const sessionProblem = liveStatus === "unavailable" || liveStatus === "partial";
+  const findingSessions = liveStatus === "loading" && !list.length;
   const visiblePending = showAllPending ? pending : pending.slice(0, 2);
 
   const offset = folded ? 0 : stars.length;
@@ -613,7 +617,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   </div>
                 )}
               </div>
-              {searching && (
+              {sessionProblem && <LiveProblem partial={liveStatus === "partial"} hasRows={!!list.length} />}
+              {searching && (!sessionProblem || !!list.length) && !findingSessions && (
                 <div className="search-results" role="status">
                   <span>
                     {list.length} {list.length === 1 ? "match" : "matches"}
@@ -632,12 +637,14 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               )}
               {waitingForInbox && inboxProblem ? (
                 <InboxRecovery />
+              ) : findingSessions ? (
+                <InboxLoading label="Checking active sessions" />
               ) : waitingForInbox || (searching && !searchDone && !list.length) || (archivePending && !list.length) ? (
                 <InboxLoading label={searching ? "Searching threads" : tab === "archived" ? "Loading archive" : "Loading inbox"} />
               ) : view === "all" && !all.length && !pending.length && !searching && !fromSnapshot ? (
                 <InboxWelcome start={start} />
               ) : !stars.length && !rest.length ? (
-                pageFailed || loadingPage ? null : more ? (
+                pageFailed || loadingPage || sessionProblem ? null : more ? (
                   <p className="page-hint">No matches in the threads loaded so far.</p>
                 ) : <EmptyThreads view={view} searching={searching} onSearch={searchMessages} />
               ) : (
@@ -663,7 +670,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   )}
                 </>
               )}
-              {!waitingForInbox && (more || pageFailed || loadingPage) && (
+              {!waitingForInbox && !findingSessions && (more || pageFailed || loadingPage) && (
                 <div className="inbox-pages">
                   {pageFailed && (
                     <p role="alert">Couldn’t load {searching ? "search results" : tab === "archived" ? "archived threads" : "older threads"}.</p>

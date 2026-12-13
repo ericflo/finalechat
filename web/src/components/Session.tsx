@@ -1,9 +1,10 @@
 import { api, APIError } from "../lib/api";
 import { controlAPI, type SettingsCommand } from "../lib/artifacts";
-import { forgetLive, refreshLive, setStopping, toast, updateThread } from "../lib/store";
+import { forgetLive, refreshLive, setStopping, toast, updateThread, useStore } from "../lib/store";
 import type { LiveSession, Thread, ThreadRelay } from "../lib/types";
 import { ConfirmSheet } from "./Common";
-import { IconTerminal } from "./Icons";
+import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
+import { IconClock, IconTerminal } from "./Icons";
 import { sleep } from "./NewSession";
 import { relayAgent, relayStatus, threadRelay } from "./Relay";
 
@@ -18,6 +19,7 @@ export function liveRelay(t: Thread): ThreadRelay | null {
  * the agent it relays to ("Claude") when a relay is running in it. While a
  * stop asked for here is on its way to the agent, "Stopping…". */
 export function SessionMark({ relay, stopping }: { relay: ThreadRelay | null; stopping?: boolean }) {
+  const lastSeen = useStore(s => s.liveProblem ? s.liveCheckedAt : null);
   if (stopping) {
     return (
       <span className="session-mark stopping" role="status">
@@ -27,6 +29,17 @@ export function SessionMark({ relay, stopping }: { relay: ThreadRelay | null; st
     );
   }
   const name = relay ? relayAgent(relay) : "";
+  if (lastSeen) {
+    const iso = new Date(lastSeen).toISOString();
+    const when = sameDay(iso, new Date().toISOString()) ? shortTime(iso) : dayLabel(iso);
+    const label = `${name || "Session"} last seen ${fullDateTime(iso)}. Current status unavailable.`;
+    return (
+      <span className="session-mark last-seen" title={label} aria-label={label} role="img">
+        <IconClock className="session-relay-icon" aria-hidden />
+        <span className="session-agent">{name ? name + " · " : "Last seen "}{when}</span>
+      </span>
+    );
+  }
   const label = relay ? `Active session, relaying to ${relay.label || name} (${relayStatus(relay)})` : "Active session";
   return (
     <span className={`session-mark${relay ? ` relayed ${relay.state}` : ""}`} title={label} aria-label={label} role="img">

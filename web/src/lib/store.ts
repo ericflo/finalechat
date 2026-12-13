@@ -81,6 +81,9 @@ export interface State {
   drafts: Record<string, ReplyDraft>;
   /** Conversations whose agent session is running now, by thread id. */
   live: Record<string, LiveSession>;
+  liveCheckedAt: number | null;
+  liveProblem: boolean;
+  liveDetails: "ready" | "loading" | "error";
   /** Threads whose session was asked to stop from here and has not answered yet. */
   stopping: Record<string, true>;
 }
@@ -145,6 +148,9 @@ function inboxState(snapshot?: Snapshot) {
     toasts: [],
     drafts: {},
     live: {},
+    liveCheckedAt: null,
+    liveProblem: false,
+    liveDetails: "ready" as const,
     stopping: {},
   };
 }
@@ -1328,9 +1334,12 @@ function currentThreadId() {
 let liveLookup: AbortController | undefined;
 async function loadLiveThreads() {
   liveLookup?.abort();
-  if (!state.inboxCursor || !state.user) return;
-  const missing = Object.keys(state.live).filter(id => !state.threads[id]);
-  if (!missing.length) return;
+  const missing = state.inboxCursor && state.user ? Object.keys(state.live).filter(id => !state.threads[id]) : [];
+  if (!missing.length) {
+    if (state.liveDetails !== "ready") set({ liveDetails: "ready" });
+    return;
+  }
+  set({ liveDetails: "loading" });
   const request = new AbortController();
   liveLookup = request;
   const source = rest();
@@ -1344,7 +1353,9 @@ async function loadLiveThreads() {
       const found = threads.filter(t => ids.includes(t.id) && state.live[t.id] && !state.threads[t.id]);
       if (found.length) upsertThreads(found, source, true);
     }
+    set({ liveDetails: "ready" });
   } catch {
+    if (!request.signal.aborted && source.session === session) set({ liveDetails: "error" });
     // During rollouts or offline the normal pager still works. The
     // next live refresh will retry only the unresolved threads.
   } finally {
@@ -1370,11 +1381,17 @@ export function refreshLive(): Promise<void> {
       const live: Record<string, LiveSession> = {};
       for (const l of sessions ?? []) live[l.thread_id] = l;
       const same = Object.keys(live).length === Object.keys(state.live).length && Object.entries(live).every(([id, l]) => JSON.stringify(state.live[id]) === JSON.stringify(l));
-      if (!same) set({ live });
+      set({ ...(!same && { live }), liveCheckedAt: Date.now(), liveProblem: false });
       if (!same || !liveLookup) void loadLiveThreads();
     } catch (e) {
       // A server without the endpoint has no running sessions to show.
-      if (started === session && e instanceof APIError && e.status === 404) set({ live: {} });
+      if (started !== session) return;
+      if (e instanceof APIError && e.status === 404) {
+        liveLookup?.abort();
+        set({ live: {}, liveCheckedAt: Date.now(), liveProblem: false, liveDetails: "ready" });
+      } else {
+        set({ liveProblem: true });
+      }
     } finally {
       liveInFlight = null;
       if (liveAgain) {
