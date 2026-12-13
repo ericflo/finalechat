@@ -3,6 +3,7 @@ import { fitToKeyboard } from "../lib/fitToKeyboard";
 import { linkSegments } from "../lib/links";
 import { onLinkClick } from "../lib/router";
 import { dismissToast, getState, toast, useStore, type Toast } from "../lib/store";
+import { SheetHandle } from "./SheetHandle";
 import { IconCheck, IconClose, IconCopy } from "./Icons";
 
 export function Link({ href, children, className, onClick, ...rest }: { href: string; children: ReactNode; className?: string; onClick?: () => void } & Record<string, unknown>) {
@@ -414,11 +415,11 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
       className={`sheet-backdrop ${className}`}
       onClickCapture={swallowUnarmed}
       onPointerDown={(e) => {
-        if (armed && e.target === e.currentTarget) onClose();
+        if (armed && e.isPrimary && e.target === e.currentTarget) onClose();
       }}
     >
       <div ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
-        <div className="grabber" />
+        <SheetHandle close={onCloseRef} />
         {children}
       </div>
     </div>

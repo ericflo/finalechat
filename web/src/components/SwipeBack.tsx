@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { InboxPreview } from "../screens/Inbox";
+import { settleTiming, trackDrag } from "../lib/drag";
 import { goBack } from "../lib/router";
 import { showListPreview, startsBackSwipe } from "../lib/listPreview";
 import { sheetsOpen } from "./Common";
@@ -43,8 +44,7 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
       const controller = new AbortController();
       const options = { signal: controller.signal, passive: true };
       let dragging = false;
-      let last = down;
-      let velocity = 0;
+      const drag = trackDrag(down.clientX, down.timeStamp);
       let distance = 0;
       const animations: Animation[] = [];
       const reset = () => {
@@ -86,12 +86,7 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
           showListPreview(listPreview, to);
           if (!listPreview.firstChild && to === "/") setLiveInbox(true);
         }
-        const dt = event.timeStamp - last.timeStamp;
-        if (dt > 0) {
-          const speed = (event.clientX - last.clientX) / dt;
-          velocity = dt > 80 ? speed : .65 * speed + .35 * velocity;
-          last = event;
-        }
+        drag.move(event.clientX, event.timeStamp);
         distance = Math.min(width, Math.max(dx, 0));
         thread.style.transform = offset(distance);
         under.style.transform = reveal(distance);
@@ -101,23 +96,16 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
         if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         if (!dragging || path !== location.href || sheetsOpen) return reset();
         controller.abort();
-        // A pause kills momentum. Turning around just before release
-        // cancels even if the finger previously crossed the threshold.
-        const speed = event.timeStamp - last.timeStamp < 80 ? velocity : 0;
-        const travel = event.clientX - down.clientX;
-        const commit = speed > -.45 && travel >= 48 &&
-          (travel >= Math.min(width * .36, 220) || speed > .65) &&
-          Math.abs(event.clientY - down.clientY) < travel && !window.getSelection()?.toString();
+        const released = drag.release(event.clientX, event.timeStamp, Math.min(width * .36, 220));
+        const commit = released.commit && Math.abs(event.clientY - down.clientY) < event.clientX - down.clientX &&
+          !window.getSelection()?.toString();
         const finish = () => {
           if (commit && path === location.href && !sheetsOpen) goBack(to, { alreadyAnimated: true });
           else reset();
         };
         if (reduced) return finish();
         const target = commit ? width : 0;
-        const momentum = Math.max(0, commit ? speed : -speed);
-        const duration = Math.max(160, Math.min(310, 165 + Math.abs(target - distance) / 2 - momentum * 48));
-        const easing = momentum > .5 ? "cubic-bezier(.18,.72,.3,1)" : "cubic-bezier(.24,.4,.24,1)";
-        const timing = { duration, easing, fill: "forwards" } as const;
+        const timing = settleTiming(target - distance, released.speed);
         const slide = thread.animate([{ transform: offset(distance) }, { transform: offset(target) }], timing);
         animations.push(slide, under.animate([{ transform: reveal(distance) }, { transform: reveal(target) }], timing));
         slide.onfinish = finish;

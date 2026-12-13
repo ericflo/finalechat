@@ -116,6 +116,7 @@ const tips = [
   { Icon: IconBack, title: "Return to the list", detail: "Swipe right from the left edge. Pull back before lifting to stay in the conversation." },
   { Icon: IconInbox, title: "Switch threads", detail: "Hold the back arrow for recent threads." },
   { Icon: IconCheck, title: "Act on a thread", detail: "Swipe left on an inbox row, then tap to mark it read or unread, star it, or archive it." },
+  { Icon: IconChevron, title: "Close a sheet", detail: "Pull down on the handle at the top. Slide back up to keep it open." },
   { Icon: IconSelect, title: "Select several threads", detail: "Hold an inbox row, then tap more rows." },
   { Icon: IconReply, title: "Quote just a passage", detail: "Select text, tap the three dots beside the time, then choose Reply." },
   { Icon: IconBookmark, title: "Save a message", detail: "Tap the time and choose Save message. A bookmark appears beside the time." },

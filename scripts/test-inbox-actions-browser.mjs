@@ -142,6 +142,42 @@ try {
     assert.equal(subject.unread_count, 5);
     assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     await capture('actions');
+    const handle = sheet.locator('.grabber');
+    const handleRect = await handle.boundingBox();
+    const top = (await sheet.boundingBox()).y;
+    const dragX = handleRect.x + handleRect.width / 2 + 28; // Within the padded target.
+    const dragY = handleRect.y + handleRect.height / 2 - 4;
+    const touch = engine === 'chromium' && width < 960 && await page.context().newCDPSession(page);
+    const down = () => touch ? touch.send('Input.dispatchTouchEvent', {
+      type:'touchStart',touchPoints:[{x:dragX, y:dragY}],
+    }) : page.mouse.move(dragX, dragY).then(() => page.mouse.down());
+    const move = dy => touch ? touch.send('Input.dispatchTouchEvent', {
+      type:'touchMove',touchPoints:[{x:dragX,y:dragY+dy}],
+    }) : page.mouse.move(dragX, dragY+dy);
+    const up = () => touch ? touch.send('Input.dispatchTouchEvent', {
+      type:'touchEnd',touchPoints:[],
+    }) : page.mouse.up();
+    await down();
+    for (let i=1; i<=8; i++) await move(i*15);
+    await page.waitForFunction(y => Math.abs(document.querySelector('.sheet').getBoundingClientRect().y-y) < 2, top+120);
+    const pull = path.join(shots, name+'-pull.png');
+    await page.screenshot({path:pull});
+    console.log(pull);
+    for (let i=1; i<=6; i++) await move(120-i*15);
+    await up();
+    await page.waitForFunction(() => !document.querySelector('.grabber.pulling'));
+    assert.ok(Math.abs((await sheet.boundingBox()).y - top) < 2);
+    await page.emulateMedia({reducedMotion:name === 'tablet' ? 'reduce' : 'no-preference'});
+    await down();
+    for (let i=1; i<=10; i++) await move(i*16);
+    await up();
+    await sheet.waitFor({state:'detached'});
+    if (touch) await touch.detach();
+    await page.emulateMedia({reducedMotion:null});
+    assert.deepEqual(writes, [], 'dragging the sheet never clicks an action');
+    assert.equal(subject.unread_count, 5);
+    await menu.click();
+    await sheet.waitFor();
     const copySession = action('Copy eagent session ID');
     assert.match(await copySession.innerText(), /1794096000123/);
     await copySession.click();
@@ -219,7 +255,25 @@ try {
     await page.locator('.toast').filter({ hasText: 'Thread archived' }).getByText('Undo').click();
     await menu.click();
     await action('Delete thread').click();
-    await button('Cancel').click();
+    if (name === 'phone') {
+      const confirm = page.getByRole('dialog').filter({has:button('Cancel')});
+      const grip = confirm.locator('.grabber');
+      await grip.waitFor();
+      await page.waitForTimeout(340);
+      const {x, y} = await grip.boundingBox();
+      // A cancelled pointer does not dismiss the confirmation. A
+      // deliberate pull dismisses it without confirming the deletion.
+      await grip.dispatchEvent('pointerdown', {pointerId:2,pointerType:'touch',isPrimary:true,button:0,clientX:x,clientY:y});
+      await grip.dispatchEvent('pointermove', {pointerId:2,pointerType:'touch',isPrimary:true,clientX:x,clientY:y+94});
+      await grip.dispatchEvent('pointercancel', {pointerId:2,pointerType:'touch',isPrimary:true});
+      assert.ok(await confirm.isVisible());
+      assert.equal(await confirm.evaluate(el => el.style.translate), '');
+      await page.mouse.move(x+18,y+2);
+      await page.mouse.down();
+      await page.mouse.move(x+18,y+110,{steps:7});
+      await page.mouse.up();
+      await confirm.waitFor({state:'detached'});
+    } else await button('Cancel').click();
     await menu.click();
     await action('Edit title and summary').click();
     await page.locator('#rename').fill('Release checks');
