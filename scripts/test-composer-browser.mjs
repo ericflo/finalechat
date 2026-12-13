@@ -38,7 +38,7 @@ try {
       { id: 'c', thread_id: 'work', sender: 'agent', body: '**All 42 tests passed.**\n\nThe two-letter queries now return results in 30 ms.', format: 'markdown', meta: {}, created_at: ago(6) },
     ];
     const sent = [];
-    let release;
+    let release, holdSend;
     const delay = new Promise(resolve => { release = resolve; });
     let fail = false;
     let uploads = 0, uploadFail = false, holdUpload;
@@ -65,6 +65,7 @@ try {
         const body = req.postDataJSON();
         sent.push(body);
         if (sent.length === 1) await delay;
+        if (holdSend) await holdSend;
         if (fail) return json({ error: { message: 'Could not deliver', code: 'busy' } }, 503);
         const message = { ...messages[1], format: 'markdown', id: 'sent' + sent.length, body: body.body, created_at: now() };
         return json({ message, thread: threads.work, created: true }, 201);
@@ -126,7 +127,7 @@ try {
     assert.equal(await input.inputValue(), '');
     assert.equal(await page.locator('.upload-item').count(), 0);
 
-    // The toast cannot turn a stale retry into a send to the wrong person.
+    // A stale retry cannot turn into a send to the wrong person.
     fail = true;
     await input.fill('Retry me');
     await send.click();
@@ -320,6 +321,52 @@ try {
     await switchTo('Design review');
     await switchTo('Search ranking');
     assert.equal(await page.locator('.upload-item').count(), 0);
+    // Leaving and coming back before the acknowledgement must not allow
+    // a second submission or reset a deliberate recipient choice.
+    let finishSend;
+    holdSend = new Promise(resolve => { finishSend = resolve; });
+    await page.locator('.route-pip').click();
+    await page.getByRole('menuitemradio', { name: /^eagent/ }).click();
+    await input.fill('Send the report to the host only.');
+    await send.click();
+    await switchTo('Design review');
+    assert.equal(await input.inputValue(), '');
+    await switchTo('Search ranking');
+    await page.getByText('Sending to eagent…').waitFor();
+    assert.ok(await send.isDisabled());
+    assert.match(await page.locator('.route-pip').innerText(), /eagent/);
+    await input.press('Control+Enter');
+    assert.equal(sent.length, 11);
+    await captureUpload('pending-send');
+    finishSend();
+    await page.locator('#message-sent11').waitFor();
+    assert.equal(await input.inputValue(), '');
+    assert.ok(await send.isDisabled());
+
+    // A failed send remains retryable in its own conversation. The
+    // second request reuses the first idempotency key.
+    fail = true;
+    await reply('c').click();
+    await input.fill('Can we check this on the tablet too?');
+    await send.click();
+    await retry.waitFor();
+    await switchTo('Design review');
+    assert.equal(await retry.count(), 0);
+    await switchTo('Search ranking');
+    await retry.waitFor();
+    await quote.waitFor();
+    await captureUpload('retry-send');
+    fail = false;
+    holdSend = new Promise(resolve => { finishSend = resolve; });
+    await retry.click();
+    await switchTo('Design review');
+    await switchTo('Search ranking');
+    await remove.click();
+    await input.fill('A new follow-up');
+    finishSend();
+    await page.locator('#message-sent13').waitFor();
+    assert.equal(sent[11].client_key, sent[12].client_key);
+    assert.equal(await input.inputValue(), 'A new follow-up');
     await page.close();
   }
   assert.deepEqual(errors, []);

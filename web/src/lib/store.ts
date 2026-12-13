@@ -6,7 +6,7 @@ import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push
 import { saveStartDraft } from "./startDraft";
 import { sessionStarters } from "./sessionStarters";
 import { serverNow, syncServerTime } from "./time";
-import type { Activity, Counts, LiveSession, Message, Question, Settings, SignupMode, Thread, User } from "./types";
+import type { Activity, Counts, EagentDelivery, EagentRoute, LiveSession, Message, Question, Settings, SignupMode, Thread, User } from "./types";
 
 export type Connection = "idle" | "connecting" | "online" | "offline";
 
@@ -18,6 +18,25 @@ export interface Toast {
 }
 
 export type ThreadLoad = "ok" | "missing" | "error";
+
+export interface ReplyAttempt {
+  key: string;
+  payload: string;
+  recipient: string;
+  delivery?: EagentDelivery;
+  error?: string;
+  dismissed?: boolean;
+}
+
+export interface ReplyDraft {
+  text: string;
+  quote: string;
+  route: EagentRoute | null;
+  revision: number;
+  attempt?: ReplyAttempt;
+}
+
+export const emptyReply: ReplyDraft = { text: "", quote: "", route: null, revision: 0 };
 
 export interface QuestionDraft {
   threadId: string;
@@ -61,7 +80,7 @@ export interface State {
   /** Shared by the inbox and thread while this tab is open. Never cached on disk. */
   questionDrafts: Record<string, QuestionDraft>;
   toasts: Toast[];
-  drafts: Record<string, string>;
+  drafts: Record<string, ReplyDraft>;
   /** Conversations whose agent session is running now, by thread id. */
   live: Record<string, LiveSession>;
   /** Threads whose session was asked to stop from here and has not answered yet. */
@@ -95,14 +114,14 @@ function readSnapshot(): Snapshot | null {
   }
 }
 
-function readDrafts(): Record<string, string> {
-  const out: Record<string, string> = {};
+function readDrafts(): Record<string, ReplyDraft> {
+  const out: Record<string, ReplyDraft> = {};
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key && key.startsWith(draftPrefix)) {
         const v = localStorage.getItem(key);
-        if (v) out[key.slice(draftPrefix.length)] = v;
+        if (v) out[key.slice(draftPrefix.length)] = { ...emptyReply, text: v };
       }
     }
   } catch {
@@ -152,6 +171,9 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === "function" ? patch(state) : patch;
   if (next.user !== undefined && (!next.user || !state.user || next.user.id !== state.user.id)) {
     forgetUploads();
+    // Only the stored text can outlive a session. Forget pending requests
+    // and recipient choices, including when a session expires mid-send.
+    if (state.user) next.drafts ??= readDrafts();
     next.preferenceWrites = {};
   }
   if (next.settings) {
@@ -936,8 +958,13 @@ export async function updatePreference(key: keyof Settings, value: boolean): Pro
 // Question drafts survive in-app navigation. Message drafts also survive eviction.
 
 export function useDraftPreview(thread: string) {
-  const text = useStore(s => s.drafts[thread]);
+  const draft = useStore(s => s.drafts[thread]);
+  const text = draft?.text.trim();
   const uploads = useDraftUploads(thread);
+  if (draft?.attempt && !draft.attempt.dismissed) {
+    const status = draft.attempt.error ? "Send failed" : "Sending…";
+    return text ? `${status} · ${text}` : status;
+  }
   if (!uploads.length) return text;
   const files = uploads.length === 1 ? uploads[0]!.file.name : `${uploads.length} files`;
   return text ? `${files} · ${text}` : files;
@@ -950,19 +977,37 @@ export function setQuestionDraft(id: string, draft: QuestionDraft | null) {
   set({ questionDrafts });
 }
 
-export function setDraft(threadId: string, text: string) {
-  const trimmed = text.trim();
-  set((s) => {
-    const drafts = { ...s.drafts };
-    if (trimmed) drafts[threadId] = text;
-    else delete drafts[threadId];
-    return { drafts };
-  });
+// Persist only editable Markdown. Routing, quote presentation, in-flight
+// sends and retry keys are shared within the tab across thread switches.
+export function saveReplyText(threadId: string) {
+  if (!state.threads[threadId]) return;
+  const text = state.drafts[threadId]?.text ?? "";
   try {
-    if (trimmed) localStorage.setItem(draftPrefix + threadId, text);
+    if (text.trim()) localStorage.setItem(draftPrefix + threadId, text);
     else localStorage.removeItem(draftPrefix + threadId);
   } catch {
-    // ignore
+    // Storage may be disabled.
+  }
+}
+
+export function editReply(threadId: string, patch: Partial<Omit<ReplyDraft, "revision">>) {
+  const previous = state.drafts[threadId] ?? emptyReply;
+  const next = { ...previous, ...patch };
+  if (patch.text !== undefined) next.revision++;
+  const drafts = { ...state.drafts };
+  if (next.text || next.route || next.attempt) drafts[threadId] = next;
+  else delete drafts[threadId];
+  set({ drafts });
+}
+
+export function confirmReply(threadId: string, attempt: ReplyAttempt, sent: ReplyDraft) {
+  const current = state.drafts[threadId];
+  if (current?.attempt !== attempt) return;
+  if (current.revision === sent.revision) {
+    editReply(threadId, { text: "", quote: "", route: current.route === sent.route ? null : current.route, attempt: undefined });
+    saveReplyText(threadId);
+  } else {
+    editReply(threadId, { attempt: undefined });
   }
 }
 

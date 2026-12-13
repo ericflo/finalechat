@@ -11,7 +11,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { goBack, navigate } from "../lib/router";
-import { AlreadyPostedError, deleteThread, getState, loadOlderMessages, loadThread, markRead, sendMessage, setCurrentThread, setDraft, toast, updateThread, useStore, type ThreadLoad } from "../lib/store";
+import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, saveReplyText, sendMessage, setCurrentThread, toast, updateThread, useStore, type ReplyAttempt, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
 import type { Activity, Attachment, EagentDelivery, EagentRoute, Message, Question, RelayReceipt, Thread, ThreadRelay } from "../lib/types";
@@ -1012,33 +1012,34 @@ function ActivityBubble({ a, blocked }: { a: Activity; blocked?: boolean }) {
   );
 }
 
+// Keep the composer still for ordinary fast responses. The button spinner
+// is immediate, with a longer explanation only when a send takes time.
+function SendingStatus({ recipient }: { recipient: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 450);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return slow ? <div className="reply-delivery" role="status">Sending{recipient ? ` to ${recipient}` : ""}…</div> : null;
+}
+
 /** What the thread can ask of its composer. */
 type ComposerHandle = { quote: (line: string) => void };
 
 function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }: { threadId: string; ended: boolean; relay: ThreadRelay | null; host: string; onSending: (sending: boolean) => void; onCommand: (command: string) => void; handle: React.MutableRefObject<ComposerHandle | null> }) {
   const attachmentsEnabled = useStore((s) => s.attachmentsEnabled);
   const connection = useStore((s) => s.connection);
-  const draft = useStore((s) => s.drafts[threadId] ?? "");
-  const [text, setText] = useState(draft);
-  // Keep one complete, editable Markdown draft for storage, retry and send.
-  // Only the prefix inserted by Reply gets a separate preview while composing.
-  const [quote, setQuote] = useState("");
+  const draft = useStore(s => s.drafts[threadId] ?? emptyReply);
+  const { text, quote, route, attempt } = draft;
+  const busy = !!attempt && !attempt.error;
   const prefix = quote ? `> ${quote}\n\n` : "";
   const replyText = text.slice(prefix.length);
-  const [busy, setBusy] = useState(false);
   const uploads = useDraftUploads(threadId);
   const [dragging, setDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const draftTimer = useRef<number | undefined>(undefined);
-  const textNow = useRef(text);
-  const revision = useRef(0);
-  // One key per composed payload: a retry after a lost response cannot
-  // double-post, and an edited reply gets a fresh key so it is not mistaken
-  // for a replay of the old text.
-  const keyed = useRef<{ payload: string; key: string } | null>(null);
-  const sendRef = useRef<(delivery: EagentDelivery | undefined, retryKey: string) => void>(() => {});
   const touch = useMemo(() => isTouch(), []);
   // In a relay thread: who the next message is for (null leaves it to the
   // host agent, which passes it on unless it is meant for the host; route
@@ -1051,7 +1052,6 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const working = relay?.state === "working";
   const [stopping, setStopping] = useState(false);
   useEffect(() => setStopping(false), [relay?.state, threadId]);
-  const [route, setRoute] = useState<EagentRoute | null>(null);
   const toAgent = live && route !== "eagent";
   const [sendMenu, setSendMenu] = useState(false);
   // Keep the recipient visible even after the placeholder disappears.
@@ -1099,7 +1099,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     }
   };
   const pickRoute = (r: EagentRoute) => {
-    setRoute(r);
+    editReply(threadId, { route: r });
     setRouteOpen(false);
     ref.current?.focus();
   };
@@ -1136,7 +1136,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     if (draftTimer.current === undefined) return;
     window.clearTimeout(draftTimer.current);
     draftTimer.current = undefined;
-    if (getState().threads[threadId]) setDraft(threadId, textNow.current);
+    saveReplyText(threadId);
   }, [threadId]);
   useEffect(() => {
     window.addEventListener("pagehide", flushDraft);
@@ -1150,10 +1150,8 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
 
   useGrowingTextarea(ref, replyText);
 
-  const update = (value: string) => {
-    revision.current++;
-    textNow.current = value;
-    setText(value);
+  const update = (value: string, nextQuote = quote) => {
+    editReply(threadId, { text: value, quote: nextQuote });
     window.clearTimeout(draftTimer.current);
     draftTimer.current = window.setTimeout(flushDraft, 300);
   };
@@ -1170,8 +1168,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   useLayoutEffect(() => {
     handle.current = {
       quote: (line) => {
-        setQuote(line);
-        update(`> ${line}\n\n${replyText}`);
+        update(`> ${line}\n\n${replyText}`, line);
         focusReply();
       },
     };
@@ -1205,54 +1202,42 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
 
   const send = async (delivery?: EagentDelivery, retryKey?: string) => {
     const body = text.trim();
-    if (!canSend) return;
+    if (!canSend || (getState().drafts[threadId] ?? emptyReply) !== draft) return;
     const ids = ready.map((u) => (u.attachment as Attachment).id);
     // Only what the user chose goes along; a timed send is for the agent.
     const routing: MessageRouting | undefined = live ? { route: delivery ? "agent" : route, delivery: delivery ?? null } : undefined;
     const recipient = toAgent ? relay?.target || agent : host;
     const payload = JSON.stringify([body, ids, recipient, routing?.route ?? null, routing?.delivery ?? null]);
-    // The Retry toast belongs only to the failed request. It must never
-    // submit different text, a new attachment, or a changed recipient.
-    if ((delivery && !toAgent) || (retryKey && (keyed.current?.key !== retryKey || keyed.current.payload !== payload))) {
+    // Retry only the same message and routing instructions. A later
+    // gesture with edited text or different files gets a fresh key.
+    if ((delivery && !toAgent) || (retryKey && (attempt?.key !== retryKey || attempt.payload !== payload))) {
       toast("Your draft changed. Review it before sending.");
       return;
     }
-    if (!keyed.current || keyed.current.payload !== payload) keyed.current = { payload, key: newKey() };
-    const { key } = keyed.current;
-    const sentRevision = revision.current;
+    const request: ReplyAttempt = {
+      key: attempt?.payload === payload ? attempt.key : newKey(),
+      payload, recipient: toAgent ? agent : host, delivery,
+    };
     flushDraft();
-    setBusy(true);
+    editReply(threadId, { attempt: request });
     onSending(true);
     try {
-      await sendMessage(threadId, body, ids, key, routing);
-      keyed.current = null;
-      // The composer stays editable on a slow connection. Acknowledging one
-      // message must not discard a follow-up or any files added meanwhile.
-      if (sentRevision === revision.current) {
-        setRoute((current) => current === route ? null : current);
-        textNow.current = "";
-        setText("");
-        setQuote("");
-        if (getState().drafts[threadId] === text) setDraft(threadId, "");
-      }
+      await sendMessage(threadId, body, ids, request.key, routing);
+      confirmReply(threadId, request, draft);
       removeUploads(threadId, new Set(ready.map(u => u.key)));
     } catch (e) {
+      if (getState().drafts[threadId]?.attempt !== request) return;
       if (e instanceof AlreadyPostedError) {
-        // The earlier attempt did land; what is typed now is a new message.
-        // Keep the send armed so the posted message still scrolls into view.
-        keyed.current = null;
+        editReply(threadId, { attempt: undefined });
         toast(e.message, "error");
       } else {
         onSending(false);
-        toast(e instanceof Error ? e.message : "Could not send", "error", { label: "Retry", onClick: () => sendRef.current(delivery, key) });
+        const error = e instanceof Error && e.message ? e.message : "Could not send";
+        editReply(threadId, { attempt: { ...request, error } });
       }
     } finally {
-      setBusy(false);
       if (document.activeElement === document.body) ref.current?.focus();
     }
-  };
-  sendRef.current = (delivery, retryKey) => {
-    if (ref.current) void send(delivery, retryKey);
   };
 
   const startPress = () => {
@@ -1284,14 +1269,23 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         addFiles(e.dataTransfer.files);
       }}
     >
+      {busy && <SendingStatus recipient={attempt.recipient} />}
+      {attempt?.error && !attempt.dismissed && (
+        <div className="reply-delivery failed">
+          <span role="alert">{attempt.error}</span>
+          <button type="button" className="retry" disabled={!canSend} onClick={() => void send(attempt.delivery, attempt.key)}>Retry</button>
+          <button type="button" className="icon-btn" aria-label="Dismiss send error"
+            onClick={() => editReply(threadId, { attempt: { ...attempt, dismissed: true } })}><IconClose aria-hidden /></button>
+        </div>
+      )}
       {quote && (
         <div className="reply-preview" role="group" aria-label="Quoted message">
           <IconReply aria-hidden="true" />
           <span dir="auto" id="quoted-text" role="status">{quote}</span>
-          <button type="button" aria-label="Edit quote" title="Edit quote" onClick={() => { setQuote(""); focusReply(2, 2 + quote.length); }}>
+          <button type="button" aria-label="Edit quote" title="Edit quote" onClick={() => { editReply(threadId, { quote: "" }); focusReply(2, 2 + quote.length); }}>
             <IconEdit aria-hidden="true" />
           </button>
-          <button type="button" aria-label="Remove quote" title="Remove quote" onClick={() => { setQuote(""); update(replyText); focusReply(); }}>
+          <button type="button" aria-label="Remove quote" title="Remove quote" onClick={() => { update(replyText, ""); focusReply(); }}>
             <IconClose aria-hidden="true" />
           </button>
         </div>
