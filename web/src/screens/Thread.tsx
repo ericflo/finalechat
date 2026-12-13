@@ -18,7 +18,7 @@ import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { reportMidTurn, reportPart, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
-import { goBack, historyEntryKey, navigate } from "../lib/router";
+import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
 import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
 import { dayLabel, fullDateTime, sameDay, shortTime } from "../lib/time";
 import type { MessageRouting } from "../lib/clientCaps";
@@ -58,7 +58,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const loaded = useStore((s) => s.threadLoaded[id]);
   const hasOlder = useStore((s) => s.hasOlder[id]);
   const error = useStore((s) => s.threadError[id]);
-  const unreadMarker = useStore((s) => s.unreadMarker[id]);
+  const boundary = useStore(s => s.readBoundary?.thread === id ? s.readBoundary : null);
+  const unreadMarker = boundary?.after;
   const [load, setLoad] = useState<ThreadLoad | null>(null);
   const [menu, setMenu] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -177,9 +178,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
   // Mark as read when viewing and new agent messages arrive while visible.
   useEffect(() => {
-    if (!thread || !loaded) return;
+    if (!thread || !loaded || !boundary) return;
+    // During a Back transition the old screen can remain mounted after
+    // the browser has already switched to the inbox.
+    if (matchPath("/t/:id", location.pathname)?.id !== id) return;
     if (thread.unread_count > 0 && document.visibilityState === "visible") void markRead(id);
-  }, [id, thread, loaded]);
+  }, [id, thread, loaded, boundary]);
 
   // Questions that belong to history not loaded yet but stay in view
   // (pending, or opened from elsewhere), so answering one does not make it
@@ -233,6 +237,20 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
+  const onScroll = useCallback(() => {
+    const el = document.scrollingElement;
+    // A sheet pins the body; the scroll it causes is not the reader moving.
+    if (!el || sheetsOpen > 0) return;
+    // When a phone lays the page out taller than the screen (a zoomed-out
+    // page), scrollTop stops short of scrollHeight - clientHeight; measure
+    // against the taller of the two so the true bottom still counts.
+    const distance = el.scrollHeight - el.scrollTop - Math.max(el.clientHeight, window.innerHeight);
+    const nearBottom = distance < 80;
+    atBottomRef.current = nearBottom;
+    setAtBottom(nearBottom);
+    if (nearBottom) setUnseen(null);
+  }, []);
+
   // Scroll management: stick to the bottom for appended items, hold the
   // anchor for prepended history, and never move on a shrink. A send always
   // wins: your own message comes into view however far up you had scrolled.
@@ -243,7 +261,9 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     const before = previousItems.current;
     previousItems.current = items;
     if (initialised.current !== id) {
-      initialised.current = id;
+      // Cached rows and stream events can paint before the opening page.
+      // Leave the initial jump available for its actual unread boundary.
+      if (boundary || catchUp) initialised.current = id;
       if (highlightQuestion || highlightMessage) return; // the selected item scrolls itself into view
       if (reading && listRef.current && restorePlace(listRef.current, reading.place)) {
         atBottomRef.current = false;
@@ -252,8 +272,15 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         if (end >= 0 && end < items.length - 1) setUnseen(new Set(items.slice(end + 1).map(itemKey)));
         return;
       }
-      if (newIndex >= 0 && dividerRef.current) dividerRef.current.scrollIntoView({ block: "start" });
-      else scrollToBottom();
+      if (newIndex >= 0 && dividerRef.current) {
+        // Measure the actual header on this frame. A project summary or
+        // pending question can arrive in the same response as the divider.
+        const header = document.querySelector(".thread-page .topbar")?.getBoundingClientRect().height ?? 0;
+        window.scrollBy(0, dividerRef.current.getBoundingClientRect().top - header - 12);
+        // Live activity also scrolls in a layout effect, before the browser
+        // dispatches a scroll event. Don't let it skip the unread batch.
+        onScroll();
+      } else scrollToBottom();
       return;
     }
     // The tail also changes on deletion. Count only genuinely new rows
@@ -285,7 +312,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     }
     if (appended.length) setUnseen(ids => new Set([...(ids ?? []), ...appended]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, loaded, id]);
+  }, [items, loaded, id, boundary]);
 
   const arrivals = useMemo(() => {
     if (!unseen) return null;
@@ -301,20 +328,6 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     if (activity && atBottomRef.current && initialised.current === id) scrollToBottom();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activity?.text, !!activity]);
-
-  const onScroll = useCallback(() => {
-    const el = document.scrollingElement;
-    // A sheet pins the body; the scroll it causes is not the reader moving.
-    if (!el || sheetsOpen > 0) return;
-    // When a phone lays the page out taller than the screen (a zoomed-out
-    // page), scrollTop stops short of scrollHeight - clientHeight; measure
-    // against the taller of the two so the true bottom still counts.
-    const distance = el.scrollHeight - el.scrollTop - Math.max(el.clientHeight, window.innerHeight);
-    const nearBottom = distance < 80;
-    atBottomRef.current = nearBottom;
-    setAtBottom(nearBottom);
-    if (nearBottom) setUnseen(null);
-  }, []);
 
   useEffect(() => {
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -527,14 +540,15 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           const prev = items[i - 1];
           const next = items[i + 1];
           const showDay = !prev || !sameDay(prev.at, it.at);
-          const grouped = !showDay && groupedWith(prev, it);
-          const showMeta = !groupedWith(it, next);
+          const grouped = !showDay && i !== newIndex && groupedWith(prev, it);
+          const showMeta = i + 1 === newIndex || !groupedWith(it, next);
           return (
             <div key={itemKey(it)} style={{ display: "contents" }}>
               {showDay && <div className="day-divider" data-thread-day={it.at}>{dayLabel(it.at)}</div>}
-              {i === newIndex && (
-                <div ref={dividerRef} className="new-divider" aria-label="New messages">
-                  New
+              {i === newIndex && boundary && (
+                <div ref={dividerRef} className="new-divider" role="separator"
+                  aria-label={boundary.count === 1 ? "1 new message" : `${boundary.count} new messages`}>
+                  {boundary.count} new {boundary.count === 1 ? "message" : "messages"}
                 </div>
               )}
               {it.kind === "message" ? <MessageBubble m={it.m} searchHit={(finding && match === it.m.id) || focusedMessage?.id === it.m.id} grouped={grouped} showMeta={showMeta} inspectThread={hasArtifacts ? thread : undefined} onOpen={openViewer} receipt={receipts[it.m.id]} relayName={relayName} hostName={host} onRetry={retryReceipt} onReply={quoteReply} /> : <QuestionCard q={it.q} searchHit={finding && match === it.q.id} highlight={highlightQuestion === it.q.id} />}

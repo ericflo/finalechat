@@ -32,6 +32,11 @@ try {
       window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
     });
+    let readCount = 0;
+    let delayThread = false;
+    let requested, releaseThread;
+    const requestedThread = new Promise(resolve => { requested = resolve; });
+    const resumeThread = new Promise(resolve => { releaseThread = resolve; });
     const project = thread('a', 'Search ranking', { agent: 'Codex' });
     // Local days cross a DST boundary and include last year's archive.
     const start = (Math.floor(Date.now() / 86400000) - 90) * 86400000 + 19 * 3600000;
@@ -64,7 +69,17 @@ try {
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: { unread_threads: 0 }, features: [] });
       if (p === '/threads') return json({ threads: [project] });
-      if (p === '/threads/a') return json({ thread: project });
+      if (p === '/threads/a') {
+        if (delayThread) { requested(); await resumeThread; }
+        return json({ thread: project });
+      }
+      if (p === '/threads/a/read') {
+        readCount++;
+        project.unread_count = 0;
+        project.last_read_at = ago(0);
+        return json({ thread: project });
+      }
+      if (p === '/counts') return json({ counts: { unread_threads: 0, pending_questions: 0 } });
       if (p === '/saved-messages') return json({ messages: [{
         ...messages[211], title: project.title, agent: project.agent, filenames: [], preview: messages[211].body, saved_at: ago(3),
       }] });
@@ -137,7 +152,7 @@ try {
     const event = (type, data) => page.evaluate(([type, data]) => {
       window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
     }, [type, data]);
-    const next = { ...messages[238], id: 'm240', created_at: ago(0), body: 'The mobile review is ready.' };
+    const next = { ...messages[238], id: 'm240', created_at: ago(2), body: 'The mobile review is ready.' };
     await visitSaved();
     // Visiting a bookmark in the very same conversation must place the
     // linked message, then Back twice must get the original page back.
@@ -173,6 +188,55 @@ try {
     await page.locator('a[href="/t/a"]').first().click();
     await page.locator('#message-m240').waitFor();
     await page.waitForFunction(() => document.documentElement.scrollHeight - innerHeight - scrollY < 5);
+    // Reopen a cached conversation after missing a batch of updates.
+    // If the read POST races ahead of the new page, the old boundary
+    // disappears from the response and the reader skips the batch.
+    await button('Back').click();
+    await page.waitForURL(base + '/');
+    const reopen = page.locator('a[href="/t/a"]').first();
+    await reopen.waitFor();
+    const cutoff = Date.now() - 60000;
+    const batch = Array.from({ length: 28 }, (_, n) => ({
+      ...next, id: 'arrival-' + n, created_at: new Date(cutoff + 1000 * (n + 1)).toISOString(),
+      body: [
+        'I finished the first pass on tablet search.',
+        'Search now keeps your filters when you go back.',
+        'If you switch conversations, the search field stays out of the way.',
+        'I checked the keyboard shortcuts too.',
+        'Arrow keys move through results. Escape clears the field.',
+        'I found a layout issue at 320 pixels.',
+        'The title now wraps onto a second line before it truncates.',
+        'I checked both themes, including high contrast.',
+        'Long project names still fit.',
+      ][n] || 'Reviewing the remaining layouts for build ' + (n + 500) + '.',
+    }));
+    messages.push(...batch);
+    Object.assign(project, { unread_count: batch.length, last_read_at: new Date(cutoff).toISOString(),
+      last_activity_at: batch.at(-1).created_at, activity: { kind: 'working', text: 'Checking the desktop layout',
+        at: ago(0), since: ago(0), expires_at: ago(-5) } });
+    await event('thread.updated', { thread: project });
+    await page.locator('.thread-page').waitFor({ state: 'detached' });
+    delayThread = true;
+    await reopen.click();
+    await requestedThread;
+    await page.locator('#message-m240').waitFor();
+    // New events can reach this tab before the page containing them.
+    if (name !== 'phone') {
+      await event('message.created', { message: batch.at(-1) });
+      await page.locator('#message-arrival-27').waitFor();
+    }
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const premature = readCount;
+    releaseThread();
+    await page.locator('#message-arrival-0').waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await capture('unread');
+    assert.equal(premature, 0, 'do not mark stale content as read');
+    const divider = page.locator('.new-divider');
+    await divider.waitFor();
+    assert.equal(await divider.textContent(), '28 new messages');
+    assert.ok(Math.abs(await position(divider) - 12) < 2, 'show the first unread update even with live activity');
+    assert.equal(readCount, 1);
     await page.close();
   }
   assert.deepEqual(errors, []);

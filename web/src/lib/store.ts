@@ -70,8 +70,9 @@ export interface State {
   hasOlder: Record<string, boolean>;
   threadLoaded: Record<string, boolean>;
   threadError: Record<string, string>;
-  /** last_read_at at the moment a thread with unread messages was opened; drives the "New" divider. */
-  unreadMarker: Record<string, string>;
+  /** Set only after fetching the transcript for this visit. Cached rows
+   * can render immediately, but cannot acknowledge unseen messages. */
+  readBoundary: { thread: string; after: string | null; count: number } | null;
   /** Server time of the last status event applied per thread; older activity in any payload is ignored. */
   activitySeen: Record<string, number>;
   pending: Question[];
@@ -141,7 +142,7 @@ function inboxState(snapshot?: Snapshot) {
     hasOlder: {},
     threadLoaded: {},
     threadError: {},
-    unreadMarker: {},
+    readBoundary: null,
     activitySeen: {},
     pending: [],
     questionDrafts: {},
@@ -693,18 +694,23 @@ function after(a: { created_at: string; id: string }, b: { created_at: string; i
   return a.created_at > b.created_at || (a.created_at === b.created_at && a.id > b.id);
 }
 
+function readBoundary(s: State, thread: Thread) {
+  if (s.readBoundary || currentThreadId() !== thread.id) return s.readBoundary;
+  const count = thread.unread_count;
+  return { thread: thread.id, after: count ? thread.last_read_at : null, count };
+}
+
 export async function loadThread(id: string): Promise<ThreadLoad> {
   const source = rest();
-  loading.set(id, { messages: [], questions: [] });
+  const visit = currentVisit;
+  const buffered = { messages: [] as Message[], questions: [] as Question[] };
+  loading.set(id, buffered);
   try {
     const [thread, messages, questions] = await Promise.all([api.getThread(id), api.listMessages(id, { limit: 100 }), api.listThreadQuestions(id)]);
-    if (source.session !== session) return "error";
-    const buffered = loading.get(id) ?? { messages: [], questions: [] };
+    if (source.session !== session || visit !== currentVisit || loading.get(id) !== buffered) return "error";
     set((s) => {
       const errors = { ...s.threadError };
       delete errors[id];
-      const unreadMarker = { ...s.unreadMarker };
-      if (!unreadMarker[id] && thread.thread.unread_count > 0) unreadMarker[id] = thread.thread.last_read_at;
       // The page is the truth for its window; anything newer than its last
       // row that arrived meanwhile (or was already held) is kept after it.
       const page = messages.messages;
@@ -730,12 +736,12 @@ export async function loadThread(id: string): Promise<ThreadLoad> {
         threadQuestions: { ...s.threadQuestions, [id]: Array.from(qs.values()) },
         threadLoaded: { ...s.threadLoaded, [id]: true },
         threadError: errors,
-        unreadMarker,
+        readBoundary: readBoundary(s, thread.thread),
       };
     });
     return "ok";
   } catch (err) {
-    if (source.session !== session) return "error";
+    if (source.session !== session || visit !== currentVisit || loading.get(id) !== buffered) return "error";
     if (err instanceof APIError && err.status === 404) {
       // Deleted elsewhere: the row must not linger as a ghost in the inbox.
       forgetThread(id);
@@ -744,7 +750,7 @@ export async function loadThread(id: string): Promise<ThreadLoad> {
     set((s) => ({ threadError: { ...s.threadError, [id]: isTransport(err) ? "You're offline." : errorText(err) } }));
     return "error";
   } finally {
-    if (source.session === session) loading.delete(id);
+    if (loading.get(id) === buffered) loading.delete(id);
   }
 }
 
@@ -757,13 +763,14 @@ export async function refreshThread(id: string): Promise<void> {
   }
   const last = current[current.length - 1];
   const source = rest();
+  const visit = currentVisit;
   try {
     const [thread, questions, newer] = await Promise.all([
       api.getThread(id),
       api.listThreadQuestions(id),
       last ? api.listMessages(id, { after: last.id, limit: 200 }) : api.listMessages(id, { limit: 100 }),
     ]);
-    if (source.session !== session) return;
+    if (source.session !== session || visit !== currentVisit) return;
     for (const message of newer.messages) if (message.deleted) removeMessage(id, message.id);
     if (newer.has_more && last) {
       // Too much happened; start over from the newest page.
@@ -787,10 +794,11 @@ export async function refreshThread(id: string): Promise<void> {
         hasOlder: last ? s.hasOlder : { ...s.hasOlder, [id]: newer.has_more },
         threadQuestions: { ...s.threadQuestions, [id]: questions.questions },
         threadError: errors,
+        readBoundary: readBoundary(s, thread.thread),
       };
     });
   } catch (err) {
-    if (source.session !== session) return;
+    if (source.session !== session || visit !== currentVisit) return;
     if (err instanceof APIError && err.status === 404) {
       set((s) => ({ threadError: { ...s.threadError, [id]: "gone" } }));
       forgetThread(id);
@@ -1307,21 +1315,16 @@ export function disconnect() {
   set({ connection: "idle" });
 }
 
-let currentThread: string | null = null;
+// Identity distinguishes two visits to the same thread. An older response
+// cannot set the new visit's unread boundary or replace its transcript.
+let currentVisit: { id: string } | null = null;
 export function setCurrentThread(id: string | null) {
-  const previous = currentThread;
-  currentThread = id;
-  if (previous && previous !== id) {
-    // The "New" divider belongs to one visit.
-    set((s) => {
-      const unreadMarker = { ...s.unreadMarker };
-      delete unreadMarker[previous];
-      return { unreadMarker };
-    });
-  }
+  if (currentThreadId() === id) return;
+  currentVisit = id === null ? null : { id };
+  if (state.readBoundary) set({ readBoundary: null });
 }
 function currentThreadId() {
-  return currentThread;
+  return currentVisit?.id ?? null;
 }
 
 // ---------------------------------------------------------------------------
