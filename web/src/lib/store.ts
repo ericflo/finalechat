@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { quotePrefix, replySummary, type ReplyAttempt } from "./reply";
 import { draftPrefix, migrateReply, readReplies, storeReply } from "./replyStorage";
+import { forgetListPreview } from "./listPreview";
 import { forgetReadingPositions } from "./threadPlace";
 import { forgetSearches } from "./searchMemory";
 import { forgetUploads, useDraftUploads, type PendingUpload } from "./uploads";
@@ -183,6 +184,7 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
     forgetUploads();
     forgetSearches();
     forgetReadingPositions();
+    forgetListPreview();
     // Only the stored text can outlive a session. Forget pending requests
     // and recipient choices, including when a session expires mid-send.
     legacyDrafts.clear();

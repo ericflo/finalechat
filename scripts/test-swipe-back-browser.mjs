@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+// Left-swipe Back, history, list position and native gesture arbitration.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from '../web/node_modules/vite/dist/node/index.js';
+import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-swipe-back';
+await mkdir(shots, { recursive: true });
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const thread = (id, title, over = {}) => ({
+  id, external_id: `demo:${id}`, title, agent: 'eagent', meta: {}, created_at: ago(600), updated_at: ago(1), last_activity_at: ago(1), last_read_at: ago(0),
+  archived_at: null, muted: false, preview: '', preview_sender: 'agent', unread_count: 0, pending_questions: 0, description: '', summary: '', title_pinned: false, description_pinned: false, activity: null, ...over,
+});
+const user = { id: 'u1', email: 'u@example.com', display_name: 'U', settings: { notify_all_messages: false, remote_mode: false }, created_at: ago(9000) };
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'warn' });
+await server.listen();
+const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+const engine = process.env.FINALECHAT_BROWSER || 'chromium';
+const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
+const errors = [];
+try {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: name === 'tablet' ? 'dark' : 'light' });
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
+      localStorage.setItem('fc.setup.dismissed', '1');
+    });
+    const samples = [
+      ['Release checklist', 'All builds passed. Review the screenshots before publishing.'],
+      ['Search ranking', 'Exact title matches now appear first.'],
+      ['Account settings', 'Phone layout ready for review.'],
+      ['Table reader', 'Swipe across a wide table to see the remaining columns.'],
+      ['Design review', 'Try a two-column layout on tablets.'],
+      ['Photo library', 'All twelve thumbnails are ready.'],
+      ['App store screenshots', 'The phone and tablet versions are ready.'],
+      ['Flight planner', 'New non-stop routes are available.'],
+      ['Inbox shortcuts', 'Arrow keys now move between actions.'],
+      ['Cloud sync', 'All files are up to date.'],
+      ['Project notes', 'Draft saved locally.'],
+      ['Build status', '97 tests passed in three browsers.'],
+    ];
+    const threads = Array.from({length: 48}, (_, i) => {
+      const [title, preview] = samples[i % samples.length];
+      return thread(String(i), title, { preview, last_activity_at: ago(i+1), unread_count: i % 4 === 1 ? 2 : 0 });
+    });
+    const id = '16';
+    const project = threads[Number(id)];
+    const words = [
+      'How does the layout look on smaller devices?',
+      'The phone now fits six conversations on the first screen. You can still see which sessions need your attention.',
+      'What about the tablet?',
+      'I moved the latest update next to the title. At 820 pixels wide the list shows 19 sessions.',
+      'Can we keep horizontal scrolling in the report?',
+      '\x60\x60\x60sh\n' + 'npm run test -- --browser=chromium --viewport=phone '.repeat(4) + '\n\x60\x60\x60',
+      'Will this work in dark mode too?',
+      'Yes. The colors follow your system settings, and you can choose a different accent in Appearance.',
+    ];
+    const messages = Array.from({length: 40}, (_, i) => ({
+      id: 'm'+i, thread_id: id, sender: i % 2 ? 'agent' : 'user', origin: i % 2 ? 'token' : 'session',
+      format: 'markdown', body: words[i % words.length], created_at: ago(55-i), meta: {}, attachments: [],
+    }));
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      assert.equal(url.origin, base);
+      if (!url.pathname.startsWith('/api/v1')) return route.continue();
+      const p = url.pathname.slice(7);
+      const json = data => route.fulfill({ json: data });
+      if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
+      if (p === '/me') return json({ user, counts: { unread_threads: 12 }, features: [] });
+      if (p === '/threads') return json({ threads });
+      if (p === '/saved-messages') return json({messages: [{
+        ...messages[33], title: project.title, agent: project.agent, filenames: [], preview: messages[33].body, saved_at: ago(10),
+      }]});
+      if (p === '/messages/m33') return json({message: messages[33]});
+      if (p === '/threads/' + id || p.endsWith('/read')) return json({ thread: project });
+      if (p.endsWith('/messages')) return json({messages, has_more: false});
+      return json({ questions: [], sessions: [], resources: [], connectors: [], artifacts: [], subscriptions: [], tokens: [] });
+    });
+    const capture = async state => {
+      const file = path.join(shots, name + '-' + state + '.png');
+      await page.screenshot({ path: file });
+      console.log(file);
+    };
+    await page.goto(base + '/');
+    const link = page.locator('#root .inbox a[href="/t/16"]');
+    await link.evaluate(el => el.scrollIntoView({block:'center'}));
+    const top = (await link.boundingBox()).y;
+    await link.click();
+    const row = page.locator('#message-m33 .body');
+    await row.waitFor();
+    await page.waitForTimeout(350);
+    await row.evaluate(el => el.scrollIntoView({block:'center'}));
+    await page.waitForTimeout(160);
+    const cdp = engine === 'chromium' && name !== 'desktop' && await page.context().newCDPSession(page);
+    const x = Math.round(width * .77);
+    const y = Math.round(height / 2);
+    const send = (type, clientX, clientY = y) => cdp ? cdp.send('Input.dispatchTouchEvent', {
+      type: {pointerdown:'touchStart', pointermove:'touchMove', pointerup:'touchEnd', pointercancel:'touchCancel'}[type],
+      touchPoints: ['pointerup','pointercancel'].includes(type) ? [] : [{ x:clientX,y:clientY }],
+    }) : row.dispatchEvent(type, {pointerId:1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0});
+    const drag = async dx => {
+      await send('pointerdown', x);
+      for (let i = 1; i <= 8; i++) await send('pointermove', x - dx * i / 8);
+    };
+    const pointer = (type, clientX, clientY = y, options = {}) => row.dispatchEvent(type, {
+      pointerId: 1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0, ...options,
+    });
+    const preview = page.locator('.swipe-back');
+    const dist = Math.round(width * .57);
+    if (cdp) {
+      const code = page.locator('#message-m21 pre');
+      await code.evaluate(el => el.scrollIntoView({block:'center'}));
+      await page.waitForTimeout(150);
+      await drag(150);
+      await send('pointerup', x-150);
+      await page.waitForTimeout(360);
+      assert.ok(await code.evaluate(el => el.scrollLeft > 0), 'overflowing code receives native horizontal scroll');
+      assert.equal(page.url(), base + '/t/16');
+      await row.evaluate(el => el.scrollIntoView({block:'center'}));
+      await page.waitForTimeout(150);
+    }
+    const reading = await page.evaluate(() => scrollY);
+    if (name !== 'desktop') {
+      // A deliberate short drag springs back, without losing reading position.
+      await drag(68);
+      await preview.waitFor();
+      await page.waitForTimeout(140);
+      await send('pointerup', x-68);
+      await preview.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(() => scrollY), reading);
+      for (const action of ['edge', 'vertical', 'selection', 'pinch', 'cancel']) {
+        if (action === 'selection') await row.evaluate(el => window.getSelection().selectAllChildren(el));
+        await pointer('pointerdown', action === 'edge' ? width-6 : x);
+        await pointer('pointermove', x-40, action === 'vertical' ? y+110 : y);
+        await pointer('pointermove', x-dist);
+        if (action === 'pinch') await pointer('pointerdown', x, y, {pointerId:2,isPrimary:false});
+        await pointer(action === 'cancel' ? 'pointercancel' : 'pointerup', x-dist);
+        if (action === 'pinch') await pointer('pointerup', x, y, {pointerId:2,isPrimary:false});
+        if (action === 'selection') await row.evaluate(() => window.getSelection().removeAllRanges());
+        assert.ok(await preview.isHidden(), action);
+        assert.equal(page.url(), base+'/t/16');
+      }
+    }
+    await drag(dist);
+    if (name === 'desktop') {
+      await send('pointerup', x-dist);
+      assert.ok(await preview.isHidden());
+      await capture('thread');
+      await page.close();
+      continue;
+    }
+    await preview.waitFor();
+    assert.equal(await preview.locator('.inbox').count(), 1);
+    assert.ok(Math.abs((await preview.locator('a[href="/t/16"]').boundingBox()).y - top) < 2);
+    await page.waitForFunction(dx => Math.abs(document.querySelector('.thread-layout').getBoundingClientRect().x + dx) < 2, dist);
+    await capture('peek');
+    await send('pointermove', x-25);
+    await send('pointerup', x-25);
+    await preview.waitFor({state:'hidden'});
+    assert.equal(page.url(), base + '/t/16');
+    await page.evaluate(() => {
+      if (!document.startViewTransition) return;
+      const original = document.startViewTransition.bind(document);
+      document.startViewTransition = fn => { window.extraTransition = true; return original(fn); };
+    });
+    await drag(dist);
+    await send('pointerup', x-dist);
+    await page.waitForURL(base+'/');
+    await link.waitFor();
+    assert.ok(Math.abs((await link.boundingBox()).y - top) < 2);
+    await capture('returned');
+    assert.ok(!await page.evaluate(() => window.extraTransition), 'no additional crossfade after the swipe');
+    await page.goForward();
+    await row.waitFor();
+    await page.waitForTimeout(380);
+    assert.ok(Math.abs(await page.evaluate(() => scrollY) - reading) < 2, 'Forward restores the reading position');
+    // A notification opens a thread without a cached list or a prior
+    // history entry. Swipe still works and must not leave the site.
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.goto(base + '/t/16');
+    await row.waitFor();
+    await row.evaluate(el => el.scrollIntoView({block:'center'}));
+    await page.waitForTimeout(160);
+    await drag(dist);
+    await preview.locator('.swipe-label').waitFor();
+    await capture('direct');
+    await send('pointerup', x-dist);
+    await page.waitForURL(base+'/');
+    await link.waitFor();
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    if (name === 'phone') {
+      await page.goto(base + '/saved');
+      await page.locator('.saved-entry').click();
+      await row.waitFor();
+      await row.evaluate(el => el.scrollIntoView({block:'center'}));
+      await page.waitForTimeout(240);
+      await drag(dist);
+      await preview.locator('.saved-entry').waitFor();
+      await send('pointerup', x-dist);
+      await page.waitForURL(base+'/saved');
+      await page.locator('#root .saved-entry').waitFor();
+
+      await page.goto(base + '/');
+      const search = page.getByPlaceholder('Search threads');
+      await search.fill('Design review');
+      await page.waitForTimeout(400);
+      await link.click();
+      await row.waitFor();
+      await row.evaluate(el => el.scrollIntoView({block:'center'}));
+      await page.waitForTimeout(240);
+      await drag(dist);
+      await preview.locator('.inbox').waitFor();
+      await send('pointerup', x-dist);
+      await page.waitForURL(base+'/');
+      assert.equal(await search.inputValue(), 'Design review');
+    }
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS swipe back to list, reversal and history');
+} finally {
+  await browser.close();
+  await server.close();
+}

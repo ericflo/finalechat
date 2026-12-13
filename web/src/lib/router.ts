@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
+import { forgetListPreview, rememberListPreview } from "./listPreview";
 import { rememberReading } from "./threadPlace";
 import { rememberSearch } from "./searchMemory";
 
@@ -148,9 +149,11 @@ function restore(spot: Spot) {
   raf = requestAnimationFrame(tick);
 }
 
-export function navigate(to: string, opts: { replace?: boolean; transition?: boolean; searchQuery?: string } = {}) {
+export function navigate(to: string, opts: { replace?: boolean; transition?: boolean; alreadyAnimated?: boolean; searchQuery?: string } = {}) {
   cancelRestore?.();
   if (!opts.replace) remember(to);
+  if (!placesItself(pathOf(to))) forgetListPreview();
+  else if (!placesItself(location.pathname)) rememberListPreview(location.pathname, scrollPosition());
   const trail = navState()?.trail ?? [];
   const moved = pathOf(to) !== window.location.pathname;
   const next: NavState = opts.replace ? { key: newKey(), trail } : { key: newKey(), trail: [...trail, here()].slice(-maxTrail) };
@@ -178,27 +181,27 @@ export function navigate(to: string, opts: { replace?: boolean; transition?: boo
   };
   notify(() => {
     if (moved) window.scrollTo(0, 0);
-  }, top);
+  }, top, opts.alreadyAnimated);
 }
 
 // Set while Back pops several entries: if the trail was stale and the pop
 // lands somewhere else, go to the intended screen instead.
-let backTarget: string | null = null;
+let backTarget: { to: string; alreadyAnimated: boolean } | null = null;
 
 /** The header's Back: pop to the nearest earlier entry on `to`'s screen
  * (where you came from, scrolled where you left it), or replace this entry
  * with `to` when there is none (a thread opened from a notification). */
-export function goBack(to: string) {
+export function goBack(to: string, { alreadyAnimated = false } = {}) {
   const trail = navState()?.trail ?? [];
   const want = pathOf(to);
   for (let i = trail.length - 1; i >= 0; i--) {
     if (pathOf(trail[i] as string) === want) {
-      backTarget = to;
+      backTarget = { to, alreadyAnimated };
       window.history.go(i - trail.length);
       return;
     }
   }
-  navigate(to, { replace: true });
+  navigate(to, { replace: true, alreadyAnimated });
 }
 
 window.addEventListener("popstate", () => {
@@ -207,8 +210,8 @@ window.addEventListener("popstate", () => {
   remember(window.location.href);
   const target = backTarget;
   backTarget = null;
-  if (target && pathOf(target) !== window.location.pathname) {
-    navigate(target, { replace: true });
+  if (target && pathOf(target.to) !== window.location.pathname) {
+    navigate(target.to, { replace: true, alreadyAnimated: target.alreadyAnimated });
     return;
   }
   let s = navState();
@@ -219,15 +222,18 @@ window.addEventListener("popstate", () => {
   currentKey = s.key;
   const spot = positions.get(s.key) ?? { y: 0 };
   notify(undefined, () => {
-    if (!placesItself(window.location.pathname)) restore(spot);
-  });
+    if (!placesItself(window.location.pathname)) {
+      forgetListPreview();
+      restore(spot);
+    }
+  }, target?.alreadyAnimated);
 });
 
 /** Swaps screens inside a view transition where the browser has them, so a
  * tap on a thread does not replace the whole viewport in one frame. The
  * scroll hooks run on either side of the swap, inside the transition, so
  * neither the old nor the new screen is seen at the wrong position. */
-function notify(before?: () => void, after?: () => void) {
+function notify(before?: () => void, after?: () => void, alreadyAnimated = false) {
   const swap = () => {
     before?.();
     flushSync(() => listeners.forEach((l) => l()));
@@ -235,7 +241,7 @@ function notify(before?: () => void, after?: () => void) {
   };
   type Transition = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> };
   const doc = document as Document & { startViewTransition?: (fn: () => void) => Transition };
-  if (typeof doc.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (!alreadyAnimated && typeof doc.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     // A second navigation skips the first transition; that rejection is
     // routine, not an error.
     const t = doc.startViewTransition(swap);

@@ -113,7 +113,8 @@ function Keyboard() {
 }
 
 const tips = [
-  { Icon: IconBack, title: "Switch threads", detail: "Hold the back arrow for recent threads." },
+  { Icon: IconBack, title: "Return to the list", detail: "Swipe left in a conversation. Drag back before lifting to stay here." },
+  { Icon: IconInbox, title: "Switch threads", detail: "Hold the back arrow for recent threads." },
   { Icon: IconCheck, title: "Act on a thread", detail: "Swipe left on an inbox row, then tap to mark it read or unread, star it, or archive it." },
   { Icon: IconSelect, title: "Select several threads", detail: "Hold an inbox row, then tap more rows." },
   { Icon: IconReply, title: "Quote just a passage", detail: "Select text, tap the three dots beside the time, then choose Reply." },

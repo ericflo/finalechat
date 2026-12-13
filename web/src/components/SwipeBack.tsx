@@ -1,0 +1,143 @@
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { goBack } from "../lib/router";
+import { showListPreview } from "../lib/listPreview";
+import { sheetsOpen } from "./Common";
+import { IconActivity, IconBookmark, IconInbox, IconSearch } from "./Icons";
+import "./swipe-back.css";
+
+const destinations = {
+  "/": ["Inbox", IconInbox],
+  "/board": ["Watchlist", IconActivity],
+  "/saved": ["Saved messages", IconBookmark],
+  "/search": ["Message search", IconSearch],
+} as const;
+
+type Destination = keyof typeof destinations;
+
+export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>; to: Destination }) {
+  const preview = useRef<HTMLDivElement>(null);
+  const [label, Icon] = destinations[to];
+
+  useLayoutEffect(() => {
+    const transcript = list.current;
+    const thread = transcript?.closest<HTMLElement>(".thread-layout");
+    const under = preview.current;
+    const listPreview = under?.querySelector<HTMLElement>(".swipe-list");
+    if (!transcript || !thread || !under || !listPreview) return;
+
+    let cancel: (() => void) | undefined;
+    const start = (down: PointerEvent) => {
+      if (cancel || !down.isPrimary || down.pointerType !== "touch" || sheetsOpen ||
+          innerWidth >= 960 || down.clientX < 24 || down.clientX > innerWidth - 24 ||
+          (visualViewport?.scale ?? 1) > 1 || window.getSelection()?.toString()) return;
+      if (!(down.target instanceof Element) ||
+          down.target.closest("a, button, input, textarea, select, label, [contenteditable], img, pre, table, .code-block, .table-block")) return;
+
+      const width = innerWidth;
+      const path = location.href;
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const controller = new AbortController();
+      const options = { signal: controller.signal, passive: true };
+      let dragging = false;
+      let last = down;
+      let velocity = 0;
+      let distance = 0;
+      const animations: Animation[] = [];
+      const reset = () => {
+        controller.abort();
+        for (const animation of animations) {
+          animation.onfinish = null;
+          animation.cancel();
+        }
+        if (!dragging) {
+          cancel = undefined;
+          return;
+        }
+        thread.classList.remove("swiping-back");
+        thread.style.removeProperty("transform");
+        under.style.removeProperty("transform");
+        under.hidden = true;
+        under.style.removeProperty("--touch-y");
+        listPreview.replaceChildren();
+        cancel = undefined;
+      };
+      cancel = reset;
+
+      const offset = (x: number) => `translate3d(${-x}px, 0, 0)`;
+      // Keep the title column under the moving edge, including at
+      // tablet widths. Too much parallax hides the first few letters.
+      const reveal = (x: number) => {
+        const overlap = reduced ? 0 : Math.min(10, (width - x) * .06);
+        return offset(x - width + overlap);
+      };
+      const move = (event: PointerEvent) => {
+        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
+        const dx = down.clientX - event.clientX;
+        const dy = Math.abs(event.clientY - down.clientY);
+        if (!dragging) {
+          if (Math.max(Math.abs(dx), dy) < 10) return;
+          if (dx < 1.65 * dy || event.timeStamp - down.timeStamp > 400 || window.getSelection()?.toString()) return reset();
+          dragging = true;
+          thread.classList.add("swiping-back");
+          under.hidden = false;
+          under.style.setProperty("--touch-y", down.clientY + "px");
+          showListPreview(listPreview, to);
+        }
+        const dt = event.timeStamp - last.timeStamp;
+        if (dt > 0) {
+          const speed = (last.clientX - event.clientX) / dt;
+          velocity = dt > 80 ? speed : .65 * speed + .35 * velocity;
+          last = event;
+        }
+        distance = Math.min(width, Math.max(dx, 0));
+        thread.style.transform = offset(distance);
+        under.style.transform = reveal(distance);
+      };
+
+      const end = (event: PointerEvent) => {
+        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
+        if (!dragging || path !== location.href || sheetsOpen) return reset();
+        controller.abort();
+        // A pause kills momentum. Turning around just before release
+        // cancels even if the finger previously crossed the threshold.
+        const speed = event.timeStamp - last.timeStamp < 80 ? velocity : 0;
+        const travel = down.clientX - event.clientX;
+        const commit = speed > -.45 && travel >= 48 &&
+          (travel >= Math.min(width * .36, 220) || speed > .65) &&
+          Math.abs(event.clientY - down.clientY) < travel && !window.getSelection()?.toString();
+        const finish = () => {
+          if (commit && path === location.href && !sheetsOpen) goBack(to, { alreadyAnimated: true });
+          else reset();
+        };
+        if (reduced) return finish();
+        const target = commit ? width : 0;
+        const momentum = Math.max(0, commit ? speed : -speed);
+        const duration = Math.max(160, Math.min(310, 165 + Math.abs(target - distance) / 2 - momentum * 48));
+        const easing = momentum > .5 ? "cubic-bezier(.18,.72,.3,1)" : "cubic-bezier(.24,.4,.24,1)";
+        const timing = { duration, easing, fill: "forwards" } as const;
+        const slide = thread.animate([{ transform: offset(distance) }, { transform: offset(target) }], timing);
+        animations.push(slide, under.animate([{ transform: reveal(distance) }, { transform: reveal(target) }], timing));
+        slide.onfinish = finish;
+      };
+      window.addEventListener("pointermove", move, options);
+      window.addEventListener("pointerup", end, options);
+      window.addEventListener("pointercancel", reset, options);
+      window.addEventListener("pointerdown", reset, { ...options, capture: true });
+      window.addEventListener("blur", reset, options);
+      window.addEventListener("resize", reset, options);
+      window.addEventListener("scroll", reset, options);
+    };
+    transcript.addEventListener("pointerdown", start, { passive: true });
+    return () => {
+      cancel?.();
+      transcript.removeEventListener("pointerdown", start);
+    };
+  }, [list, to]);
+
+  return createPortal(
+    <div ref={preview} hidden inert aria-hidden className="swipe-back">
+      <div className="swipe-list" />
+      <div className="swipe-label"><Icon />{label}</div>
+    </div>, document.body);
+}

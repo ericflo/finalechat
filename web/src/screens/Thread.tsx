@@ -41,6 +41,7 @@ import { QuestionHistory } from "../components/QuestionHistory";
 import { focusQuestion, PendingQuestions } from "../components/PendingQuestions";
 import { ThreadDays, readingDay } from "../components/ThreadDays";
 import { ThreadJump } from "../components/ThreadJump";
+import { SwipeBack } from "../components/SwipeBack";
 import { SwipeReply } from "../components/SwipeReply";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
@@ -637,6 +638,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
+      <SwipeBack list={listRef} to={backTo} />
       <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}
       {day && <ThreadDays list={listRef} items={items} earlier={hasOlder ? loadOlder : undefined}
