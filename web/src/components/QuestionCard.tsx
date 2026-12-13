@@ -8,6 +8,7 @@ import { compactTime, countdown, fullDateTime, serverNow, useNow } from "../lib/
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { IconCheck } from "./Icons";
 import { Link, Linkified } from "./Common";
+import { AnswerReview } from "./AnswerReview";
 
 /** Options shown before an expander; a phone question is a 2-5 way choice. */
 const maxOptions = 5;
@@ -20,6 +21,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   const input = useRef<HTMLTextAreaElement>(null);
   const options = useRef<HTMLDivElement>(null);
   const edit = (change: Partial<Pick<QuestionDraft, "selected" | "text">>) => setQuestionDraft(q.id, { threadId: q.thread_id, selected, text, ...change });
+  const [reviewing, setReviewing] = useState(false);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   // Never hide a restored choice behind the expander.
   const [allOptions, setAllOptions] = useState(() => q.options.slice(maxOptions).some((o) => selected.includes(o.label)));
@@ -259,9 +261,27 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
           )}
           <div className="q-actions">
             {(!compact || canSubmit || action === "answer") && (
-              <button type="button" className="btn primary q-send" disabled={!canSubmit} onClick={() => void resolve("answer")}>
-                {action === "answer" ? "Sending…" : sendLabel}
-              </button>
+              <div className="q-submit">
+                <button type="button" className="btn primary q-send" disabled={!canSubmit} onClick={() => void resolve("answer")}>
+                  {action === "answer" ? "Sending…" : sendLabel}
+                </button>
+                {q.multi_select && selected.length > 0 && (
+                  <button type="button" className="btn q-review" aria-haspopup="dialog" disabled={busy || confirmDismiss}
+                    aria-label={`Review ${selected.length} selected ${selected.length === 1 ? "choice" : "choices"}`}
+                    onClick={() => setReviewing(true)}>
+                    Review <span>{selected.length}</span>
+                  </button>
+                )}
+              </div>
+            )}
+            {reviewing && !busy && (
+              <AnswerReview prompt={q.prompt} note={text.trim()} selected={selected} canSubmit={canSubmit}
+                onChange={selected => edit({ selected })}
+                onClose={() => {
+                  setReviewing(false);
+                  if (!selected.length) requestAnimationFrame(() => focusOption(0));
+                }}
+                onSend={() => { setReviewing(false); void resolve("answer"); }} />
             )}
             <div className="q-foot">
               {q.expires_at && (

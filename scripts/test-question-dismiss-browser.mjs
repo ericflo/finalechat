@@ -148,7 +148,7 @@ try {
     const note = 'Please also check dark mode.';
     const shot = async (kind) => {
       const file = `${shots}/${name}-${kind}.png`;
-      await page.screenshot({ path: file });
+      await page.screenshot({ path: file, animations: 'disabled' });
       console.log(file);
     };
     // The largest chat text used to put nearly the entire Send button
@@ -159,6 +159,22 @@ try {
     await multi.getByRole('checkbox', { name: 'Color contrast' }).click();
     await input.fill(note);
     await shot('multi');
+    const review = page.getByRole('dialog', { name: 'Review answer' });
+    const inspect = multi.getByRole('button', { name: /^Review [0-9]+ selected/ });
+    const sendReview = review.getByRole('button', { name: 'Send answer' });
+    await inspect.click();
+    await review.getByText(note).waitFor();
+    assert.deepEqual(await review.getByRole('checkbox').allTextContents(), ['Phone layout', 'Color contrast']);
+    await shot('review');
+    const phoneChoice = review.getByRole('checkbox', { name: 'Phone layout' });
+    await phoneChoice.click();
+    await review.getByText('1 selected').waitFor();
+    await shot('review-change');
+    await phoneChoice.click();
+    await page.keyboard.press('Escape');
+    await review.waitFor({ state: 'detached' });
+    assert.equal(await checks.count(), 2);
+    assert.deepEqual(writes, ['POST /questions/q1/dismiss']);
     await multi.locator('.q-agent').click();
     await page.locator('#message-m1').waitFor();
     assert.equal(await checks.count(), 2);
@@ -198,6 +214,21 @@ try {
       await page.waitForFunction(() => document.activeElement.classList.contains('q-send'));
       await shot('narrow-send');
       assert.ok(await submit.evaluate(visible), 'focused Send should clear the composer');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await review.getByText('3 selected').waitFor();
+      await shot('narrow-review');
+      assert.ok(await review.getByText(note).evaluate(visible));
+      await page.setViewportSize({ width: 640, height: 320 });
+      const toNote = review.getByRole('button', { name: 'Jump to your note' });
+      await toNote.waitFor();
+      await shot('short-review');
+      await toNote.click();
+      await shot('short-note');
+      assert.ok(await review.getByText(note).evaluate(visible));
+      assert.ok(await sendReview.evaluate(visible));
+      await review.getByRole('button', { name: 'Back to edit' }).click();
+      await review.waitFor({ state: 'detached' });
       await page.setViewportSize({ width, height });
     }
     await page.goBack();
@@ -217,7 +248,11 @@ try {
     assert.equal(await input.inputValue(), note);
     assert.equal(await checks.count(), 1);
     fail = false;
-    await multi.locator('.q-send').click();
+    await multi.getByRole('checkbox', { name: 'Page speed' }).click();
+    await inspect.click();
+    await review.getByRole('checkbox', { name: 'Page speed' }).click();
+    await sendReview.click();
+    await review.waitFor({ state: 'detached' });
     await multi.locator('.q-agent').click();
     await page.locator('#message-m1').waitFor();
     assert.ok(await multi.locator('.q-send').isDisabled());
@@ -229,6 +264,34 @@ try {
     assert.deepEqual(question.answer.selected, ['Keyboard navigation']);
     assert.deepEqual(writes, ['POST /questions/q1/dismiss', 'POST /questions/q2/answer', 'POST /questions/q2/answer']);
     assert.equal(await page.getByText('Answer sent').count(), 0, 'the thread already shows the resolved question');
+
+    // No note or checked choices means there is nothing to send. Restore
+    // checked items in the order the reader reviewed, even after clearing all.
+    const choices = ['Light, dark and system', 'تنبيهات المتصفح', 'System logs', 'Desktop sidebar', 'Phone setup',
+      'Search results', 'Folders', 'Draft recovery', 'Detailed review of ' + 'x'.repeat(120)];
+    question = { ...makeQuestion(), id: 'q-review', prompt: 'Which parts should I include in the walkthrough?',
+      options: choices.map(label => ({ label })), allow_freeform: false, multi_select: true };
+    if (name === 'tablet') await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.goto(base + '/');
+    const many = page.locator('[data-question-id="q-review"]');
+    await many.getByRole('button', { name: /more options/ }).click();
+    for (const label of choices) await many.getByRole('checkbox', { name: label, exact: true }).click();
+    const showReview = many.getByRole('button', { name: 'Review 9 selected choices' });
+    await showReview.click();
+    assert.deepEqual(await review.getByRole('checkbox').allTextContents(), choices);
+    await shot('review-many');
+    assert.ok(await review.evaluate(el => Array.from(el.querySelectorAll('button, .answer-scroll')).every(
+      node => node.scrollWidth <= node.clientWidth + 1)));
+    for (const option of await review.getByRole('checkbox').all()) await option.click();
+    assert.ok(await sendReview.isDisabled());
+    await review.getByText('0 selected').waitFor();
+    await review.getByRole('checkbox').nth(2).click();
+    await review.getByRole('checkbox').first().click();
+    assert.ok(await sendReview.isEnabled());
+    await sendReview.click();
+    await page.locator('.toast.success', { hasText: 'Answer sent' }).waitFor();
+    assert.deepEqual(question.answer.selected, [choices[0], choices[2]]);
+    assert.deepEqual(writes.slice(3), ['POST /questions/q-review/answer']);
 
     // From the inbox a successful send removes the card. The confirmation
     // must work before the badge refresh, even for slow keyboard navigation.
@@ -260,7 +323,7 @@ try {
     await page.waitForURL(base + '/t/b?q=q3');
     await next.locator('.q-answer', { hasText: 'Hold' }).waitFor();
     assert.equal(await receipt.count(), 0);
-    assert.deepEqual(writes.slice(3), ['POST /questions/q3/answer']);
+    assert.deepEqual(writes.slice(4), ['POST /questions/q3/answer']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
     await page.close();
   }
