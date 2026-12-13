@@ -1,6 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answerQuestion, dismissQuestion, getState, setQuestionDraft, toast, useStore, type QuestionDraft } from "../lib/store";
 import type { Question } from "../lib/types";
+import { navigate } from "../lib/router";
+import { threadTitle } from "../lib/inbox";
 import { compactTime, countdown, fullDateTime, serverNow, useNow } from "../lib/time";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { IconCheck } from "./Icons";
@@ -115,14 +117,23 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
     setQuestionDraft(q.id, attempt);
     try {
       if (kind === "answer") {
-        await answerQuestion(q.id, { selected, text: text.trim() || undefined });
+        const sent = await answerQuestion(q.id, { selected, text: text.trim() || undefined });
+        if (!sent) return;
+        // In the conversation the resolved card stays on screen. In the
+        // inbox it disappears, so leave a way back to this exact answer.
+        if (location.pathname === "/") {
+          toast("Answer sent", "success", {
+            label: "View answer",
+            onClick: () => navigate(`/t/${sent.id}?q=${q.id}`),
+          }, threadTitle(sent));
+        }
         if (navigator.vibrate) navigator.vibrate(12);
       } else {
-        await dismissQuestion(q.id);
-        toast("Dismissed. Nothing was sent to the agent.");
+        if (await dismissQuestion(q.id)) toast("Dismissed. Nothing was sent to the agent.");
       }
     } catch (err) {
-      if (getState().questionDrafts[q.id] === attempt) setQuestionDraft(q.id, draft ?? null);
+      if (getState().questionDrafts[q.id] !== attempt) return;
+      setQuestionDraft(q.id, draft ?? null);
       toast(err instanceof Error ? err.message : kind === "answer" ? "Could not send the answer." : "Could not dismiss.", "error");
     }
   };

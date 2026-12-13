@@ -16,6 +16,7 @@ export type Connection = "idle" | "connecting" | "online" | "offline";
 export interface Toast {
   id: number;
   text: string;
+  detail?: string;
   kind: "info" | "error" | "success";
   action?: { label: string; onClick: () => void };
 }
@@ -271,11 +272,9 @@ function persistSnapshot() {
 // Toasts
 
 let toastSeq = 0;
-export function toast(text: string, kind: Toast["kind"] = "info", action?: Toast["action"]): number {
+export function toast(text: string, kind: Toast["kind"] = "info", action?: Toast["action"], detail?: string): number {
   const id = ++toastSeq;
-  set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, kind, action }] }));
-  // An error stays long enough to be read: some say what to do about it.
-  window.setTimeout(() => dismissToast(id), action ? 8000 : kind === "error" ? Math.max(6000, 2000 + text.length * 55) : 3200);
+  set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, kind, action, detail }] }));
   return id;
 }
 
@@ -918,24 +917,31 @@ function applyActivity(threadId: string, activity: Activity | null, at?: string)
   });
 }
 
-export async function answerQuestion(id: string, answer: { selected: string[]; text?: string }): Promise<void> {
-  const source = rest();
-  const res = await api.answerQuestion(id, answer);
-  if (source.session !== session) return;
-  upsertQuestion(res.question);
-  appendMessage(res.message);
-  upsertThreads([res.thread], source);
+// Resolving the card is already confirmed by the write. A slow badge
+// refresh shouldn't delay feedback or keep a dismissed card busy.
+async function refreshQuestionCounts(source: RestSource) {
   const counts = await api.counts().catch(() => null);
   if (counts && source.session === session) applyCounts(counts.counts);
 }
 
-export async function dismissQuestion(id: string): Promise<void> {
+export async function answerQuestion(id: string, answer: { selected: string[]; text?: string }): Promise<Thread | null> {
+  const source = rest();
+  const res = await api.answerQuestion(id, answer);
+  if (source.session !== session) return null;
+  upsertQuestion(res.question);
+  appendMessage(res.message);
+  upsertThreads([res.thread], source);
+  void refreshQuestionCounts(source);
+  return res.thread;
+}
+
+export async function dismissQuestion(id: string): Promise<boolean> {
   const source = rest();
   const res = await api.dismissQuestion(id);
-  if (source.session !== session) return;
+  if (source.session !== session) return false;
   upsertQuestion(res.question);
-  const counts = await api.counts().catch(() => null);
-  if (counts && source.session === session) applyCounts(counts.counts);
+  void refreshQuestionCounts(source);
+  return true;
 }
 
 export async function updateThread(id: string, patch: { title?: string; agent?: string; archived?: boolean; muted?: boolean; starred?: boolean; description?: string; summary?: string }): Promise<void> {

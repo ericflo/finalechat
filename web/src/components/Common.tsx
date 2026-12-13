@@ -1,7 +1,7 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ErrorInfo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { linkSegments } from "../lib/links";
 import { onLinkClick } from "../lib/router";
-import { dismissToast, toast, useStore } from "../lib/store";
+import { dismissToast, toast, useStore, type Toast } from "../lib/store";
 import { IconCheck, IconClose, IconCopy } from "./Icons";
 
 export function Link({ href, children, className, onClick, ...rest }: { href: string; children: ReactNode; className?: string; onClick?: () => void } & Record<string, unknown>) {
@@ -40,30 +40,50 @@ export function Linkified({ text }: { text: string }) {
 
 /** Toasts stack (newest at the bottom), may carry one action, and live in a
  * region that always exists so assistive tech announces changes. */
+function ToastItem({ item }: { item: Toast }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const { id, kind, text, action, detail } = item;
+  // Give readers the full timeout after they move away. Keep the action
+  // available for as long as they are tabbing through the notification.
+  useEffect(() => {
+    if (hovered || focused) return;
+    const duration = action ? 8000 : kind === "error" ? Math.max(6000, 2000 + text.length * 55) : 3200;
+    const timer = window.setTimeout(() => dismissToast(id), duration);
+    return () => window.clearTimeout(timer);
+  }, [id, kind, text, action, hovered, focused]);
+
+  return (
+    <div className={`toast ${kind}`} role={kind === "error" ? "alert" : undefined}
+      onPointerEnter={e => { if (e.pointerType === "mouse") setHovered(true); }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+      {kind === "success" && <span className="toast-check"><IconCheck aria-hidden /></span>}
+      <span className="toast-text">
+        <span>{text}</span>
+        {detail && <bdi className="toast-detail" title={detail}>{detail}</bdi>}
+      </span>
+      {action && (
+        <button type="button" className="toast-action" onClick={() => {
+          dismissToast(id);
+          action.onClick();
+        }}>
+          {action.label}
+        </button>
+      )}
+      <button type="button" className="toast-close" aria-label="Dismiss notification" onClick={() => dismissToast(id)}>
+        <IconClose />
+      </button>
+    </div>
+  );
+}
+
 export function ToastHost() {
   const toasts = useStore((s) => s.toasts);
   return (
     <div className="toast-host" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "error" ? "alert" : undefined}>
-          <span className="toast-text">{t.text}</span>
-          {t.action && (
-            <button
-              type="button"
-              className="toast-action"
-              onClick={() => {
-                dismissToast(t.id);
-                t.action?.onClick();
-              }}
-            >
-              {t.action.label}
-            </button>
-          )}
-          <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
-            <IconClose />
-          </button>
-        </div>
-      ))}
+      {toasts.map(item => <ToastItem key={item.id} item={item} />)}
     </div>
   );
 }

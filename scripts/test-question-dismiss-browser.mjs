@@ -43,6 +43,7 @@ try {
     let release;
     const delayed = new Promise(resolve => { release = resolve; });
     let fail = true;
+    let holdCounts = false;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
     page.setDefaultTimeout(6500);
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -55,13 +56,14 @@ try {
       const json = (v) => route.fulfill({ json: v, headers: { date: new Date().toUTCString() } });
       const pending = question.status === 'pending' ? 1 : 0;
       if (req.method() !== 'GET' && p !== '/threads/b/read') writes.push(`${req.method()} ${p}`);
-      if (p === '/questions/q2/answer' && req.method() === 'POST') {
+      if (p === '/questions/' + question.id + '/answer' && req.method() === 'POST') {
         if (fail) return route.fulfill({ status: 503, json: { error: { message: 'Please retry', code: 'busy' } } });
         await delayed;
         const answer = req.postDataJSON();
         question = { ...question, status: 'answered', answer, answered_at: new Date().toISOString() };
-        thread = { ...thread, pending_questions: 0 };
-        return json({ question, thread, message: { ...messages[0], id: 'response', sender: 'user', body: answer.text, meta: { kind: 'answer', question_id: question.id } } });
+        const body = answer.text || answer.selected.join(', ');
+        thread = { ...thread, pending_questions: 0, preview_sender: 'user', preview: body };
+        return json({ question, thread, message: { ...messages[0], id: 'response', sender: 'user', body, meta: { kind: 'answer', question_id: question.id } } });
       }
       if (p === '/questions/q1/dismiss' && req.method() === 'POST') {
         question = { ...question, status: 'dismissed', answered_at: new Date().toISOString() };
@@ -70,6 +72,7 @@ try {
       }
       if (p === '/auth/status') return json({ authenticated: true, user, attachments_enabled: true, features: [], push_enabled: false, signup: 'open', version: 'test' });
       if (p === '/me') return json({ auth: 'session', user, counts: { pending_questions: pending, unread_threads: 0, attention: pending }, features: [], push_enabled: false, attachments_enabled: true, version: 'test' });
+      if (p === '/counts' && holdCounts) return new Promise(() => {});
       if (p === '/counts') return json({ counts: { pending_questions: pending, unread_threads: 0, attention: pending } });
       if (p === '/threads') return json({ threads: url.searchParams.get('archived') ? [] : [thread] });
       if (p === '/threads/b') return json({ thread });
@@ -190,6 +193,38 @@ try {
     assert.equal(question.answer.text, note);
     assert.deepEqual(question.answer.selected, ['Keyboard navigation']);
     assert.deepEqual(writes, ['POST /questions/q1/dismiss', 'POST /questions/q2/answer', 'POST /questions/q2/answer']);
+    assert.equal(await page.getByText('Answer sent').count(), 0, 'the thread already shows the resolved question');
+
+    // From the inbox a successful send removes the card. The confirmation
+    // must work before the badge refresh, even for slow keyboard navigation.
+    thread = { ...makeThread(), title: 'Release 1.2 · Production rollout and post-release checks' };
+    question = { ...makeQuestion(), id: 'q3' };
+    if (name === 'phone') await page.setViewportSize({ width: 320, height: 640 });
+    if (name === 'tablet') await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.goto(base + '/');
+    const next = page.locator('.question[data-question-id="q3"]');
+    await next.getByRole('radio').last().click();
+    if (name === 'desktop') await page.clock.install();
+    holdCounts = true;
+    await next.locator('.q-send').click();
+    const receipt = page.locator('.toast.success', { hasText: 'Answer sent' });
+    const view = receipt.getByRole('button', { name: 'View answer' });
+    await view.waitFor();
+    assert.equal(await receipt.locator('.toast-detail').textContent(), thread.title);
+    assert.doesNotMatch(await receipt.textContent(), /Hold/);
+    assert.equal(await receipt.evaluate(el => el.scrollWidth > el.clientWidth), false);
+    if (name === 'desktop') {
+      await view.focus();
+      await page.clock.fastForward(9000);
+      assert.ok(await view.isVisible());
+    }
+    await page.waitForTimeout(500);
+    await shot('confirmation');
+    await view.press('Enter');
+    await page.waitForURL(base + '/t/b?q=q3');
+    await next.locator('.q-answer', { hasText: 'Hold' }).waitFor();
+    assert.equal(await receipt.count(), 0);
+    assert.deepEqual(writes.slice(3), ['POST /questions/q3/answer']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'overflow');
     await page.close();
   }
