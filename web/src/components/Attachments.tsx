@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import type { PendingUpload } from "../lib/uploads";
 import type { Attachment } from "../lib/types";
 import { ImageComparison } from "./ImageComparison";
-import { onMessageRemoved, toast } from "../lib/store";
-import { IconBack, IconClose, IconCompare, IconDownload, IconFile, IconMinus, IconPlus } from "./Icons";
+import { onMessageRemoved } from "../lib/store";
+import { IconBack, IconClose, IconCompare, IconDownload, IconFile, IconRefresh, IconMinus, IconPlus } from "./Icons";
 
 export function humanSize(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -583,43 +584,66 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
 }
 
 /** Pending uploads shown above the composer. */
-export interface PendingUpload {
-  key: string;
-  file: File;
-  previewURL: string | null;
-  progress: number;
-  attachment: Attachment | null;
-  error: string | null;
+function UploadPreview({ file }: { file: File }) {
+  const [url, setURL] = useState<string>();
+  useEffect(() => {
+    if (!file.type.startsWith("image/")) return;
+    const src = URL.createObjectURL(file);
+    setURL(src);
+    return () => URL.revokeObjectURL(src);
+  }, [file]);
+  return url ? <img src={url} alt="" /> : <IconFile aria-hidden />;
 }
 
-export function UploadTray({ items, onRemove }: { items: PendingUpload[]; onRemove: (key: string) => void }) {
-  if (items.length === 0) return null;
+export function UploadTray({ items, onRemove, onRetry }: {
+  items: PendingUpload[];
+  onRemove: (key: string) => void;
+  onRetry: (key: string) => void;
+}) {
+  const failed = items.find(u => u.error);
+  const tray = useRef<HTMLDivElement>(null);
+  // Reveal a newly added or failed file without scrolling the transcript.
+  const reveal = failed?.key ?? items.at(-1)?.key;
+  useLayoutEffect(() => {
+    const box = tray.current;
+    if (!box) return;
+    const item = box.querySelector(".error") ?? box.lastElementChild;
+    if (!item) return;
+    const bounds = box.getBoundingClientRect();
+    const row = item.getBoundingClientRect();
+    if (row.left < bounds.left) box.scrollLeft += row.left - bounds.left;
+    else if (row.right > bounds.right) box.scrollLeft += row.right - bounds.right;
+  }, [reveal]);
+  if (!items.length) return null;
   return (
-    <div className="upload-tray">
-      {items.map((u) => (
-        <div
-          key={u.key}
-          className={`upload-item ${u.error ? "error" : ""} ${u.previewURL ? "image" : ""}`}
-          title={u.error ?? u.file.name}
-          // The reason is a toast that has gone by the time it is wanted again.
-          onClick={u.error ? () => toast(u.error ?? "", "error") : undefined}
-        >
-          {u.previewURL ? <img src={u.previewURL} alt="" /> : <IconFile />}
-          {!u.attachment && !u.error && <div className="upload-progress" style={{ width: `${Math.round(u.progress * 100)}%` }} />}
-          <button
-            type="button"
-            className="upload-remove"
-            aria-label={`Remove ${u.file.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemove(u.key);
-            }}
-          >
-            <IconClose />
+    <div className="upload-drafts">
+      {failed && (
+        <div className="upload-issue">
+          <span role="alert"><strong dir="auto">{failed.file.name}</strong> · {failed.error}</span>
+          <button type="button" aria-label={`Retry upload of ${failed.file.name}`} onClick={() => onRetry(failed.key)}>
+            <IconRefresh aria-hidden /> Retry
           </button>
-          <span className="upload-name">{u.error ? "Failed" : u.file.name}</span>
         </div>
-      ))}
+      )}
+      <div className="upload-tray" ref={tray}>
+        {items.map(u => {
+          const percent = Math.round(u.progress * 100);
+          return (
+            <div key={u.key} className={`upload-item${u.error ? " error" : ""}`} title={u.error ?? u.file.name}>
+              <div className="upload-preview"><UploadPreview file={u.file} /></div>
+              <div className="upload-info">
+                <span dir="auto" className="upload-name">{u.file.name}</span>
+                <span className="upload-state">{u.error ? "Failed" : u.attachment ? humanSize(u.file.size) :
+                  percent >= 100 ? "Processing…" : `Uploading ${percent}%`}</span>
+              </div>
+              {!u.attachment && !u.error && <div className="upload-progress" style={{ width: `${percent}%` }} />}
+              <button type="button" className="upload-remove" aria-label={`Remove ${u.file.name}`} onClick={() => onRemove(u.key)}>
+                <IconClose aria-hidden />
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

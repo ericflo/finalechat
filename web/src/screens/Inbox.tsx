@@ -35,6 +35,7 @@ import {
   updatePreference,
   usePreference,
   updateThread,
+  useDraftPreview,
   useStore,
 } from "../lib/store";
 import { compactTime, fullDateTime, serverNow, useNow } from "../lib/time";
@@ -688,7 +689,7 @@ function ThreadRow({
   // waits on the user to look.
   const blocked = !!relayed && relayBlocked(t) && liveActivity?.kind === "waiting";
   const activity = liveActivity?.kind === "waiting" && !blocked ? null : liveActivity;
-  const draft = useStore((s) => s.drafts[t.id]);
+  const draft = useDraftPreview(t.id);
   const now = useNow(30000);
   const pressTimer = useRef<number | undefined>(undefined);
   const suppressClick = useRef(false);

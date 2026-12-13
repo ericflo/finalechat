@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { byAttentionThenActivity, heldOrder, needsUser, rowState, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
-import { useStore } from "../lib/store";
+import { useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { Thread } from "../lib/types";
 import { Link, Sheet } from "./Common";
@@ -186,7 +186,7 @@ function RecentThreads({ current, query, onQuery, onPick }: {
 }
 
 function SidebarRow({ thread, current, state, now, onPick }: { onPick?: () => void; thread: Thread; current: boolean; state: ReturnType<typeof rowState>; now: number }) {
-  const draft = useStore(s => s.drafts[thread.id]);
+  const draft = useDraftPreview(thread.id);
   const pending = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const urgent = state === "needs-you";
   const preview = urgent ? pending?.prompt || thread.activity?.text || thread.preview :

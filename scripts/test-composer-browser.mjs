@@ -41,7 +41,7 @@ try {
     let release;
     const delay = new Promise(resolve => { release = resolve; });
     let fail = false;
-    let uploads = 0;
+    let uploads = 0, uploadFail = false, holdUpload;
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block' });
     page.setDefaultTimeout(6000);
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -70,7 +70,11 @@ try {
         return json({ message, thread: threads.work, created: true }, 201);
       }
       if (m) return json({ messages, has_more: false });
-      if (p.endsWith('/attachments')) return json({ attachments: [{ id: 'file' + (++uploads), kind: 'file' }] });
+      if (p.endsWith('/attachments')) {
+        if (uploadFail) return json({ error: { message: 'The connection was interrupted.' } }, 503);
+        if (holdUpload) await holdUpload;
+        return json({ attachments: [{ id: 'file' + (++uploads), kind: 'file' }] });
+      }
       return json({ questions: [], artifacts: [], resources: [], connectors: [] });
     });
     await page.goto(base + '/t/work');
@@ -259,9 +263,63 @@ try {
     const saved = '> search_results.csv\n\nUnsent follow-up';
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     assert.equal(await page.evaluate(() => localStorage.getItem('fc.draft.work')), saved);
+    threads.design = { ...thread('design', {}), title: 'Design review' };
     await page.reload();
     await page.locator('#message-c').waitFor();
     assert.equal(await input.inputValue(), saved);
+
+    // Files belong to this draft. One failed upload must not silently
+    // remove the file from the send, even with a keyboard shortcut.
+    const captureUpload = async suffix => {
+      const file = path.join(shots, name + '-' + suffix + '.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      console.log(file);
+    };
+    await input.fill('Please review these two files together.');
+    await page.locator('.composer input[type=file]').setInputFiles(path.join(root, 'web/public/icons/icon-192.png'));
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    uploadFail = true;
+    await add('notes.txt');
+    const retryFile = page.getByRole('button', { name: 'Retry upload of notes.txt' });
+    await retryFile.waitFor();
+    assert.ok(await send.isDisabled());
+    await input.press('Control+Enter');
+    assert.equal(sent.length, 9);
+    await captureUpload('failed-upload');
+    uploadFail = false;
+    let finishUpload;
+    holdUpload = new Promise(resolve => { finishUpload = resolve; });
+    await retryFile.click();
+    await page.locator('.upload-progress').waitFor({ state: 'attached' });
+    const switchTo = async title => {
+      await page.getByRole('button', { name: 'Thread options' }).click();
+      await page.getByRole('button', { name: 'Switch threads' }).click();
+      await page.getByRole('dialog', { name: 'Switch threads' }).getByText(title, { exact: true }).click();
+      await page.locator('.thread-heading').filter({ hasText: title }).waitFor();
+    };
+    await switchTo('Design review');
+    assert.equal(await page.locator('.upload-item').count(), 0, 'files leaked to another conversation');
+    finishUpload();
+    await switchTo('Search ranking');
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    assert.deepEqual(await page.locator('.upload-name').allTextContents(), ['icon-192.png', 'notes.txt']);
+    await page.locator('.upload-preview img').evaluate(el => el.decode());
+    assert.equal(await input.inputValue(), 'Please review these two files together.');
+    await captureUpload('restored-files');
+    await send.click();
+    await page.locator('.upload-item').first().waitFor({ state: 'detached' });
+    assert.deepEqual(sent.at(-1).attachments, ['file4', 'file5']);
+    assert.equal(uploads, 5, 'the first file should not be uploaded twice');
+    // Removing a pending file cancels the request. A late completion
+    // must not bring it back, even after returning to the same thread.
+    let releaseDiscard;
+    holdUpload = new Promise(resolve => { releaseDiscard = resolve; });
+    await add('discard.txt');
+    await page.getByRole('button', { name: 'Remove discard.txt' }).click();
+    releaseDiscard();
+    await switchTo('Design review');
+    await switchTo('Search ranking');
+    assert.equal(await page.locator('.upload-item').count(), 0);
     await page.close();
   }
   assert.deepEqual(errors, []);

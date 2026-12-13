@@ -129,12 +129,17 @@ export const api = {
     });
   },
   /** Uploads one file as a pending attachment; progress is reported in 0..1. */
-  uploadAttachment: (threadId: string, file: File, onProgress?: (fraction: number) => void) =>
+  uploadAttachment: (threadId: string, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal) =>
     new Promise<Attachment>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${base}/threads/${threadId}/attachments`);
       xhr.setRequestHeader("Accept", "application/json");
       xhr.withCredentials = true;
+      const abort = () => xhr.abort();
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", abort, { once: true });
+      xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+      xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable && onProgress) onProgress(ev.loaded / ev.total);
       };

@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StarAction, ThreadStar } from "../components/ThreadStar";
-import { AttachmentList, ImageViewer, UploadTray, type PendingUpload } from "../components/Attachments";
+import { AttachmentList, ImageViewer, UploadTray } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, copyCode, Sheet, sheetsOpen } from "../components/Common";
 import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
-import { api } from "../lib/api";
+import { addUpload, removeUploads, upload, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
 import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
@@ -1026,7 +1026,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const prefix = quote ? `> ${quote}\n\n` : "";
   const replyText = text.slice(prefix.length);
   const [busy, setBusy] = useState(false);
-  const [uploads, setUploads] = useState<PendingUpload[]>([]);
+  const uploads = useDraftUploads(threadId);
   const [dragging, setDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1034,7 +1034,6 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const draftTimer = useRef<number | undefined>(undefined);
   const textNow = useRef(text);
   const revision = useRef(0);
-  const previews = useRef(new Set<string>());
   // One key per composed payload: a retry after a lost response cannot
   // double-post, and an edited reply gets a fresh key so it is not mistaken
   // for a replay of the old text.
@@ -1140,15 +1139,12 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     if (getState().threads[threadId]) setDraft(threadId, textNow.current);
   }, [threadId]);
   useEffect(() => {
-    const urls = previews.current;
     window.addEventListener("pagehide", flushDraft);
     document.addEventListener("visibilitychange", flushDraft);
     return () => {
       window.removeEventListener("pagehide", flushDraft);
       document.removeEventListener("visibilitychange", flushDraft);
       flushDraft();
-      for (const url of urls) URL.revokeObjectURL(url);
-      urls.clear();
     };
   }, [flushDraft]);
 
@@ -1198,34 +1194,14 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         toast(`${file.name} is larger than 25 MB.`, "error");
         continue;
       }
-      const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const previewURL = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
-      if (previewURL) previews.current.add(previewURL);
-      setUploads((cur) => [...cur, { key, file, previewURL, progress: 0, attachment: null, error: null }]);
-      api
-        .uploadAttachment(threadId, file, (fraction) => setUploads((cur) => cur.map((u) => (u.key === key ? { ...u, progress: fraction } : u))))
-        .then((attachment) => setUploads((cur) => cur.map((u) => (u.key === key ? { ...u, attachment, progress: 1 } : u))))
-        .catch((e) => {
-          const message = e instanceof Error ? e.message : "Upload failed";
-          setUploads((cur) => cur.map((u) => (u.key === key ? { ...u, error: message } : u)));
-          toast(message, "error");
-        });
+      addUpload(threadId, file);
     }
-  };
-
-  const releasePreview = (upload: PendingUpload) => {
-    if (upload.previewURL && previews.current.delete(upload.previewURL)) URL.revokeObjectURL(upload.previewURL);
-  };
-  const removeUpload = (key: string) => {
-    const remove = uploads.find((u) => u.key === key);
-    if (remove) releasePreview(remove);
-    setUploads((cur) => cur.filter((u) => u.key !== key));
   };
 
   const uploading = uploads.some((u) => !u.attachment && !u.error);
   const ready = uploads.filter((u) => u.attachment);
   const offline = connection === "offline";
-  const canSend = !busy && !uploading && (replyText.trim().length > 0 || ready.length > 0);
+  const canSend = !busy && ready.length === uploads.length && (replyText.trim().length > 0 || ready.length > 0);
 
   const send = async (delivery?: EagentDelivery, retryKey?: string) => {
     const body = text.trim();
@@ -1259,9 +1235,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         setQuote("");
         if (getState().drafts[threadId] === text) setDraft(threadId, "");
       }
-      const sentKeys = new Set(ready.map((u) => u.key));
-      for (const upload of ready) releasePreview(upload);
-      setUploads((cur) => cur.filter((u) => !sentKeys.has(u.key)));
+      removeUploads(threadId, new Set(ready.map(u => u.key)));
     } catch (e) {
       if (e instanceof AlreadyPostedError) {
         // The earlier attempt did land; what is typed now is a new message.
@@ -1322,7 +1296,8 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
           </button>
         </div>
       )}
-      <UploadTray items={uploads} onRemove={removeUpload} />
+      <UploadTray items={uploads} onRemove={key => removeUploads(threadId, new Set([key]))}
+        onRetry={key => void upload(threadId, key)} />
       {ended && <div className="composer-note">This session has ended. Your reply is kept here for the next one.</div>}
       {live && (
         <div className="composer-routing">

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { forgetUploads, useDraftUploads } from "./uploads";
 import { api, APIError } from "./api";
 import type { MessageRouting } from "./clientCaps";
 import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push";
@@ -150,6 +151,7 @@ let settingsRevision = 0;
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === "function" ? patch(state) : patch;
   if (next.user !== undefined && (!next.user || !state.user || next.user.id !== state.user.id)) {
+    forgetUploads();
     next.preferenceWrites = {};
   }
   if (next.settings) {
@@ -871,6 +873,7 @@ function forgetThread(id: string) {
 function forgetThreads(ids: string[]) {
   if (!ids.length) return;
   const gone = new Set(ids);
+  forgetUploads(gone);
   set((s) => {
     const threads = { ...s.threads };
     const drafts = { ...s.drafts };
@@ -931,6 +934,14 @@ export async function updatePreference(key: keyof Settings, value: boolean): Pro
 
 // ---------------------------------------------------------------------------
 // Question drafts survive in-app navigation. Message drafts also survive eviction.
+
+export function useDraftPreview(thread: string) {
+  const text = useStore(s => s.drafts[thread]);
+  const uploads = useDraftUploads(thread);
+  if (!uploads.length) return text;
+  const files = uploads.length === 1 ? uploads[0]!.file.name : `${uploads.length} files`;
+  return text ? `${files} · ${text}` : files;
+}
 
 export function setQuestionDraft(id: string, draft: QuestionDraft | null) {
   const questionDrafts = { ...state.questionDrafts };
