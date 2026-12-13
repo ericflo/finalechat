@@ -52,6 +52,26 @@ try {
       console.log(file);
     };
     await capture('home');
+    const menu = page.getByRole('button', { name: 'Site menu' });
+    const links = page.locator('#site-links');
+    if (name !== 'desktop') {
+      await menu.focus();
+      await menu.press('Enter');
+      await menu.press('Tab');
+      assert.ok(await links.locator('a').first().evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Escape');
+      assert.ok(await menu.evaluate(el => el === document.activeElement));
+      assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+      await menu.tap();
+      await links.waitFor();
+      assert.equal(await links.getByRole('link', { name: 'Agent guide' }).getAttribute('href'), '/agents');
+      assert.equal(await links.getByRole('link', { name: 'API reference' }).getAttribute('href'), '/api/');
+      await capture('menu');
+      await page.touchscreen.tap(8, 90);
+      await links.waitFor({ state: 'detached' });
+    } else {
+      assert.equal(await menu.isVisible(), false);
+    }
     await ship.click();
     assert.match(await send.innerText(), /Ship it/);
     await ship.press('ArrowRight');
@@ -71,9 +91,15 @@ try {
     await again.click();
 
     // Fragment navigation used to be undone by the router's scroll restoration.
-    for (const id of ['explainer', 'self-host', 'setup']) {
+    for (const id of ['explainer', 'self-host', 'setup', ...(name === 'desktop' ? [] : ['examples'])]) {
       const previousY = await page.evaluate(() => window.scrollY);
-      await page.locator(`a[href="#${id}"]`).first().click();
+      if (name !== 'desktop' && (id === 'setup' || id === 'examples')) {
+        await menu.tap();
+        await links.locator(`a[href="#${id}"]`).tap();
+        await links.waitFor({ state: 'detached' });
+      } else {
+        await page.locator(`a[href="#${id}"]`).first().click();
+      }
       const section = page.locator('#' + id);
       await page.waitForFunction(id => document.activeElement.id === id && scrollY > 0, id);
       const { y, height: sectionHeight } = await section.boundingBox();
@@ -87,9 +113,9 @@ try {
       await page.getByRole('link', { name: 'Try inbox' }).click();
       await page.waitForFunction(() => location.hash === '#sample');
     } else {
-      // A real key press releases the previous Back restoration.
-      await page.keyboard.press('Tab');
-      await sample.evaluate(el => el.scrollIntoView());
+      await menu.tap();
+      await links.getByRole('link', { name: /Try the inbox/ }).tap();
+      await page.waitForFunction(() => location.hash === '#sample' && document.activeElement.id === 'sample');
     }
     await page.waitForFunction(() => Math.abs(document.querySelector('#sample').getBoundingClientRect().top - 12) < 2);
     await capture('inbox');
@@ -145,9 +171,16 @@ try {
     await examples.evaluate(el => el.scrollIntoView());
     if (name === 'desktop') await capture('examples');
     if (name === 'phone') {
-      for (const w of [320, 360, 370, 415, 516, 700, 740, 760, 880, 960, 1024]) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await menu.tap();
+      await page.setViewportSize({ width: 660, height: 320 });
+      await links.locator('a').last().scrollIntoViewIfNeeded();
+      await capture('landscape-menu');
+      await page.setViewportSize({ width: 900, height });
+      await links.waitFor({ state: 'detached' });
+      for (const w of [320, 360, 370, 396, 415, 516, 640, 700, 740, 760, 880, 960, 1024]) {
         await page.setViewportSize({ width: w, height });
-        const overflow = await page.locator('.sample-inbox label, .sample-options button, .sample-thread, .sample-board, .home-nav, .home-phone, .home-term-body, .setup-command pre, .setup-choice, .home-setup, .home-examples, .setup-choice label').evaluateAll(elements =>
+        const overflow = await page.locator('.sample-inbox label, .sample-options button, .sample-thread, .sample-board, .home-nav, .home-links, .home-phone, .home-term-body, .setup-command pre, .setup-choice, .home-setup, .home-examples, .setup-choice label').evaluateAll(elements =>
           elements.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className));
         assert.deepEqual(overflow, [], 'layout at ' + w);
       }

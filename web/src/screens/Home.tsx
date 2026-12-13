@@ -3,7 +3,7 @@ import { Link } from "../components/Common";
 import { Choices, ExampleCommands, INTEGRATIONS, InstallCommands, type Agent } from "../components/AgentSetup";
 import { SampleInbox } from "../components/SampleInbox";
 import { ExplainerVideo } from "../components/ExplainerVideo";
-import { IconCheck, IconRefresh, IconTerminal } from "../components/Icons";
+import { IconBolt, IconBook, IconBranch, IconCheck, IconChevron, IconClose, IconFile, IconInbox, IconRefresh, IconServer, IconTerminal } from "../components/Icons";
 import { useStore } from "../lib/store";
 import "./home.css";
 
@@ -176,7 +176,7 @@ function Examples() {
   const [format, setFormat] = useState<typeof formats[number]>("CLI");
   const cli = format === "CLI";
   return (
-    <section className="home-wrap home-section home-split home-examples" aria-labelledby="home-calls">
+    <section className="home-wrap home-section home-split home-examples" id="examples" tabIndex={-1} aria-labelledby="home-calls">
       <div>
         <h2 id="home-calls">Try it from your terminal</h2>
         <p className="home-sub">Send yourself a message, answer a question, then try a free-form reply. All three examples use the same <code>quickstart</code> thread.</p>
@@ -186,6 +186,71 @@ function Examples() {
       </div>
       <ExampleCommands cli={cli} />
     </section>
+  );
+}
+
+// A disclosure with ordinary links. Tab moves through the links and out to
+// the page, and the router still handles fragments, Back and modified clicks.
+function SiteMenu() {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (!root.current?.contains(e.target as Node)) close();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      close();
+      trigger.current?.focus({ preventScroll: true });
+    };
+    const wide = window.matchMedia("(min-width: 880px)");
+    wide.addEventListener("change", close);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("popstate", close);
+    return () => {
+      wide.removeEventListener("change", close);
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("popstate", close);
+    };
+  }, [open]);
+
+  return (
+    <div className="home-menu" ref={root}>
+      <button ref={trigger} className="icon-btn" type="button" aria-label="Site menu"
+        aria-expanded={open} aria-controls={open ? "site-links" : undefined} onClick={() => setOpen(!open)}>
+        {open ? <IconClose aria-hidden /> : (
+          <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <path d="M3 5.5h18M3 12h18M3 18.5h18" />
+          </svg>
+        )}
+      </button>
+      {open && (
+        <div className="home-menu-links" id="site-links">
+          <Link href="#sample" className="home-menu-inbox" onClick={close}>
+            <IconInbox aria-hidden />
+            <span>Try the inbox<small>Explore three sample sessions</small></span>
+            <IconChevron aria-hidden />
+          </Link>
+          <Link href="#setup" onClick={close}><IconBolt aria-hidden />Connect an agent</Link>
+          <Link href="#examples" onClick={close}><IconTerminal aria-hidden />CLI and cURL examples</Link>
+          <Link href="#self-host" onClick={close}><IconServer aria-hidden />Host it yourself</Link>
+          <hr />
+          <Link href="/agents" onClick={close}><IconBook aria-hidden />Agent guide</Link>
+          <Link href="/api/" onClick={close}><IconFile aria-hidden />API reference</Link>
+          <a href={SOURCE} target="_blank" rel="noopener" onClick={close}>
+            <IconBranch aria-hidden />Source on GitHub <span aria-hidden>↗</span>
+          </a>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -252,6 +317,7 @@ export function HomeScreen() {
               )}
             </>
           )}
+          <SiteMenu />
         </nav>
       </header>
 

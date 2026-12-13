@@ -19,6 +19,30 @@
 .home-plain:hover { color: var(--text); text-decoration: none; }
 .home .btn:hover { text-decoration: none; }
 
+/* Keep the account action in reach even on a narrow phone. */
+@media (max-width: 879px) { .home-nav { padding-right: calc(14px + var(--sar)); } }
+.home-menu { position: relative; flex: none; }
+.home-menu .icon-btn { width: 44px; height: 44px; color: var(--text); }
+.home-menu .icon-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-strong); }
+.home-menu-links {
+  position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); padding: 8px;
+  width: min(392px, 100vw - 28px - var(--sal) - var(--sar));
+  max-height: calc(100dvh - 80px - var(--sat) - var(--sab)); overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--border); border-radius: 18px; background: var(--elevated);
+  box-shadow: var(--shadow-lg); animation: fade-in .14s var(--ease);
+}
+.home-menu-links a {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px;
+  color: var(--text); font-size: 15px; font-weight: 550; min-height: 46px;
+}
+.home-menu-links svg { width: 20px; height: 20px; color: var(--text-2); flex: none; }
+.home-menu-links a:hover { text-decoration: none; background: var(--surface-2); }
+.home-menu-links hr { border: 0; border-top: 1px solid var(--border); margin: 5px 12px; }
+.home-menu-links .home-menu-inbox { background: var(--accent-soft); color: var(--accent-strong); margin-bottom: 4px; font-weight: 650; }
+.home-menu-inbox small { display: block; font-size: 13px; color: var(--text-2); font-weight: 400; }
+.home-menu-inbox svg { color: inherit; }
+.home-menu-inbox svg:last-child { margin-left: auto; }
+
 /* Hero */
 .home-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; padding-top: 30px; padding-bottom: 22px; }
 .home-hero h1 {
@@ -191,7 +215,18 @@
 .home-foot nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .home-foot a { color: var(--text-2); }
 
-@media (min-width: 352px) { .home-guide { display: inline-flex; } }
+@media (max-width: 355px) {
+  .home-brand { gap: 6px; font-size: 16px; }
+  .home-links { gap: 4px; }
+  .home-links .btn { padding-inline: 9px; }
+}
+@media (min-width: 380px) { .home-links:has(.home-nav-register) .home-guide { display: inline-flex; } }
+@media (min-width: 412px) { .home-guide { display: inline-flex; } }
+@media (min-width: 640px) { .home-tour { display: inline-flex; } }
+@media (min-width: 880px) {
+  .home-plain { display: inline-block; }
+  .home-menu { display: none; }
+}
 @media (max-width: 515px) {
   .home-nav-register { display: none; }
 }
@@ -199,7 +234,6 @@
   .home-term-body { font-size: 11.5px; }
 }
 @media (min-width: 700px) {
-  .home-plain { display: inline-block; }
   .home-links { gap: 6px; }
   .home-links .btn { margin-left: 6px; }
   .home h2 { font-size: 30px; }
@@ -211,7 +245,6 @@
   .video-meta { left: 14px; top: 14px; font-size: 12.5px; padding: 3px 10px; border-radius: 8px; }
   .video-err p { font-size: 17px; }
 }
-@media (max-width: 879px) { .home-links .home-tour { display: none; } }
 @media (min-width: 980px) {
   .home-split { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 48px; align-items: start; }
   .home-setup { align-items: center; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
