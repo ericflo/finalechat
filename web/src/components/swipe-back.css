@@ -1,10 +1,12 @@
 @media (width < 960px) {
-  .thread-page .messages { touch-action: pan-y pinch-zoom; }
+  /* The margins either side of a centered tablet transcript are
+     also part of the gesture, all the way to the display edge. */
+  #root > .thread-layout { display: flex; flex: 1; touch-action: pan-y pinch-zoom; }
 }
 .swipe-back {
   position: fixed; inset: 0; background: var(--bg); pointer-events: none;
 }
-.swipe-list { position: absolute; inset: 0; overflow: hidden; }
+.swipe-list, .swipe-back > .inbox { position: absolute; inset: 0; overflow: hidden; }
 .swipe-list .swipe-current { background: var(--accent-soft); }
 .swipe-list:not(:empty) + .swipe-label { display: none; }
 .swipe-label {
@@ -14,6 +16,6 @@
 }
 .swipe-label svg { width: 32px; height: 32px; }
 .thread-layout.swiping-back {
-  display: flex; flex: 1; position: relative; will-change: transform; z-index: 1; background: var(--bg);
-  box-shadow: 2px 0 2px rgb(0 0 0 / .06), 8px 0 28px rgb(0 0 0 / .17);
+  position: relative; will-change: transform; z-index: 1; background: var(--bg);
+  box-shadow: -2px 0 2px rgb(0 0 0 / .06), -8px 0 28px rgb(0 0 0 / .17);
 }

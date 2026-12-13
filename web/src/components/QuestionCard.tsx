@@ -14,7 +14,7 @@ import { AnswerReview } from "./AnswerReview";
 /** Options shown before an expander; a phone question is a 2-5 way choice. */
 const maxOptions = 5;
 
-export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgent, highlight, searchHit }: { q: Question; searchHit?: boolean; showThread?: boolean; showAgent?: boolean; highlight?: boolean }) {
+export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgent, highlight, searchHit, preview }: { q: Question; preview?: boolean; searchHit?: boolean; showThread?: boolean; showAgent?: boolean; highlight?: boolean }) {
   const thread = useStore((s) => s.threads[q.thread_id]);
   const draft = useStore((s) => s.questionDrafts[q.id]);
   const { selected = [], text = "", action } = draft ?? {};
@@ -31,6 +31,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   // long prompt is cut to a few lines until asked for, and the send button
   // appears once there is an answer to send.
   const compact = !!showThread;
+  const promptId = preview ? undefined : `q-prompt-${q.id}`;
   const promptRef = useRef<HTMLDivElement>(null);
   const [wholePrompt, setWholePrompt] = useState(false);
   const [promptCut, setPromptCut] = useState(false);
@@ -94,8 +95,8 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   useGrowingTextarea(input, text);
 
   useEffect(() => {
-    if (!pending && draft) setQuestionDraft(q.id, null);
-  }, [pending, draft, q.id]);
+    if (!preview && !pending && draft) setQuestionDraft(q.id, null);
+  }, [pending, draft, q.id, preview]);
 
   const toggle = (label: string) => {
     if (!pending || busy) return;
@@ -180,7 +181,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
         e.preventDefault();
         setConfirmDismiss(false);
       }
-    }} className={`question ${compact && pair && !q.multi_select && !header ? "quick-choice" : ""} ${pending ? "" : "resolved"} ${highlight ? "highlight" : ""}`} data-question-id={q.id} data-scroll-anchor={showThread ? `/t/${q.thread_id}?q=${q.id}` : undefined}>
+    }} className={`question ${compact && pair && !q.multi_select && !header ? "quick-choice" : ""} ${pending ? "" : "resolved"} ${highlight ? "highlight" : ""}`} data-question-id={preview ? undefined : q.id} data-scroll-anchor={showThread && !preview ? `/t/${q.thread_id}?q=${q.id}` : undefined}>
       <div className="q-subject">
         <div className="q-head">
           {showThread && thread && (
@@ -200,7 +201,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
         </div>
         {/* In the inbox the prompt is a preview: paragraphs run on consecutive
             lines, so the cut never lands on an empty one. */}
-        <div dir="auto" ref={promptRef} id={`q-prompt-${q.id}`} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
+        <div dir="auto" ref={promptRef} id={promptId} className={`q-prompt ${compact && !wholePrompt ? "cut" : ""}`}><Linkified text={compact && !wholePrompt ? q.prompt.replace(/\n\s*\n+/g, "\n") : q.prompt} /></div>
         {compact && promptCut && !wholePrompt && (
           <button type="button" className="q-more" onClick={() => setWholePrompt(true)}>
             Show all
@@ -221,7 +222,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
               ref={options}
               className={`q-options${pair ? " pair" : short ? " short" : ""}`}
               role={q.multi_select ? "group" : "radiogroup"}
-              aria-labelledby={`q-prompt-${q.id}`}
+              aria-labelledby={promptId}
             >
               {visible.map((o, i) => {
                 const on = selected.includes(o.label);
@@ -262,7 +263,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
                 ref={input}
                 placeholder={selected.length ? "Add a note (optional)…" : q.options.length ? compact ? "Other answer…" : "Or write your own answer…" : "Write your answer…"}
                 aria-label={selected.length ? "Add a note" : "Your answer"}
-                aria-describedby={`q-prompt-${q.id}`}
+                aria-describedby={promptId}
                 disabled={busy}
                 value={text}
                 rows={1}

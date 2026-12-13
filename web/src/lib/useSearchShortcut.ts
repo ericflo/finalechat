@@ -34,7 +34,7 @@ export function useSearchShortcut(input: RefObject<HTMLInputElement | null>) {
       const command = event.ctrlKey || event.metaKey;
       if (command ? event.key.toLowerCase() !== "k" : !movement.has(event.key)) return;
       const field = input.current;
-      if (!field || field.disabled) return;
+      if (!field || field.disabled || field.closest("[inert]")) return;
       const owner = field.closest(modal);
       if (owner ? document.activeElement?.closest(modal) !== owner : document.querySelector(modal)) return;
       if (command) {

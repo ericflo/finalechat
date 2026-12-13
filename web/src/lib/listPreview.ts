@@ -1,3 +1,9 @@
+// The left thumb zone belongs to Back. A drag starting farther into
+// an agent message belongs to Reply, even if it crosses that boundary.
+export function startsBackSwipe(x: number) {
+  return innerWidth < 960 && x >= 0 && x <= Math.min(72, Math.max(48, innerWidth * .16));
+}
+
 // Only the last list, only in memory. A visual copy lets a gesture reveal
 // the exact filter and scroll position without running a second screen's
 // queries, subscriptions or keyboard handlers. The real list owns Back.
@@ -12,6 +18,10 @@ export function rememberListPreview(path: string, y: number) {
   if (innerWidth >= 960 || !matchMedia("(any-pointer: coarse)").matches || !["/", "/board", "/saved", "/search"].includes(path)) return;
   const list = document.querySelector<HTMLElement>("#root > .page:is(.inbox,.board,.saved-page)");
   if (!list) return;
+
+  // The default inbox at the top can be rendered from current store
+  // data, including any changes to unread counts since opening the thread.
+  if (path === "/" && !y && !location.search && !list.querySelector<HTMLInputElement>(".inbox-tools input")?.value) return;
 
   // Keep the layout of a long list but only copy visible rows. In
   // particular, don't carry hundreds of message previews into a thread.

@@ -26,7 +26,8 @@ import {
   IconTerminal,
   IconTrash,
 } from "../components/Icons";
-import { useSessionStarters } from "../components/NewSession";
+import { useSessionStarters, type SessionStarter } from "../components/NewSession";
+import { sessionStarters } from "../lib/sessionStarters";
 import { PendingQuestions, focusQuestion } from "../components/PendingQuestions";
 import { QuestionCard } from "../components/QuestionCard";
 import { InboxActions, ThreadEntry } from "../components/ThreadEntry";
@@ -86,7 +87,20 @@ function touchOrder() {
   if (orderHold) orderHold = { ...orderHold, touchedAt: serverNow() };
 }
 
-export function Inbox({ filter, view }: { filter: string | null; view: InboxView }) {
+type InboxProps = { filter: string | null; view: InboxView };
+
+export function Inbox(props: InboxProps) {
+  const { starters } = useSessionStarters();
+  return <InboxContent {...props} hosts={starters} />;
+}
+
+// Direct links and the default inbox only need the first viewport. Render
+// from local data while the reader drags, with no host refresh or setup.
+export function InboxPreview() {
+  return <InboxContent filter={null} view="all" hosts={sessionStarters.get().starters} preview />;
+}
+
+function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { hosts: SessionStarter[]; preview?: boolean }) {
   const threads = useStore((s) => s.threads);
   const pending = useStore((s) => s.pending);
   const inboxLoaded = useStore((s) => s.inboxLoaded);
@@ -100,7 +114,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const {
     query, setQuery, searchInput, term, searching, searchDone, match, matches, status,
     more, archivePending, loadNext, loadingPage, pageFailed,
-  } = useInboxSearch(all, view);
+  } = useInboxSearch(all, view, preview);
   const searchMessages = () => {
     if (Array.from(term).length > 200) {
       toast("Use 200 characters or fewer to search messages.", "error");
@@ -131,7 +145,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const bulkBusy = !!progress;
   // Only agents connected right now: one that went quiet weeks ago is not
   // something to start a session on.
-  const starters = useSessionStarters().starters.filter((s) => s.online);
+  const starters = hosts.filter((s) => s.online);
   const start = starters.length > 1 ? "/new" : starters[0] ? `/new/${starters[0].resource.id}` : undefined;
   const rangeAnchor = useRef<string | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
@@ -187,6 +201,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   // Using the list holds its order (see lib/inbox.ts). Coming back from a
   // thread and leaving for one both count, so the order survives a round trip.
   useEffect(() => {
+    if (preview) return;
     touchOrder();
     const events = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
     events.forEach((e) => window.addEventListener(e, touchOrder, { capture: true, passive: true }));
@@ -194,15 +209,16 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
       events.forEach((e) => window.removeEventListener(e, touchOrder, true));
       touchOrder();
     };
-  }, []);
+  }, [preview]);
   // The row of the thread the reader just came back from, marked briefly.
   const [returned, setReturned] = useState(() => lastOpened);
   useEffect(() => {
+    if (preview) return;
     lastOpened = "";
     if (!returned) return;
     const t = window.setTimeout(() => setReturned(""), 2200);
     return () => window.clearTimeout(t);
-  }, [returned]);
+  }, [returned, preview]);
 
   const showAgent = useMemo(() => agentsDiffer(all), [all]);
   const viewCounts = useMemo(() => {
@@ -228,15 +244,16 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
       .filter((t) => (searching && view === "all") || inView(t, view, now, live))
       .filter((t) => !needsYou || needsUser(t, now, live))
       .sort((a, b) => byAttentionThenActivity(a, b, now, live));
-    orderHold = heldOrder(
+    const order = heldOrder(
       orderHold,
       `${view}|${needsYou ? "needs" : ""}|${term.toLowerCase()}`,
       latest.map((t) => t.id),
       serverNow(),
       older,
     );
+    if (!preview) orderHold = order;
     const byId = new Map(latest.map((t) => [t.id, t]));
-    const rows = orderHold.ids.flatMap(id => byId.get(id) ?? []);
+    const rows = order.ids.flatMap(id => byId.get(id) ?? []);
     // Starring moves only that thread. Keep the underlying order intact
     // so removing the star returns it to its place in the active list.
     if (view !== "all" || searching || needsYou) return { stars: [], rest: rows };
@@ -244,7 +261,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
     const rest = rows.filter(t => !t.starred);
     // A lone favorite already has its own star. Save the space of a heading.
     return stars.length >= 2 ? { stars, rest } : { stars: [], rest: [...stars, ...rest] };
-  }, [matches, view, term, searching, needsYou, now, live, older]);
+  }, [matches, view, term, searching, needsYou, now, live, older, preview]);
 
   // A folded group is absent from keyboard navigation, range selection
   // and bulk actions. Searching or filtering always includes its threads.
@@ -359,9 +376,10 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const findingSessions = liveStatus === "loading" && !list.length;
 
   const offset = folded ? 0 : stars.length;
-  const renderRow = (t: Thread, index: number) => (
+  const previewRows = preview ? Math.ceil(innerHeight / 40) : Infinity;
+  const renderRow = (t: Thread, index: number) => index >= previewRows ? null : (
     <ThreadRow key={t.id} t={t} activeView={view === "live"} match={match} showAgent={showAgent} returned={returned === t.id}
-      onMenu={() => setRowMenuId(t.id)} selectMode={selectMode} disabled={bulkBusy} selected={selected.has(t.id)}
+      onMenu={preview ? undefined : () => setRowMenuId(t.id)} selectMode={selectMode} disabled={bulkBusy} selected={selected.has(t.id)}
       onToggleSelect={event => toggleSelectRange(t.id, index, !!event?.shiftKey, list.map(x => x.id))}
       onEnterSelect={() => enterSelect(t.id)}
     />
@@ -376,7 +394,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
       <TopBar
         big
         title={<><img src="/icons/icon-192.png" width="36" height="36" alt="" /><span ref={brand} tabIndex={-1}>Finalechat</span></>}
-        subtitle={<InboxSummary questions={pending.length} unread={viewCounts.unread} working={viewCounts.working}
+        subtitle={<InboxSummary preview={preview} questions={pending.length} unread={viewCounts.unread} working={viewCounts.working}
           onReturn={() => brand.current?.focus({ preventScroll: true })} />}
         right={
           <>
@@ -470,7 +488,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   if (searching || quickSearch) setRevealQuestions(true);
                 }}>
                 {cards.visible.map((q) => (
-                  <QuestionCard key={q.id} q={q} showThread showAgent={showAgent} />
+                  <QuestionCard key={q.id} q={q} preview={preview} showThread showAgent={showAgent} />
                 ))}
                 {pending.length > 2 && (
                   <button
@@ -676,7 +694,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
               ) : waitingForInbox || (searching && !searchDone && !list.length) || (archivePending && !list.length) ? (
                 <InboxLoading label={searching ? "Searching threads" : tab === "archived" ? "Loading archive" : "Loading inbox"} />
               ) : view === "all" && !all.length && !pending.length && !searching && !fromSnapshot ? (
-                <InboxWelcome start={start} />
+                preview ? null : <InboxWelcome start={start} />
               ) : !stars.length && !rest.length ? (
                 pageFailed || loadingPage || sessionProblem ? null : more ? (
                   <p className="page-hint">No matches in the threads loaded so far.</p>
@@ -716,7 +734,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   </button>
                 </div>
               )}
-              {inboxLoaded && !fromSnapshot && !needsYou && !searching && !selectMode && view === "all" && (
+              {!preview && inboxLoaded && !fromSnapshot && !needsYou && !searching && !selectMode && view === "all" && (
                 <DeviceTip />
               )}
             </section>
@@ -803,16 +821,18 @@ function StarredSummary({ threads, now }: { threads: Thread[]; now: number }) {
 
 // Use the same counts as the filters, including waiting questions in
 // Unread. The app badge counts only unmuted threads across all pages.
-function InboxSummary({ questions, unread, working, onReturn }: {
+function InboxSummary({ questions, unread, working, onReturn, preview }: {
+  preview: boolean;
   questions: number; unread: number; working: number; onReturn: () => void;
 }) {
   const [away, setAway] = useState(false);
   useEffect(() => {
+    if (preview) return;
     const update = () => setAway(window.scrollY > 128);
     update();
     window.addEventListener("scroll", update, { passive: true });
     return () => window.removeEventListener("scroll", update);
-  }, []);
+  }, [preview]);
   if (away) {
     return (
       <button type="button" className="inbox-to-top" onClick={() => {
@@ -861,7 +881,7 @@ function ThreadRow({
   match: RegExp | null;
   showAgent: boolean;
   returned: boolean;
-  onMenu: () => void;
+  onMenu?: () => void;
   selectMode?: boolean;
   disabled?: boolean;
   selected?: boolean;
@@ -1048,6 +1068,16 @@ function ThreadRow({
             <bdi className="foot-text">{draft.text}</bdi>
           </div>
         )}
+      </div>
+    </div>
+  );
+  // The preview is inert. Keep its rows out of the navigation history,
+  // focus tracking and native swipe controls.
+  if (!onMenu) return (
+    <div className="thread-entry">
+      <div className="thread-front">
+        <div className={className}>{content}</div>
+        <span className="icon-btn thread-actions"><IconMore /></span>
       </div>
     </div>
   );

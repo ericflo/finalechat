@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { startsBackSwipe } from "../lib/listPreview";
 import { messageQuote } from "../lib/messageQuote";
 import { IconReply } from "./Icons";
 import "./swipe-reply.css";
@@ -17,6 +18,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
     let cancel: (() => void) | undefined;
     const start = (down: PointerEvent) => {
       if (down.pointerType !== "touch" || !down.isPrimary || down.clientX < 24 || down.clientX > innerWidth - 24) return;
+      if (root.classList.contains("messages") && startsBackSwipe(down.clientX)) return;
       const target = down.target;
       if (!(target instanceof Element) || !target.closest(".msg.agent .body") ||
           target.closest("a, button, img, input, pre, table, .code-block, .table-block") || window.getSelection()?.toString()) return;
@@ -38,7 +40,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
       };
       cancel = reset;
       const move = (event: PointerEvent) => {
-        if (event.pointerId !== down.pointerId) return;
+        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         const dx = event.clientX - down.clientX;
         const dy = Math.abs(event.clientY - down.clientY);
         if (!dragging) {
@@ -66,7 +68,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
         }
       };
       const end = (event: PointerEvent) => {
-        if (event.pointerId !== down.pointerId) return;
+        if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
         reset();
         const dx = event.clientX - down.clientX;
         if (dragging && dx >= threshold && Math.abs(event.clientY - down.clientY) < dx &&

@@ -68,7 +68,7 @@ export function TopBar({ title, subtitle, backTo, onBackHold, right, big, below,
   // question) must clear the sticky header, whatever it contains.
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || el.closest("[inert]")) return;
     const apply = () => document.documentElement.style.setProperty("--topbar-h", `${el.offsetHeight}px`);
     apply();
     const ro = new ResizeObserver(apply);

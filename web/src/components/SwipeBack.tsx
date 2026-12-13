@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { InboxPreview } from "../screens/Inbox";
 import { goBack } from "../lib/router";
-import { showListPreview } from "../lib/listPreview";
+import { showListPreview, startsBackSwipe } from "../lib/listPreview";
 import { sheetsOpen } from "./Common";
 import { IconActivity, IconBookmark, IconInbox, IconSearch } from "./Icons";
 import "./swipe-back.css";
@@ -16,6 +17,7 @@ const destinations = {
 type Destination = keyof typeof destinations;
 
 export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>; to: Destination }) {
+  const [liveInbox, setLiveInbox] = useState(false);
   const preview = useRef<HTMLDivElement>(null);
   const [label, Icon] = destinations[to];
 
@@ -29,9 +31,10 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
     let cancel: (() => void) | undefined;
     const start = (down: PointerEvent) => {
       if (cancel || !down.isPrimary || down.pointerType !== "touch" || sheetsOpen ||
-          innerWidth >= 960 || down.clientX < 24 || down.clientX > innerWidth - 24 ||
+          !startsBackSwipe(down.clientX) ||
           (visualViewport?.scale ?? 1) > 1 || window.getSelection()?.toString()) return;
       if (!(down.target instanceof Element) ||
+          (down.target !== thread && !transcript.contains(down.target)) ||
           down.target.closest("a, button, input, textarea, select, label, [contenteditable], img, pre, table, .code-block, .table-block")) return;
 
       const width = innerWidth;
@@ -60,20 +63,18 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
         under.hidden = true;
         under.style.removeProperty("--touch-y");
         listPreview.replaceChildren();
+        setLiveInbox(false);
         cancel = undefined;
       };
       cancel = reset;
 
-      const offset = (x: number) => `translate3d(${-x}px, 0, 0)`;
-      // Keep the title column under the moving edge, including at
-      // tablet widths. Too much parallax hides the first few letters.
-      const reveal = (x: number) => {
-        const overlap = reduced ? 0 : Math.min(10, (width - x) * .06);
-        return offset(x - width + overlap);
-      };
+      const offset = (x: number) => `translate3d(${x}px, 0, 0)`;
+      // The thread follows the finger exactly. The list rises from
+      // underneath with just enough parallax to keep titles readable.
+      const reveal = (x: number) => offset(reduced ? 0 : Math.max(-14, (x - width) * .08));
       const move = (event: PointerEvent) => {
         if (event.pointerId !== down.pointerId || event.pointerType !== "touch") return;
-        const dx = down.clientX - event.clientX;
+        const dx = event.clientX - down.clientX;
         const dy = Math.abs(event.clientY - down.clientY);
         if (!dragging) {
           if (Math.max(Math.abs(dx), dy) < 10) return;
@@ -83,10 +84,11 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
           under.hidden = false;
           under.style.setProperty("--touch-y", down.clientY + "px");
           showListPreview(listPreview, to);
+          if (!listPreview.firstChild && to === "/") setLiveInbox(true);
         }
         const dt = event.timeStamp - last.timeStamp;
         if (dt > 0) {
-          const speed = (last.clientX - event.clientX) / dt;
+          const speed = (event.clientX - last.clientX) / dt;
           velocity = dt > 80 ? speed : .65 * speed + .35 * velocity;
           last = event;
         }
@@ -102,7 +104,7 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
         // A pause kills momentum. Turning around just before release
         // cancels even if the finger previously crossed the threshold.
         const speed = event.timeStamp - last.timeStamp < 80 ? velocity : 0;
-        const travel = down.clientX - event.clientX;
+        const travel = event.clientX - down.clientX;
         const commit = speed > -.45 && travel >= 48 &&
           (travel >= Math.min(width * .36, 220) || speed > .65) &&
           Math.abs(event.clientY - down.clientY) < travel && !window.getSelection()?.toString();
@@ -128,16 +130,16 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
       window.addEventListener("resize", reset, options);
       window.addEventListener("scroll", reset, options);
     };
-    transcript.addEventListener("pointerdown", start, { passive: true });
+    thread.addEventListener("pointerdown", start, { passive: true });
     return () => {
       cancel?.();
-      transcript.removeEventListener("pointerdown", start);
+      thread.removeEventListener("pointerdown", start);
     };
   }, [list, to]);
 
   return createPortal(
     <div ref={preview} hidden inert aria-hidden className="swipe-back">
       <div className="swipe-list" />
-      <div className="swipe-label"><Icon />{label}</div>
+      {liveInbox ? <InboxPreview /> : <div className="swipe-label"><Icon />{label}</div>}
     </div>, document.body);
 }

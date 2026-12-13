@@ -10,10 +10,10 @@ import type { Thread } from "./types";
 let lastSearch: { key: string; user: string; query: string } | undefined;
 type SearchResult = { query: string; hits: Awaited<ReturnType<typeof searchThreads>> | null };
 
-export function useInboxSearch(all: Thread[], view: InboxView) {
+export function useInboxSearch(all: Thread[], view: InboxView, preview = false) {
   const user = useStore((s) => s.user && s.user.id);
   const [query, setQuery] = useState(() =>
-    lastSearch?.key === historyEntryKey() && lastSearch.user === user ? lastSearch.query : "",
+    !preview && lastSearch?.key === historyEntryKey() && lastSearch.user === user ? lastSearch.query : "",
   );
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loadingPage, setLoadingPage] = useState(false);
@@ -30,13 +30,15 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
   const searching = term.length > 0;
   const searchDone = result?.query === term;
   useEffect(() => {
+    if (preview) return;
     lastSearch = user && term ? { key: historyEntryKey(), user, query } : undefined;
-  }, [query, term, user, view]);
+  }, [query, term, user, view, preview]);
 
   // A search covers both lists, so changing its filter does not refetch
   // the first page. Leaving that query cancels subsequent pages too.
   const browseArchive = !searching && archived;
   useEffect(() => {
+    if (preview) return;
     setResult(null);
     setLoadingPage(false);
     setPageFailed(false);
@@ -59,7 +61,7 @@ export function useInboxSearch(all: Thread[], view: InboxView) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [term, browseArchive, archiveReady, user]);
+  }, [term, browseArchive, archiveReady, user, preview]);
 
   const loadNext = async () => {
     const signal = scope.current?.signal;

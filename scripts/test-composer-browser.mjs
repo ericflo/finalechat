@@ -119,7 +119,7 @@ try {
     });
     // A swipe must start horizontally, away from navigation edges, and
     // stay committed through release. Native cancel and pinch abort it.
-    for (const [x, dx, dy, end] of [[8, 90, 0], [72, 15, 60], [72, -25, 0], [72, 80, 0, 'cancel'], [72, 80, 0, 'pinch'], [72, 80, 0, 'reverse']]) {
+    for (const [x, dx, dy, end] of [[8, 90, 0, 'cancel'], [96, 15, 60], [96, -25, 0], [96, 80, 0, 'cancel'], [96, 80, 0, 'pinch'], [96, 80, 0, 'reverse']]) {
       await pointer('pointerdown', x);
       await pointer('pointermove', x + dx, 200 + dy);
       if (end === 'pinch') await pointer('pointerdown', 160, 240, { pointerId: 2, isPrimary: false });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Left-swipe Back, history, list position and native gesture arbitration.
+// Swipe right from the left edge for Back, history, list position and native gesture arbitration.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -66,14 +66,18 @@ try {
       id: 'm'+i, thread_id: id, sender: i % 2 ? 'agent' : 'user', origin: i % 2 ? 'token' : 'session',
       format: 'markdown', body: words[i % words.length], created_at: ago(55-i), meta: {}, attachments: [],
     }));
+    let questions = [];
+    const requests = [];
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       assert.equal(url.origin, base);
       if (!url.pathname.startsWith('/api/v1')) return route.continue();
       const p = url.pathname.slice(7);
+      requests.push(p);
       const json = data => route.fulfill({ json: data });
       if (p === '/auth/status') return json({ authenticated: true, user, features: [] });
       if (p === '/me') return json({ user, counts: { unread_threads: 12 }, features: [] });
+      if (p === '/questions' || p.endsWith('/questions')) return json({questions});
       if (p === '/threads') return json({ threads });
       if (p === '/saved-messages') return json({messages: [{
         ...messages[33], title: project.title, agent: project.agent, filenames: [], preview: messages[33].body, saved_at: ago(10),
@@ -99,15 +103,15 @@ try {
     await row.evaluate(el => el.scrollIntoView({block:'center'}));
     await page.waitForTimeout(160);
     const cdp = engine === 'chromium' && name !== 'desktop' && await page.context().newCDPSession(page);
-    const x = Math.round(width * .77);
+    const x = 8;
     const y = Math.round(height / 2);
     const send = (type, clientX, clientY = y) => cdp ? cdp.send('Input.dispatchTouchEvent', {
       type: {pointerdown:'touchStart', pointermove:'touchMove', pointerup:'touchEnd', pointercancel:'touchCancel'}[type],
       touchPoints: ['pointerup','pointercancel'].includes(type) ? [] : [{ x:clientX,y:clientY }],
     }) : row.dispatchEvent(type, {pointerId:1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0});
-    const drag = async dx => {
-      await send('pointerdown', x);
-      for (let i = 1; i <= 8; i++) await send('pointermove', x - dx * i / 8);
+    const drag = async (dx, start = x) => {
+      await send('pointerdown', start);
+      for (let i = 1; i <= 8; i++) await send('pointermove', start + dx * i / 8);
     };
     const pointer = (type, clientX, clientY = y, options = {}) => row.dispatchEvent(type, {
       pointerId: 1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0, ...options,
@@ -118,8 +122,9 @@ try {
       const code = page.locator('#message-m21 pre');
       await code.evaluate(el => el.scrollIntoView({block:'center'}));
       await page.waitForTimeout(150);
-      await drag(150);
-      await send('pointerup', x-150);
+      const codeX = Math.round(width * .77);
+      await drag(-150, codeX);
+      await send('pointerup', codeX-150);
       await page.waitForTimeout(360);
       assert.ok(await code.evaluate(el => el.scrollLeft > 0), 'overflowing code receives native horizontal scroll');
       assert.equal(page.url(), base + '/t/16');
@@ -132,16 +137,16 @@ try {
       await drag(68);
       await preview.waitFor();
       await page.waitForTimeout(140);
-      await send('pointerup', x-68);
+      await send('pointerup', x+68);
       await preview.waitFor({state:'hidden'});
       assert.equal(await page.evaluate(() => scrollY), reading);
       for (const action of ['edge', 'vertical', 'selection', 'pinch', 'cancel']) {
         if (action === 'selection') await row.evaluate(el => window.getSelection().selectAllChildren(el));
         await pointer('pointerdown', action === 'edge' ? width-6 : x);
-        await pointer('pointermove', x-40, action === 'vertical' ? y+110 : y);
-        await pointer('pointermove', x-dist);
+        await pointer('pointermove', x+40, action === 'vertical' ? y+110 : y);
+        await pointer('pointermove', x+dist);
         if (action === 'pinch') await pointer('pointerdown', x, y, {pointerId:2,isPrimary:false});
-        await pointer(action === 'cancel' ? 'pointercancel' : 'pointerup', x-dist);
+        await pointer(action === 'cancel' ? 'pointercancel' : 'pointerup', x+dist);
         if (action === 'pinch') await pointer('pointerup', x, y, {pointerId:2,isPrimary:false});
         if (action === 'selection') await row.evaluate(() => window.getSelection().removeAllRanges());
         assert.ok(await preview.isHidden(), action);
@@ -150,7 +155,7 @@ try {
     }
     await drag(dist);
     if (name === 'desktop') {
-      await send('pointerup', x-dist);
+      await send('pointerup', x+dist);
       assert.ok(await preview.isHidden());
       await capture('thread');
       await page.close();
@@ -159,10 +164,11 @@ try {
     await preview.waitFor();
     assert.equal(await preview.locator('.inbox').count(), 1);
     assert.ok(Math.abs((await preview.locator('a[href="/t/16"]').boundingBox()).y - top) < 2);
-    await page.waitForFunction(dx => Math.abs(document.querySelector('.thread-layout').getBoundingClientRect().x + dx) < 2, dist);
+    await page.waitForFunction(dx => Math.abs(document.querySelector('.thread-layout').getBoundingClientRect().x - dx) < 2, dist);
+    assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
     await capture('peek');
-    await send('pointermove', x-25);
-    await send('pointerup', x-25);
+    await send('pointermove', x+25);
+    await send('pointerup', x+25);
     await preview.waitFor({state:'hidden'});
     assert.equal(page.url(), base + '/t/16');
     await page.evaluate(() => {
@@ -170,8 +176,9 @@ try {
       const original = document.startViewTransition.bind(document);
       document.startViewTransition = fn => { window.extraTransition = true; return original(fn); };
     });
-    await drag(dist);
-    await send('pointerup', x-dist);
+    // Start on message text within the edge zone. Only Back should win.
+    await drag(dist, 44);
+    await send('pointerup', 44+dist);
     await page.waitForURL(base+'/');
     await link.waitFor();
     assert.ok(Math.abs((await link.boundingBox()).y - top) < 2);
@@ -184,17 +191,32 @@ try {
     // A notification opens a thread without a cached list or a prior
     // history entry. Swipe still works and must not leave the site.
     await page.emulateMedia({reducedMotion:'reduce'});
+    questions = [{id:'demo',thread_id:id,prompt:'Try the tablet layout?',options:[{label:'Yes'}, {label:'Later'}],
+      allow_freeform:true,multi_select:false,status:'pending',answer:null,meta:{},created_at:ago(5),answered_at:null,expires_at:ago(-60)}];
     await page.goto(base + '/t/16');
     await row.waitFor();
     await row.evaluate(el => el.scrollIntoView({block:'center'}));
     await page.waitForTimeout(160);
+    const count = requests.length;
+    const headerHeight = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--topbar-h'));
+    const initial = await headerHeight();
     await drag(dist);
-    await preview.locator('.swipe-label').waitFor();
+    const first = preview.locator('.thread-row').first();
+    await first.waitFor();
+    assert.ok(await preview.evaluate(el => el.inert));
+    const pos = (await first.boundingBox()).y;
+    assert.ok(await preview.locator('.thread-row').count() < threads.length);
+    assert.equal(await page.locator('#q-prompt-demo').count(), 1, 'question prompt IDs stay unique during a peek');
+    assert.ok(await preview.getByText('Try the tablet layout?').count());
     await capture('direct');
-    await send('pointerup', x-dist);
+    assert.equal(await headerHeight(), initial);
+    assert.deepEqual(requests.slice(count), [], 'peeking is local and does not refresh or mark threads read');
+    await send('pointerup', x+dist);
     await page.waitForURL(base+'/');
     await link.waitFor();
     assert.equal(await page.evaluate(() => scrollY), 0);
+    assert.ok(Math.abs((await page.locator('#root .inbox .thread-row').first().boundingBox()).y - pos) < 2);
+    questions = [];
     if (name === 'phone') {
       await page.goto(base + '/saved');
       await page.locator('.saved-entry').click();
@@ -203,7 +225,7 @@ try {
       await page.waitForTimeout(240);
       await drag(dist);
       await preview.locator('.saved-entry').waitFor();
-      await send('pointerup', x-dist);
+      await send('pointerup', x+dist);
       await page.waitForURL(base+'/saved');
       await page.locator('#root .saved-entry').waitFor();
 
@@ -217,7 +239,7 @@ try {
       await page.waitForTimeout(240);
       await drag(dist);
       await preview.locator('.inbox').waitFor();
-      await send('pointerup', x-dist);
+      await send('pointerup', x+dist);
       await page.waitForURL(base+'/');
       assert.equal(await search.inputValue(), 'Design review');
     }
