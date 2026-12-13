@@ -3,7 +3,7 @@ import { goBack, historyEntryKey } from "../lib/router";
 import { markUnread, onMessageRemoved, toast } from "../lib/store";
 import { fullDateTime } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
-import { CopyButton, Sheet } from "./Common";
+import { CopyButton, ManualCopy, Sheet } from "./Common";
 import { IconLink, IconMore, IconUnread } from "./Icons";
 import { InspectMessage } from "./InspectMessage";
 import { messagePath } from "./LinkedMessage";
@@ -123,14 +123,10 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
           {excerpt && <div dir="auto">{excerpt.slice(0, 512)}</div>}
         </div>
         {manual !== null ? (
-          <>
-            <p>Clipboard access is blocked. Select the text below and copy it manually.</p>
-            <textarea aria-label="Text to copy" dir="auto" readOnly value={manual} autoFocus onFocus={e => e.target.select()} />
-            <button type="button" className="btn" onClick={() => {
-              setManual(null);
-              requestAnimationFrame(() => tools.current?.querySelector("button")?.focus());
-            }}>Back to actions</button>
-          </>
+          <ManualCopy text={manual} backLabel="Back to actions" onBack={() => {
+            setManual(null);
+            requestAnimationFrame(() => tools.current?.querySelector("button")?.focus());
+          }} />
         ) : more ? (
           <>
             <fieldset ref={tools} disabled={busy}>

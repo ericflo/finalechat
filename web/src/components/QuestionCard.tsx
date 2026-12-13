@@ -8,6 +8,7 @@ import { compactTime, countdown, fullDateTime, serverNow, useNow } from "../lib/
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { IconCheck } from "./Icons";
 import { Link, Linkified } from "./Common";
+import { AnsweredQuestion } from "./AnsweredQuestion";
 import { AnswerReview } from "./AnswerReview";
 
 /** Options shown before an expander; a phone question is a 2-5 way choice. */
@@ -319,13 +320,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
         </>
       )}
 
-      {q.status === "answered" && q.answer && (
-        <div className="q-answer">
-          <div className="who">You answered</div>
-          {q.answer.selected.length > 0 && <div style={{ fontWeight: 600 }}><Linkified text={q.answer.selected.join(", ")} /></div>}
-          {q.answer.text && <div style={{ whiteSpace: "pre-wrap" }}><Linkified text={q.answer.text} /></div>}
-        </div>
-      )}
+      {q.status === "answered" && q.answer && <AnsweredQuestion question={q} answer={q.answer} />}
       {(status === "cancelled" || status === "expired" || status === "dismissed") && (
         <div className="q-answer gone">
           {status === "cancelled" ? "The agent withdrew this question." : status === "expired" ? "This question expired before it was answered." : "You dismissed this question. Nothing was sent."}

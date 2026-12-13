@@ -1,0 +1,29 @@
+.answer-heading { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 2px 0; }
+.answer-heading button {
+  display: inline-flex; align-items: center; gap: 3px; min-height: 44px; padding: 0 8px;
+  border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--green-text);
+}
+.answer-heading button:is(:hover, :focus-visible) { background: var(--surface); }
+.answer-heading svg { width: 14px; height: 14px; }
+.answered-choices { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.answered-choices li { display: flex; align-items: flex-start; gap: 7px; font-weight: 600; }
+.answered-choices svg { flex: none; width: 1.05em; height: 1.05em; color: var(--green-text); margin-top: .2em; stroke-width: 2.5; }
+.answered-note { white-space: pre-wrap; }
+.answered-choices + .answered-note { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-strong); }
+.answer-details time { display: block; margin-bottom: 6px; font-size: 13px; color: var(--text-2); }
+.answer-record {
+  margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--green-soft); font-size: var(--chat-size);
+}
+.answer-record time { color: var(--green-text); font-weight: 600; }
+.answer-record .answered-choices { gap: 12px; }
+.answer-details :is(.answered-choices, .answer-alternative) p {
+  font-size: calc(var(--chat-size) - 1px); font-weight: 400; color: var(--text-2); margin-top: 3px;
+}
+.answer-details summary {
+  list-style: none; display: flex; align-items: center; gap: 5px; min-height: 44px;
+  padding-block: 12px; font-weight: 600; font-size: 14px; color: var(--text-2); cursor: pointer;
+}
+.answer-details summary::-webkit-details-marker { display: none; }
+.answer-details summary svg { width: 15px; height: 15px; }
+.answer-details details[open] summary svg { transform: rotate(90deg); }
+.answer-alternative { padding-block: 10px; border-top: 1px solid var(--border); font-weight: 550; font-size: var(--chat-size); }

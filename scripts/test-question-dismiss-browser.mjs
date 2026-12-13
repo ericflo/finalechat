@@ -46,6 +46,12 @@ try {
     let holdCounts = false;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: 'block' });
     page.setDefaultTimeout(6500);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => {
+        if (window.blockCopy) throw Error('No clipboard access');
+        window.copied = text;
+      } } });
+    });
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.route('**/*', async (route) => {
       const req = route.request();
@@ -265,17 +271,27 @@ try {
     assert.deepEqual(writes, ['POST /questions/q1/dismiss', 'POST /questions/q2/answer', 'POST /questions/q2/answer']);
     assert.equal(await page.getByText('Answer sent').count(), 0, 'the thread already shows the resolved question');
 
+    const details = page.getByRole('dialog', { name: 'Answer details' });
+    const copyAnswer = details.getByRole('button', { name: 'Copy answer' });
+    await multi.getByRole('button', { name: 'Answer details' }).click();
+    await details.getByText(note).waitFor();
+    await shot('answer-note');
+    await copyAnswer.click();
+    await page.waitForFunction(expected => window.copied === expected, 'Keyboard navigation\n\n' + note);
+    await page.keyboard.press('Escape');
+    await details.waitFor({ state: 'detached' });
+
     // No note or checked choices means there is nothing to send. Restore
     // checked items in the order the reader reviewed, even after clearing all.
     const choices = ['Light, dark and system', 'تنبيهات المتصفح', 'System logs', 'Desktop sidebar', 'Phone setup',
       'Search results', 'Folders', 'Draft recovery', 'Detailed review of ' + 'x'.repeat(120)];
     question = { ...makeQuestion(), id: 'q-review', prompt: 'Which parts should I include in the walkthrough?',
-      options: choices.map(label => ({ label })), allow_freeform: false, multi_select: true };
+      options: choices.map((label, i) => ({ label, description: i === 0 ? 'Use the theme set on this device.' : '' })), allow_freeform: false, multi_select: true };
     if (name === 'tablet') await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await page.goto(base + '/');
     const many = page.locator('[data-question-id="q-review"]');
     await many.getByRole('button', { name: /more options/ }).click();
-    for (const label of choices) await many.getByRole('checkbox', { name: label, exact: true }).click();
+    for (const option of await many.getByRole('checkbox').all()) await option.click();
     const showReview = many.getByRole('button', { name: 'Review 9 selected choices' });
     await showReview.click();
     assert.deepEqual(await review.getByRole('checkbox').allTextContents(), choices);
@@ -291,6 +307,37 @@ try {
     await sendReview.click();
     await page.locator('.toast.success', { hasText: 'Answer sent' }).waitFor();
     assert.deepEqual(question.answer.selected, [choices[0], choices[2]]);
+    assert.deepEqual(writes.slice(3), ['POST /questions/q-review/answer']);
+
+    await page.getByRole('button', { name: 'View answer' }).click();
+    const openDetails = many.getByRole('button', { name: 'Answer details' });
+    await openDetails.waitFor();
+    assert.deepEqual(await many.locator('.answered-choices li').allTextContents(), [choices[0], choices[2]]);
+    await shot('answered');
+    await openDetails.click();
+    await details.getByText('Use the theme set on this device.').waitFor();
+    assert.equal(await details.locator('time').count(), 2);
+    assert.equal(await details.locator('.answer-alternative').count(), 7);
+    await shot('answer-details');
+    await details.locator('summary').click();
+    await details.getByText(choices[1]).waitFor();
+    await details.getByText(choices.at(-1)).scrollIntoViewIfNeeded();
+    await shot('other-choices');
+    assert.ok(await details.locator('.answer-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.evaluate(() => { window.blockCopy = true; });
+    await copyAnswer.click();
+    const copied = choices[0] + '\n' + choices[2];
+    assert.equal(await details.getByLabel('Text to copy').inputValue(), copied);
+    await details.getByRole('button', { name: 'Back to details' }).click();
+    await page.evaluate(() => { window.blockCopy = false; });
+    await copyAnswer.click();
+    await page.waitForFunction(expected => window.copied === expected, copied);
+    await details.getByRole('button', { name: 'Copy link' }).click();
+    const link = await page.evaluate(() => window.copied);
+    assert.equal(link, base + '/t/b?q=q-review');
+    await page.goto(link);
+    await many.locator('.q-answer').waitFor();
+    assert.ok(await many.evaluate(el => el.classList.contains('highlight')));
     assert.deepEqual(writes.slice(3), ['POST /questions/q-review/answer']);
 
     // From the inbox a successful send removes the card. The confirmation

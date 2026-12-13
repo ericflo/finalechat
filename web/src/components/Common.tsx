@@ -173,6 +173,17 @@ export function CopyButton({ text, className = "copy", label = "Copy", showLabel
   );
 }
 
+export function ManualCopy({ text, backLabel, onBack }: { text: string; backLabel: string; onBack: () => void }) {
+  return (
+    <>
+      <p>Clipboard access is blocked. Select the text below and copy it manually.</p>
+      <textarea className="manual-copy" aria-label="Text to copy" dir="auto" readOnly value={text}
+        autoFocus onFocus={e => e.target.select()} />
+      <button type="button" className="btn block" onClick={onBack}>{backLabel}</button>
+    </>
+  );
+}
+
 /** The controls are added after Markdown sanitization. Copy the literal
  * code only, excluding any adjacent punctuation and toolbar labels. */
 export async function copyCode(button: HTMLButtonElement) {
