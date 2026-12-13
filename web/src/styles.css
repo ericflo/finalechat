@@ -246,6 +246,26 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 }
 
 .inbox-tools { display: flex; gap: 8px; }
+.inbox-tools:has(.project-shortcuts) { flex-wrap: wrap; }
+.project-shortcuts { display: flex; order: 1; flex: 0 0 100%; min-width: 0; margin-bottom: -4px; }
+.project-shortcuts > div {
+  position: relative; display: flex; flex: 1; align-items: center; gap: 6px; overflow-x: auto;
+  overscroll-behavior-inline: contain; scrollbar-width: none; scroll-snap-type: x proximity;
+}
+.project-shortcuts span { scroll-snap-align: start; font-size: 12px; color: var(--text-2); font-weight: 600; margin-inline: 3px; }
+.project-shortcuts button {
+  display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: min(65vw, 210px); min-height: 38px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; padding: 0 10px;
+  scroll-snap-align: start;
+}
+.project-shortcuts button:focus-visible { outline-offset: -2px; }
+.project-shortcuts button:hover { border-color: var(--accent); color: var(--accent-strong); }
+.project-shortcuts svg { color: var(--accent-strong); width: 16px; height: 16px; flex: none; }
+.project-shortcuts bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.project-shortcuts > button { border-color: transparent; background: transparent; width: 38px; }
+.project-shortcuts > .start svg { transform: rotate(180deg); }
+.project-shortcuts:has(> .next) > div { mask-image: linear-gradient(to left, transparent, black 18px); }
+.project-shortcuts:has(> .start) > div { mask-image: linear-gradient(to right, transparent, black 18px); }
 .inbox-tools .select-toggle { border-radius: 12px; background: var(--surface); }
 .inbox-tools .select-toggle.primary { background: var(--accent); }
 .threads-head { display: flex; align-items: center; margin: 10px 0 12px; min-height: 36px; }

@@ -530,6 +530,51 @@ try {
     await row('Checkout race fix').locator('.live-text').waitFor();
     if (name === 'phone') assert.match(await row('Billing export').locator('.thread-match').innerText(), /…\/staging\/marketplace/);
     await page.screenshot({ path: path.join(shots, name + '-project.png'), animations: 'disabled' });
+    // A snapshot of recent folder names appears only on an empty search.
+    // A refresh should not move shortcuts during a gesture.
+    threads[1].meta.project = '/Users/lee/dev/atlas';
+    threads[2].meta.cwd = '/Users/lee/dev/finalechat';
+    threads[3].meta.project = '/Users/lee/dev/atlas';
+    threads[4].meta.cwd = '/Users/lee/dev/epsilon';
+    threads[5].meta.project = '/Users/lee/dev/console';
+    await page.goto(base + '/');
+    await rows.first().waitFor();
+    const shortcuts = page.getByRole('group', { name: 'Search recent projects' });
+    const firstProject = shortcuts.getByRole('button', { name: 'Search for marketplace' });
+    assert.equal(await shortcuts.count(), 0);
+    await search.focus();
+    await firstProject.waitFor();
+    assert.deepEqual(await shortcuts.locator('bdi').allTextContents(), ['marketplace', 'atlas', 'finalechat', 'epsilon', 'console']);
+    await page.screenshot({ path: path.join(shots, name + '-projects.png'), animations: 'disabled' });
+    if (name === 'phone') {
+      const more = shortcuts.getByRole('button', { name: 'More projects' });
+      const start = shortcuts.getByRole('button', { name: 'First projects' });
+      await more.tap();
+      await start.waitFor();
+      await page.screenshot({ path: path.join(shots, 'phone-projects-end.png'), animations: 'disabled' });
+      await start.tap();
+      await more.waitFor();
+      await page.setViewportSize({ width: 820, height: 390 });
+      await more.waitFor({ state: 'hidden' });
+      await page.setViewportSize({ width, height });
+      await more.waitFor();
+    }
+    threads[5].last_activity_at = ago(0);
+    await page.evaluate(async () => (await import('/src/lib/store.ts')).loadInbox());
+    assert.equal(await shortcuts.locator('bdi').first().textContent(), 'marketplace');
+    await search.focus();
+    await search.press('Tab');
+    assert.ok(await shortcuts.getByRole('button').first().evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    if (name === 'phone') await firstProject.tap();
+    else await firstProject.press('Enter');
+    assert.equal(await search.inputValue(), 'marketplace');
+    await shortcuts.waitFor({ state: 'detached' });
+    await page.getByText('4 matches · Includes archived').waitFor();
+    await search.press('Escape');
+    await search.press('Escape');
+    assert.equal(await shortcuts.count(), 0);
     // Hits near the end of a clamped title, summary or preview should
     // remain visible, even when a live status takes the usual preview slot.
     threads = makeThreads();

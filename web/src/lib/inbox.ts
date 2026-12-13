@@ -77,6 +77,26 @@ export function matchesThread(t: Thread, pattern: RegExp) {
     !!sessionMatch(t, pattern);
 }
 
+/** Suggestions are editable search terms, never paths sent automatically.
+ * A session's starting folder is more stable than its current subfolder. */
+export function recentProjectNames(threads: Thread[]) {
+  const names = new Map<string, string>();
+  const recent = threads.filter(t => !t.archived_at && (t.meta?.project || t.meta?.cwd));
+  recent.sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at));
+  for (const t of recent) {
+    for (const path of [t.meta?.project, t.meta?.cwd]) {
+      if (typeof path !== "string") continue;
+      const name = path.trim().split(/[\\/]+/).filter(Boolean).at(-1);
+      if (!name || /^(?:[a-z]:|~|\.{1,2})$/i.test(name) || /[\r\n]/.test(name) || name.length > 200) continue;
+      const key = name.toLowerCase();
+      if (!names.has(key)) names.set(key, name);
+      break;
+    }
+    if (names.size === 6) break;
+  }
+  return Array.from(names.values());
+}
+
 // A token may mirror a terminal prompt with sender=user. Older cached
 // previews have no origin, so avoid attributing those to either source.
 export function replySource(origin: Thread["preview_origin"]): string {

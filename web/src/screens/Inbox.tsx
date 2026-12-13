@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar, ConfirmSheet, CopyButton, Link, Sheet } from "../components/Common";
+import { ProjectShortcuts } from "../components/ProjectShortcuts";
 import { SessionMatch } from "../components/SessionMatch";
 import { highlightMatch } from "../components/highlightMatch";
 import {
@@ -60,6 +61,7 @@ import {
   inView,
   isWorking,
   needsUser,
+  recentProjectNames,
   relayBlocked,
   replySource,
   sessionMatch,
@@ -103,6 +105,9 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const wide = useWideLayout();
   const brand = useRef<HTMLSpanElement>(null);
   const [quickSearch, setQuickSearch] = useState(false);
+  // Snapshot the names on focus so live updates cannot move a button
+  // between a press and its release.
+  const [projects, setProjects] = useState<string[]>([]);
   const [revealQuestions, setRevealQuestions] = useState(false);
   const hasAnswerDraft = useStore(s => s.pending.some(q => {
     const draft = s.questionDrafts[q.id];
@@ -330,6 +335,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const finishSearch = () => {
     setQuery("");
     setQuickSearch(false);
+    setProjects([]);
     setRevealQuestions(false);
     searchInput.current?.blur();
   };
@@ -353,7 +359,11 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   );
 
   return (
-    <div className={`page inbox${pending.length > 0 && showThreads ? " with-questions" : ""}`}>
+    <div className={`page inbox${pending.length > 0 && showThreads ? " with-questions" : ""}`}
+      onClickCapture={event => {
+        // Waiting for click (not blur) keeps the row the user tapped in place.
+        if (projects.length && !(event.target as Element).closest(".inbox-tools .search, .project-shortcuts")) setProjects([]);
+      }}>
       <TopBar
         big
         title={<><img src="/icons/icon-192.png" width="36" height="36" alt="" /><span ref={brand} tabIndex={-1}>Finalechat</span></>}
@@ -498,6 +508,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       aria-label="Search threads"
                       placeholder="Search threads"
                       onFocus={() => {
+                        if (!selectMode && view === "all") setProjects(recentProjectNames(all));
                         if (singleColumn) {
                           setQuickSearch(true);
                           setRevealQuestions(false);
@@ -515,6 +526,14 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       <kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
                     )}
                   </div>
+                  {!query && !selectMode && view === "all" && projects.length > 0 && (
+                    <ProjectShortcuts names={projects} onEscape={() => searchInput.current?.focus()}
+                      onPick={(name, keyboard) => {
+                        setQuery(name);
+                        if (keyboard) searchInput.current?.focus({ preventScroll: true });
+                        else searchInput.current?.blur();
+                      }} />
+                  )}
                   {!selectMode && (
                     <Link className="btn small saved-link" href="/saved" aria-label="Saved messages" title="Saved messages">
                       <IconBookmark aria-hidden /><span>Saved</span>

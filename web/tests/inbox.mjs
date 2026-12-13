@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, needsUser, orderHoldMs, parseInboxView, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, needsUser, orderHoldMs, parseInboxView, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -26,6 +26,24 @@ const thread = (over = {}) => ({
   ...over,
 });
 const busy = (kind = "working", expiresIn = 60000) => ({ text: "Running tests", kind, at: iso(now - 5000), since: iso(now - 12 * 60000), expires_at: iso(now + expiresIn) });
+
+describe("recent project suggestions", () => {
+  it("orders folder names by activity, preferring the original project, with case-insensitive deduplication", () => {
+    const input = [
+      thread({ meta: { project: "/work/ATLAS", cwd: "/src/tools" }, last_activity_at: iso(now - 1000) }),
+      thread({ meta: { project: "C:\\Dev\\Studio\\" }, last_activity_at: iso(now - 100) }),
+      thread({ meta: { cwd: "/work/atlas/" }, last_activity_at: iso(now - 10) }),
+      thread({ meta: { project: "/work/hidden" }, archived_at: iso(now) }),
+    ];
+    assert.deepEqual(recentProjectNames(input), ["atlas", "Studio"]);
+    assert.equal(input[0].meta.project, "/work/ATLAS");
+  });
+  it("skips roots, malformed metadata and multiline text, and limits the row to six", () => {
+    const input = ["/", "C:\\", "~", ".", "..", null, ["path"], "/foo\nbar", "a".repeat(205), ...Array.from("abcdefg")]
+      .map(project => thread({ meta: { project } }));
+    assert.deepEqual(recentProjectNames(input), Array.from("abcdef"));
+  });
+});
 
 describe("finding a thread by session details", () => {
   it("shows the project ahead of a nested working folder and accepts both host keys", () => {
