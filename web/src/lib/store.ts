@@ -890,7 +890,7 @@ export async function sendMessage(threadId: string, body: string, attachments: s
   if (res.created === false && res.message.body !== body) throw new AlreadyPostedError();
 }
 
-// A watchlist preview reads a small tail without opening the thread or marking
+// A preview reads a small tail without opening the thread or marking
 // it read. Forward arrivals even when no transcript has been opened.
 const messageListeners = new Set<(message: Message) => void>();
 export function onMessageAdded(fn: (message: Message) => void) {

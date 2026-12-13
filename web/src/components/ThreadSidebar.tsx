@@ -6,6 +6,7 @@ import { useSearchPattern } from "../lib/useSearchPattern";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadStar } from "./ThreadStar";
 import { SidebarDivider } from "./SidebarDivider";
+import { SidebarPreview } from "./SidebarPreview";
 import { ShortcutButton } from "./ShortcutGuide";
 import { SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
@@ -327,6 +328,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
           ) : <p role="status">Searched inbox and archive</p>}
         </div>}
       </div>
+      {!inSheet && <SidebarPreview key={current} list={list} />}
     </>
   );
 }
@@ -365,6 +367,8 @@ function SidebarRow({ thread, current, state, now, onPick, pattern, resume }: {
   return (
     <Link href={path} resumeFrom={from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
       data-brief={brief || undefined}
+      data-preview-thread={onPick ? undefined : thread.id} aria-keyshortcuts={onPick ? undefined : "Space"}
+      aria-description={onPick ? undefined : "Hold or press Space to preview without marking read"}
       onClickCapture={current && onPick && !pending ? (e: React.MouseEvent) => {
         if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) e.preventDefault();
       } : undefined}>

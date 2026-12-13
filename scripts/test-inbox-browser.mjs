@@ -65,6 +65,8 @@ try {
   for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1280, 900]]) {
     let threads = makeThreads();
     let lists = 0;
+    const previewRequests = [];
+    const reads = [];
     const bulkWrites = [];
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: name === 'phone', deviceScaleFactor: 1, serviceWorkers: 'block' });
     page.setDefaultTimeout(8000);
@@ -105,6 +107,8 @@ try {
       const routeThread = threads.find(t => p === '/threads/' + t.id || p.startsWith('/threads/' + t.id + '/'));
       if (routeThread) {
         const id = routeThread.id;
+        if (p.endsWith('/read')) reads.push(id);
+        if (p.endsWith('/messages') && url.searchParams.get('limit') === '5') previewRequests.push(id);
         const message = (i, sender, body) => ({ id: id + i, thread_id: id, body, sender, format: 'markdown', meta: {}, created_at: ago(10 - i * 2) });
         if (p.endsWith('/messages')) return json({ messages: id === 'a' ? [
           message(1, 'agent', 'I found a race when a coupon is applied twice. Both requests were updating the same total.'),
@@ -457,6 +461,31 @@ try {
       assert.equal(await sidebarWidth(), automatic + 120, 'Escape cancels the drag');
       await shot('desktop-wide-sidebar');
       await input.fill('What happens if both requests succeed?');
+      const docs = nav.locator('a[href="/t/c"]');
+      const preview = page.locator('.sidebar-preview');
+      assert.deepEqual(previewRequests, [], 'normal navigation does not fetch previews');
+      await docs.hover();
+      await page.mouse.down();
+      await preview.locator('.preview-tail').getByText('Indexed 412 pages.').waitFor();
+      await preview.getByText('2 unread').waitFor();
+      await shot('desktop-preview-unread');
+      await page.mouse.up();
+      await preview.waitFor({ state: 'detached' });
+      assert.equal(new URL(page.url()).pathname, '/t/a');
+      assert.equal(await docs.locator('.unread-count').innerText(), '2');
+      assert.deepEqual(previewRequests, ['c']);
+      assert.ok(!reads.includes('c'));
+      await docs.focus();
+      await page.keyboard.down('Space');
+      await preview.getByText('Docs site search').waitFor();
+      await page.keyboard.press('ArrowDown');
+      const selected = await page.evaluate(() => document.activeElement.querySelector('strong').innerText);
+      assert.notEqual(selected, 'Docs site search');
+      await preview.getByText(selected, { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.keyboard.up('Space');
+      await preview.waitFor({ state: 'detached' });
+      assert.equal(await input.inputValue(), 'What happens if both requests succeed?');
       await filter.fill('Release');
       assert.equal(await nav.locator('.sidebar-row').count(), 1);
       assert.equal(await nav.locator('.sidebar-list[data-compact]').count(), 0);

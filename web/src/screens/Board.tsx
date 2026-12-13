@@ -12,7 +12,7 @@ import { historyEntryKey } from "../lib/router";
 import { loadInbox, refreshLive, restoreBoardThreads, toast, useStore } from "../lib/store";
 import { compactTime, compareTimestamps, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
-import { useBoardMessages } from "../lib/useBoardMessages";
+import { useRecentMessages } from "../lib/useRecentMessages";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import "./board.css";
 
@@ -220,7 +220,7 @@ function WatchRow({ thread: t, revision, now, expanded, toggle }: {
 function RecentMessages({ thread, path, now, revision }: {
   thread: string; path: string; now: number; revision: number;
 }) {
-  const { messages, state, retry } = useBoardMessages(thread, revision);
+  const { messages, state, retry } = useRecentMessages(thread, { revision });
   return (
     <div className="board-lines">
       {messages.map(m => <MessageLine key={m.id} m={m} path={path} now={now} />)}

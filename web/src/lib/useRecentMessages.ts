@@ -12,9 +12,9 @@ function latest(messages: Message[]) {
     .slice(-limit);
 }
 
-// A watchlist preview owns only its last few rows. Opening the full conversation
+// A preview owns only its last few rows. Opening the full conversation
 // still needs its own contiguous history, unread boundary and read receipt.
-export function useBoardMessages(thread: string, revision: number) {
+export function useRecentMessages(thread: string, { revision = 0, delay = 0 }: { revision?: number; delay?: number } = {}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -36,9 +36,9 @@ export function useBoardMessages(thread: string, revision: number) {
     });
 
     setState("loading");
-    // Subscribe immediately, but skip the request if the preview is
-    // closed or replaced before this turn finishes.
-    queueMicrotask(async () => {
+    // Subscribe immediately. Skimming down the sidebar can cross many
+    // rows in a single gesture, so fetch only after pausing on one.
+    const timer = window.setTimeout(async () => {
       if (signal.aborted) return;
       try {
         const page = await api.listMessages(thread, { limit }, signal);
@@ -53,8 +53,8 @@ export function useBoardMessages(thread: string, revision: number) {
         arrivals = [];
         removed.clear();
       }
-    });
-    return () => { controller.abort(); add(); drop(); };
-  }, [thread, revision, attempt]);
+    }, delay);
+    return () => { clearTimeout(timer); controller.abort(); add(); drop(); };
+  }, [thread, revision, delay, attempt]);
   return { messages, state, retry: () => setAttempt(n => n + 1) };
 }
