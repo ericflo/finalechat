@@ -108,6 +108,7 @@ function Keyboard() {
       ["Zoom in or out", "+", "−"],
       ["Pan while zoomed", "Shift", "Arrows"],
       ["Fit image", "0"],
+      ["Preview one side in Compare", "Hold A or B"],
       ["Compare tops or bottoms", "Shift", "Home / End"],
     ] },
   ];
@@ -137,7 +138,7 @@ const tips = [
   { Icon: IconBookmark, title: "Save a message", detail: "Tap the time and choose Save message. A bookmark appears beside the time." },
   { Icon: IconSend, title: "Choose when to send", detail: "In a live agent chat, hold Send for delivery options." },
   { Icon: IconMaximize, title: "Skim screenshots", detail: "Hold an image in a message or in Files, then slide sideways. Lift to return." },
-  { Icon: IconCompare, title: "Compare screenshots", detail: "Choose two images in Files. Zoom in, then drag either image to move both together." },
+  { Icon: IconCompare, title: "Compare screenshots", detail: "Choose two images in Files. Drag either zoomed image to move both. Hold A or B to see one alone." },
   { Icon: IconMaximize, title: "Inspect a screenshot", detail: "Double-tap to zoom. Choose Read to scroll through tall images. Swipe down to close when zoomed out." },
 ];
 

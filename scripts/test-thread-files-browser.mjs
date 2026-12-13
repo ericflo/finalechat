@@ -322,7 +322,32 @@ try {
     assert.equal(await pairDialog.getByRole('slider').inputValue(), '72');
     assert.deepEqual((await matrices())[0], first, 'dragging the divider leaves the image in place');
     await capture('zoom');
+    // Tap A to lock, hold B to check the other screenshot, then release.
+    // These are the same images at the same pan and zoom throughout.
+    const labels = pairDialog.locator('.compare-label');
+    const tapLabel = label => name === 'desktop' ? label.click() : label.tap();
+    const visibleImages = () => pairDialog.evaluate(el => [...el.querySelectorAll('.compare-pane')]
+      .map(node => getComputedStyle(node).opacity === '1'));
+    await tapLabel(labels.first());
+    assert.deepEqual(await visibleImages(), [true, false]);
+    const b = await labels.last().boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    assert.deepEqual(await visibleImages(), [false, true]);
+    await page.waitForTimeout(340);
+    await capture('hold-b');
+    await page.mouse.up();
+    assert.deepEqual(await visibleImages(), [true, false]);
+    await tapLabel(labels.first());
+    assert.deepEqual(await visibleImages(), [true, true]);
+    assert.equal(await pairDialog.getByRole('slider').inputValue(), '72');
+    assert.deepEqual((await matrices())[0], first);
     await compareControl('Split view').click();
+    await page.keyboard.down('b');
+    assert.deepEqual(await visibleImages(), [false, true]);
+    await page.keyboard.up('b');
+    assert.deepEqual(await visibleImages(), [true, true]);
+    assert.equal(await pairDialog.locator('.compare-pair').count(), 1);
     assert.equal((await matrices())[0].scale, 2);
     await page.keyboard.press('Shift+ArrowUp');
     await capture('zoom-split');
@@ -508,10 +533,17 @@ try {
     await divider.focus();
     await page.keyboard.press('ArrowLeft');
     assert.equal(await divider.inputValue(), '69');
-    await page.keyboard.press('Home');
-    assert.equal(await divider.inputValue(), '0');
-    await page.keyboard.press('End');
-    assert.equal(await divider.inputValue(), '100');
+    for (const [key, value] of [['Home', '0'], ['End', '100']]) {
+      await page.keyboard.press(key);
+      assert.equal(await divider.inputValue(), value);
+      assert.ok(await viewer.evaluate(el => {
+        const knob = el.querySelector('.compare-knob').getBoundingClientRect();
+        return el.scrollWidth <= el.clientWidth && knob.left >= 0 && knob.right <= el.clientWidth;
+      }), 'the entire handle stays reachable at both ends');
+    }
+    await page.keyboard.down('a');
+    await page.keyboard.up('a');
+    assert.ok(await divider.evaluate(el => document.activeElement === el), 'preview keeps focus on the divider');
     assert.equal(await position.textContent(), '1 / 21', 'image controls are suspended during comparison');
     await sideBySide.click();
     assert.equal(await divider.count(), 0);

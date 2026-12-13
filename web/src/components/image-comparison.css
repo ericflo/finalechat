@@ -27,18 +27,35 @@
   flex: 1;
   font-size: 14px;
   font-weight: 550;
+  --slot: var(--image-a);
+  min-height: 44px; padding-inline: 5px; text-align: start;
+  border-radius: 10px; touch-action: manipulation; user-select: none; -webkit-touch-callout: none;
 }
-.compare-label div { min-width: 0; }
+.compare-label.second { --slot: var(--image-b); }
+.compare-label[aria-pressed=true] {
+  background: color-mix(in srgb, var(--slot) 15%, transparent);
+  box-shadow: inset 0 0 0 1px var(--slot);
+}
+.compare-label[aria-pressed=true] small { color: var(--slot); }
+.compare-label[aria-pressed=true] > :first-child { transform: scale(.91); }
+.compare-label .compare-filename { min-width: 0; }
+.compare-label .compare-filename small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+@media (hover: hover) {
+  .compare-label[aria-pressed=false]:hover { background: #ffffff14; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .compare-label > :first-child { transition: transform .14s var(--ease); }
+}
 .compare-label small { display: block; color: #b4b4c1; font-weight: 450; font-size: 12px; margin-top: 1px; }
 .compare-label bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.compare-label > span, .compare-strip button span {
+.compare-label > :first-child, .compare-strip button span {
   border-radius: 6px;
   padding: 3px 6px;
   color: #141419;
   font-weight: 700;
   background: var(--image-a);
 }
-.compare-label.second > span, .compare-strip [aria-pressed=true] span { background: var(--image-b); }
+.compare-label.second > :first-child, .compare-strip [aria-pressed=true] span { background: var(--image-b); }
 .compare-done {
   border-radius: 10px;
   background: #302d4b;
@@ -49,7 +66,7 @@
   font-weight: 600;
 }
 .compare-stage {
-  container-type: size;
+  container-type: size; overflow: clip;
   flex: 1;
   display: flex;
   justify-content: center;
@@ -70,10 +87,11 @@
   overflow: clip;
   overflow-wrap: anywhere;
 }
+.compare-pane[aria-hidden=true] { opacity: 0; pointer-events: none; }
 .compare-pane > * { grid-area: 1 / 1; }
 .compare-pane img { width: 100%; height: 100%; object-fit: contain; user-select: none; }
 .compare-drag { position: absolute; inset: 0; cursor: ew-resize; touch-action: none; user-select: none; }
-.compare-drag input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.compare-drag input { margin: 0; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 .compare-line {
   position: absolute;
   inset-block: 0;
@@ -81,10 +99,9 @@
   margin-left: -1px;
   background: white;
   box-shadow: 0 0 6px #0009;
-  display: grid;
-  place-content: center;
 }
-.compare-line span {
+.compare-knob {
+  position: absolute; top: 50%; transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -95,10 +112,10 @@
   box-shadow: 0 2px 12px #0006;
   color: #272344;
 }
-.compare-line svg { width: 18px; height: 18px; }
-.compare-line svg:last-child { transform: rotate(180deg); }
-.compare-drag input:focus-visible + .compare-line span { outline: 3px solid #887aff; outline-offset: 2px; }
-.compare-drag:active .compare-line span { background: #d6d3ff; }
+.compare-knob svg { width: 18px; height: 18px; }
+.compare-knob svg:last-child { transform: rotate(180deg); }
+.compare-drag input:focus-visible ~ .compare-knob { outline: 3px solid #887aff; outline-offset: 2px; }
+.compare-drag:active .compare-knob { background: #d6d3ff; }
 .compare-footer, .compare-picker, .compare-strip, .compare-modes, .compare-modes button {
   display: flex;
   align-items: center;
@@ -168,7 +185,9 @@
 .compare-stage.enlarged { cursor: grab; touch-action: none; }
 .compare-stage.enlarged:active { cursor: grabbing; }
 .enlarged .compare-drag { pointer-events: none; }
-.enlarged .compare-line { pointer-events: auto; }
+.enlarged :is(.compare-line, .compare-knob) { pointer-events: auto; }
+.compare-drag[data-covered] { opacity: 0; }
+.compare-drag[data-covered], .compare-stage .compare-drag[data-covered] > * { pointer-events: none; }
 .enlarged .compare-line::before { content: ""; position: absolute; inset: 0 -22px; }
 @media (min-width: 360px) and (max-width: 409px) {
   .compare-modes button { padding-inline: 8px; gap: 4px; font-size: 13px; }
