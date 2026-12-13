@@ -785,73 +785,74 @@ export async function deleteThread(id: string): Promise<void> {
   forgetThread(id);
 }
 
-export async function bulkUpdateThreads(
-  ids: string[],
-  patch: { archived?: boolean; muted?: boolean; mark_read?: true },
-): Promise<{ threads: Thread[]; deleted: string[] }> {
-  const source = rest();
-  const body: { ids: string[]; archived?: boolean; muted?: boolean; mark_read?: true } = { ids, ...patch };
-  const res = await api.bulkThreads(body);
-  // Partial success: the server skips ids it cannot find; merge whatever came back.
-  if (res.threads.length > 0) upsertThreads(res.threads, source);
-  for (const id of res.deleted) forgetThread(id);
-  try {
-    const counts = await api.counts().catch(() => null);
-    if (counts) applyCounts(counts.counts);
-    else {
-      const me = await api.me().catch(() => null);
-      if (me) applyCounts(me.counts);
-    }
-  } catch {
-    // Counts reconcile on the next load.
-  }
-  return res;
-}
+export type BulkChange = { archived: boolean } | { muted: boolean } | { mark_read: true } | { delete: true };
+export type BulkResult = { changed: string[]; remaining: string[]; error?: string };
 
-export async function bulkDeleteThreads(ids: string[]): Promise<{ threads: Thread[]; deleted: string[] }> {
-  const res = await api.bulkThreads({ ids, delete: true });
-  // Partial success: the server skips ids it cannot find. Forget what it
-  // confirms, plus requested ids it neither returned nor confirmed (they are
-  // gone from here either way); anything it returned stays.
-  const alive = new Set(res.threads.map((t) => t.id));
-  for (const id of ids) {
-    if (!alive.has(id)) forgetThread(id);
-  }
+/** The API accepts 100 ids per request. Apply one page at a time and stop
+ * on the first error. Only confirmed ids can be offered for Undo, and a
+ * failed delete always requires a new user action to try again. */
+export async function changeThreads(ids: string[], change: BulkChange, progress?: (done: number) => void): Promise<BulkResult> {
+  const user = state.user && state.user.id;
+  const changed: string[] = [];
+  let processed = 0;
+  const sameUser = () => state.user && state.user.id === user;
   try {
-    const counts = await api.counts().catch(() => null);
-    if (counts) applyCounts(counts.counts);
-    else {
-      const me = await api.me().catch(() => null);
-      if (me) applyCounts(me.counts);
+    while (processed < ids.length) {
+      if (!sameUser()) throw new Error("Session changed.");
+      const batch = ids.slice(processed, processed + 100);
+      const source = rest();
+      const res = await api.bulkThreads({ ids: batch, ...change });
+      if (!sameUser()) throw new Error("Session changed.");
+      if (res.threads.length) upsertThreads(res.threads, source);
+      const returned = new Set(res.threads.map(t => t.id));
+      // Delete also forgets ids already gone. Other actions only update
+      // the rows the server returned and leave local drafts alone.
+      if ("delete" in change) forgetThreads(batch.filter(id => !returned.has(id)));
+      changed.push(...("delete" in change ? res.deleted : returned));
+      processed += batch.length;
+      progress?.(processed);
     }
-  } catch {
-    // Counts reconcile on the next load.
+    return { changed, remaining: [] };
+  } catch (e) {
+    return { changed, remaining: ids.slice(processed), error: errorText(e) };
+  } finally {
+    if (processed && sameUser()) {
+      const res = await api.counts().catch(() => api.me().catch(() => null));
+      if (res && sameUser()) applyCounts(res.counts);
+    }
   }
-  return res;
 }
 
 function forgetThread(id: string) {
+  forgetThreads([id]);
+}
+
+function forgetThreads(ids: string[]) {
+  if (!ids.length) return;
+  const gone = new Set(ids);
   set((s) => {
     const threads = { ...s.threads };
-    delete threads[id];
     const drafts = { ...s.drafts };
-    delete drafts[id];
     const messages = { ...s.messages };
-    delete messages[id];
     const threadQuestions = { ...s.threadQuestions };
-    delete threadQuestions[id];
     const threadLoaded = { ...s.threadLoaded };
-    delete threadLoaded[id];
+    for (const id of gone) {
+      delete threads[id];
+      delete drafts[id];
+      delete messages[id];
+      delete threadQuestions[id];
+      delete threadLoaded[id];
+    }
     const questionDrafts = { ...s.questionDrafts };
     for (const [key, draft] of Object.entries(questionDrafts)) {
-      if (draft.threadId === id) delete questionDrafts[key];
+      if (gone.has(draft.threadId)) delete questionDrafts[key];
     }
-    return { threads, drafts, questionDrafts, messages, threadQuestions, threadLoaded, pending: s.pending.filter((q) => q.thread_id !== id) };
+    return { threads, drafts, questionDrafts, messages, threadQuestions, threadLoaded, pending: s.pending.filter((q) => !gone.has(q.thread_id)) };
   });
   try {
-    localStorage.removeItem(draftPrefix + id);
+    for (const id of gone) localStorage.removeItem(draftPrefix + id);
   } catch {
-    // ignore
+    // Storage may be disabled.
   }
 }
 

@@ -27,8 +27,8 @@ import { TopBar } from "../components/TopBar";
 import { DeviceTip, InboxWelcome } from "../components/InboxWelcome";
 import { navigate } from "../lib/router";
 import {
-  bulkDeleteThreads,
-  bulkUpdateThreads,
+  changeThreads,
+  type BulkChange,
   deleteThread,
   toast,
   updatePreference,
@@ -88,7 +88,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
-  const [bulkBusy, setBulkBusy] = useState(false);
+  const [progress, setProgress] = useState<{ label: string; done: number; total: number } | null>(null);
+  const bulkBusy = !!progress;
   // Only agents connected right now: one that went quiet weeks ago is not
   // something to start a session on.
   const starters = useSessionStarters().starters.filter((s) => s.online);
@@ -231,82 +232,33 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
   // In an All search the selection can contain both kinds. Undo must
   // never unarchive a thread that was already archived before the action.
   const archiving = selectedIds.length ? selectedIds.some((id) => !threads[id]?.archived_at) : tab !== "archived";
-  const doBulkArchive = async () => {
-    const ids = archiving ? selectedIds.filter((id) => !threads[id]?.archived_at) : selectedIds;
-    if (ids.length === 0 || bulkBusy) return;
-    setBulkBusy(true);
-    try {
-      const res = await bulkUpdateThreads(ids, { archived: archiving });
-      const n = res.threads.length || ids.length;
-      if (archiving) {
-        toast(plural(n, "archived"), "info", {
-          label: "Undo",
-          onClick: () =>
-            void bulkUpdateThreads(ids, { archived: false }).catch((e) =>
-              toast(e instanceof Error ? e.message : "Could not undo", "error"),
-            ),
-        });
-      } else {
-        toast(plural(n, "unarchived"), "success");
-      }
+  const applySelection = async (change: BulkChange, label: string, past: string) => {
+    if (bulkBusy) return;
+    const ids = "archived" in change && change.archived ? selectedIds.filter(id => !threads[id]?.archived_at) : selectedIds;
+    if (!ids.length) return;
+    const report = (done: number) => setProgress({ done, total: ids.length, label });
+    report(0);
+    const { changed, remaining, error } = await changeThreads(ids, change, report);
+    setProgress(null);
+    const undo = "archived" in change && changed.length ? {
+      label: "Undo",
+      onClick: async () => {
+        const result = await changeThreads(changed, { archived: !change.archived });
+        if (result.error) toast(`Undid ${result.changed.length} of ${changed.length} changes. ${result.error}`, "error");
+      },
+    } : undefined;
+    if (error) {
+      const pending = new Set(remaining);
+      setSelected(prev => new Set([...prev].filter(id => pending.has(id))));
+      toast(changed.length ? `${changed.length} of ${ids.length} ${past}. ${error}` : error, "error", undo);
+      return;
+    }
+    if ("archived" in change || "delete" in change) {
       setSelected(new Set());
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not update", "error");
-    } finally {
-      setBulkBusy(false);
+      if ("delete" in change && list.length === ids.length) setSelectMode(false);
     }
-  };
-
-  const doBulkMute = async () => {
-    const ids = [...selected];
-    if (ids.length === 0 || bulkBusy) return;
-    const target = !allMuted;
-    setBulkBusy(true);
-    try {
-      const res = await bulkUpdateThreads(ids, { muted: target });
-      const n = res.threads.length || ids.length;
-      toast(plural(n, target ? "muted" : "unmuted"), "success");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not update", "error");
-    } finally {
-      setBulkBusy(false);
-    }
-  };
-
-  const doBulkMarkRead = async () => {
-    const ids = [...selected];
-    if (ids.length === 0 || bulkBusy) return;
-    setBulkBusy(true);
-    try {
-      const res = await bulkUpdateThreads(ids, { mark_read: true });
-      const n = res.threads.length || ids.length;
-      toast(plural(n, "marked read"), "success");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not update", "error");
-    } finally {
-      setBulkBusy(false);
-    }
-  };
-
-  const doBulkDelete = async () => {
-    const ids = [...selected];
-    if (ids.length === 0 || bulkBusy) return;
-    setBulkBusy(true);
-    try {
-      const res = await bulkDeleteThreads(ids);
-      const n = res.deleted.length || ids.length;
-      const gone = new Set(ids);
-      const remaining = list.filter((t) => !gone.has(t.id));
-      setSelected(new Set());
-      setConfirmBulkDelete(false);
-      // Nothing left to act on: leave select mode instead of an empty bar.
-      if (remaining.length === 0) setSelectMode(false);
-      toast(plural(n, "deleted"));
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not delete", "error");
-    } finally {
-      setBulkBusy(false);
-    }
+    if (changed.length) toast(plural(changed.length, past), "success", undo);
+    else toast("These threads are no longer available.", "info");
   };
 
   const summary = useMemo(() => {
@@ -454,6 +406,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     <IconSearch aria-hidden />
                     <input
                       ref={searchInput}
+                      disabled={bulkBusy}
                       type="search"
                       aria-keyshortcuts="Control+k Meta+k"
                       onKeyDown={(e) => {
@@ -469,7 +422,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       onChange={(e) => setQuery(e.target.value)}
                     />
                     {query ? (
-                      <button type="button" aria-label="Clear search" onClick={() => {
+                      <button type="button" aria-label="Clear search" disabled={bulkBusy} onClick={() => {
                         setQuery("");
                         searchInput.current?.focus();
                       }}><IconClose aria-hidden /></button>
@@ -483,7 +436,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                     aria-pressed={selectMode}
                     aria-label={selectMode ? "Done selecting" : "Select threads"}
                     title={selectMode ? undefined : "Select threads"}
-                    disabled={!selectMode && !list.length}
+                    disabled={bulkBusy || (!selectMode && !list.length)}
                     onClick={toggleSelectMode}
                   >
                     {selectMode ? (
@@ -502,6 +455,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                   <label className="select-all">
                     <input
                       ref={selectAllRef}
+                      disabled={bulkBusy}
                       type="checkbox"
                       className="select-box"
                       aria-label="Select all visible threads"
@@ -586,6 +540,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                       returned={returned === t.id}
                       onMenu={() => setRowMenuId(t.id)}
                       selectMode={selectMode}
+                      disabled={bulkBusy}
                       selected={selected.has(t.id)}
                       onToggleSelect={(e) =>
                         toggleSelectRange(
@@ -626,84 +581,38 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
           aria-busy={bulkBusy}
         >
           <div className="bulk-count">
-            <span aria-live="polite">
-              {selectedIds.length === 0
-                ? "Nothing selected"
-                : `${selectedIds.length} selected`}
-            </span>
-            {selectedIds.length === 0 ? (
-              <button
-                type="button"
-                className="btn primary small"
-                disabled={bulkBusy}
-                aria-disabled={bulkBusy}
-                onClick={() => setSelected(new Set(list.map((t) => t.id)))}
-              >
-                Select all visible
-              </button>
+            {progress ? (
+              <>
+                <span role="status">{progress.label} {progress.done} of {progress.total}</span>
+                <progress aria-label={progress.label} value={progress.done} max={progress.total} />
+              </>
             ) : (
               <>
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  disabled={bulkBusy}
-                  aria-disabled={bulkBusy}
-                  onClick={() => setSelected(new Set(list.map((t) => t.id)))}
-                >
-                  Select all visible
-                </button>
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  disabled={bulkBusy}
-                  aria-disabled={bulkBusy}
-                  onClick={() => setSelected(new Set())}
-                >
-                  Clear
-                </button>
+                <span aria-live="polite">{selected.size} selected</span>
+                {selected.size < list.length && (
+                  <button type="button" aria-label="Select all visible" onClick={() => setSelected(new Set(list.map(t => t.id)))}>
+                    Select all {list.length}
+                  </button>
+                )}
+                {selected.size > 0 && <button type="button" onClick={() => setSelected(new Set())}>Clear</button>}
               </>
             )}
           </div>
           <div className="bulk-actions">
-            <button
-              type="button"
-              className="btn small"
-              disabled={selectedIds.length === 0 || bulkBusy}
-              aria-disabled={selectedIds.length === 0 || bulkBusy}
-              onClick={() => void doBulkArchive()}
-            >
-              <IconArchive />
-              {bulkBusy ? "Working…" : archiving ? "Archive" : "Unarchive"}
+            <button type="button" disabled={!selected.size || bulkBusy}
+              onClick={() => void applySelection({ archived: archiving }, archiving ? "Archiving" : "Restoring", archiving ? "archived" : "restored")}>
+              <IconArchive />{archiving ? "Archive" : "Unarchive"}
             </button>
-            <button
-              type="button"
-              className="btn small"
-              disabled={selectedIds.length === 0 || bulkBusy}
-              aria-disabled={selectedIds.length === 0 || bulkBusy}
-              onClick={() => void doBulkMute()}
-            >
-              {allMuted ? <IconBell /> : <IconBellOff />}
-              {allMuted ? "Unmute" : "Mute"}
+            <button type="button" disabled={!selected.size || bulkBusy}
+              onClick={() => void applySelection({ muted: !allMuted }, allMuted ? "Unmuting" : "Muting", allMuted ? "unmuted" : "muted")}>
+              {allMuted ? <IconBell /> : <IconBellOff />}{allMuted ? "Unmute" : "Mute"}
             </button>
-            <button
-              type="button"
-              className="btn small"
-              disabled={selectedIds.length === 0 || bulkBusy}
-              aria-disabled={selectedIds.length === 0 || bulkBusy}
-              onClick={() => void doBulkMarkRead()}
-            >
-              <IconCheck />
-              Mark read
+            <button type="button" disabled={!selected.size || bulkBusy}
+              onClick={() => void applySelection({ mark_read: true }, "Marking read", "marked read")}>
+              <IconCheck />Mark read
             </button>
-            <button
-              type="button"
-              className="btn small danger"
-              disabled={selectedIds.length === 0 || bulkBusy}
-              aria-disabled={selectedIds.length === 0 || bulkBusy}
-              onClick={() => setConfirmBulkDelete(true)}
-            >
-              <IconTrash />
-              Delete
+            <button type="button" className="danger" disabled={!selected.size || bulkBusy} onClick={() => setConfirmBulkDelete(true)}>
+              <IconTrash />Delete
             </button>
           </div>
         </div>
@@ -715,7 +624,7 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
           confirmLabel="Delete threads"
           danger
           onClose={() => setConfirmBulkDelete(false)}
-          onConfirm={() => void doBulkDelete()}
+          onConfirm={() => void applySelection({ delete: true }, "Deleting", "deleted")}
         />
       )}
       {rowMenu && (
@@ -743,6 +652,7 @@ function ThreadRow({
   returned,
   onMenu,
   selectMode,
+  disabled,
   selected,
   onToggleSelect,
   onEnterSelect,
@@ -753,6 +663,7 @@ function ThreadRow({
   returned: boolean;
   onMenu: () => void;
   selectMode?: boolean;
+  disabled?: boolean;
   selected?: boolean;
   onToggleSelect?: (e?: { shiftKey?: boolean }) => void;
   onEnterSelect?: () => void;
@@ -916,9 +827,9 @@ function ThreadRow({
   );
   if (selectMode) {
     return (
-      <label {...presses} className={`${className} selecting ${selected ? "selected" : ""}`}>
+      <label {...(disabled ? {} : presses)} className={`${className} selecting ${selected ? "selected" : ""}`}>
         <span className="select-hit">
-          <input type="checkbox" className="select-box" aria-label={`Select ${title}`} checked={!!selected}
+          <input type="checkbox" className="select-box" disabled={disabled} aria-label={`Select ${title}`} checked={!!selected}
             onChange={e => onToggleSelect?.({ shiftKey: (e.nativeEvent as MouseEvent).shiftKey })} />
         </span>
         {content}
@@ -988,7 +899,10 @@ function RowSheet({ t, onClose }: { t: Thread; onClose: () => void }) {
       {error && <p role="alert">{error}</p>}
       {t.unread_count > 0 && (
         <button type="button" className="item" disabled={busy}
-          onClick={() => void run(() => bulkUpdateThreads([t.id], { mark_read: true }), "Marked as read")}>
+          onClick={() => void run(async () => {
+            const result = await changeThreads([t.id], { mark_read: true });
+            if (result.error) throw new Error(result.error);
+          }, "Marked as read")}>
           <IconCheck /> Mark as read
         </button>
       )}

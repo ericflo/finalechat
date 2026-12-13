@@ -900,23 +900,43 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 }
 .select-all .select-box { pointer-events: auto; }
 .bulk-bar {
-  position: sticky; bottom: calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))); z-index: 30;
-  margin: 12px 12px 0; background: var(--elevated, var(--surface));
-  border: 1px solid var(--border); border-radius: 16px;
-  box-shadow: var(--shadow-lg); padding: 10px 12px calc(10px + var(--sab, env(safe-area-inset-bottom, 0px)));
-  display: grid; gap: 8px;
+  position: sticky; bottom: calc(8px + var(--sab)); z-index: 30;
+  width: min(740px, 100% - 16px); margin: 12px auto calc(8px + var(--sab));
+  background: var(--elevated); border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg); border-radius: 18px; padding: 5px 7px 7px;
 }
-.bulk-count { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; min-height: 34px; }
-.bulk-count > span:first-child { margin-right: auto; }
-.bulk-count .btn:first-of-type { margin-left: auto; }
-/* Two-by-two grid: all four actions stay visible on 384px phones with
-   no horizontal scrolling hiding the destructive one. */
-.bulk-actions {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+.bulk-count, .bulk-count button, .bulk-actions button { display: flex; align-items: center; }
+.bulk-count {
+  padding-inline: 5px; gap: 3px; min-height: 44px; font-size: 13px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-.bulk-actions .btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.bulk-actions .btn svg { width: 16px; height: 16px; }
-.bulk-bar [aria-disabled="true"] { opacity: 0.45; }
+.bulk-count span { margin-right: auto; }
+.bulk-count progress { width: min(32%, 125px); height: 6px; accent-color: var(--accent); }
+.bulk-count button {
+  min-height: 44px; padding-inline: 8px; justify-content: center; color: var(--accent-strong);
+  border-radius: 10px; font-weight: 600;
+}
+.bulk-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.bulk-actions button {
+  min-width: 0; height: 56px; gap: 4px; flex-direction: column; justify-content: center;
+  background: var(--surface-2); border-radius: 11px; font-size: 12px; font-weight: 600;
+}
+.bulk-actions button svg { width: 19px; height: 19px; }
+.bulk-actions .danger { color: var(--red); background: var(--red-soft); }
+.bulk-bar button:not(:disabled):active { transform: scale(.97); }
+#root:has(.bulk-bar) .toast-host { bottom: calc(134px + var(--sab)); }
+@media (hover: hover) {
+  .bulk-bar button:not(:disabled, .danger):hover { background: var(--accent-soft); color: var(--accent-strong); }
+  .bulk-actions .danger:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--red); }
+}
+@media (min-width: 680px) {
+  .bulk-bar { display: flex; align-items: center; gap: 8px; padding: 9px; }
+  .bulk-count { flex: 1; font-size: 14px; }
+  .bulk-actions { gap: 5px; grid-template-columns: repeat(4, auto); }
+  .bulk-actions button { flex-direction: row; padding: 0 10px; gap: 5px; font-size: 13px; height: 44px; }
+  .bulk-actions button svg { width: 17px; height: 17px; }
+  #root:has(.bulk-bar) .toast-host { bottom: calc(84px + var(--sab)); }
+}
 .btn:disabled { opacity: 0.45; }
 
 /* Relay: the host passing the user's messages to the agent it started. ---- */
