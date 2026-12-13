@@ -18,6 +18,7 @@ import { ThreadSettingsPanel } from "../components/ThreadSettings";
 import { SessionMark, StopSessionSheet } from "../components/Session";
 import { ThreadArtifacts } from "./Artifacts";
 import { InspectMessage } from "../components/InspectMessage";
+import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { relayBlocked } from "../lib/inbox";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
@@ -1215,32 +1216,50 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
   const [route, setRoute] = useState<EagentRoute | null>(null);
   const toAgent = live && route !== "eagent";
   const [sendMenu, setSendMenu] = useState(false);
-  // Who gets it shows as a small avatar in the field; tapping it pops the
-  // choice out, and picking puts it away again.
+  // Keep the recipient visible even after the placeholder disappears.
   const [routeOpen, setRouteOpen] = useState(false);
   const routeRef = useRef<HTMLDivElement>(null);
   const pressTimer = useRef<number | undefined>(undefined);
   const suppressClick = useRef(false);
   useEffect(() => {
-    setRoute(null);
-    setSendMenu(false);
     setRouteOpen(false);
-  }, [threadId]);
+  }, [agent, relay?.target, live]);
+  useEffect(() => {
+    setSendMenu(false);
+    window.clearTimeout(pressTimer.current);
+  }, [agent, relay?.target, toAgent]);
   useEffect(() => {
     if (!routeOpen) return;
-    const away = (e: PointerEvent) => {
-      if (!routeRef.current?.contains(e.target as Node)) setRouteOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setRouteOpen(false);
+    const picker = routeRef.current;
+    picker?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+    const away = (e: Event) => {
+      if (!picker?.contains(e.target as Node)) setRouteOpen(false);
     };
     window.addEventListener("pointerdown", away, true);
-    window.addEventListener("keydown", key);
+    window.addEventListener("focusin", away, true);
     return () => {
       window.removeEventListener("pointerdown", away, true);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("focusin", away, true);
     };
   }, [routeOpen]);
+  const routeKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape" && routeOpen) {
+      e.preventDefault();
+      setRouteOpen(false);
+      routeRef.current?.querySelector<HTMLButtonElement>(".route-pip")?.focus({ preventScroll: true });
+    } else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+      e.preventDefault();
+      if (!routeOpen) {
+        setRouteOpen(true);
+        return;
+      }
+      const items = Array.from(routeRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
+      const from = items.indexOf(document.activeElement as HTMLButtonElement);
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const next = (from + delta + items.length) % items.length;
+      items[e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : next]?.focus();
+    }
+  };
   const pickRoute = (r: EagentRoute) => {
     setRoute(r);
     setRouteOpen(false);
@@ -1294,20 +1313,12 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
     };
   }, [flushDraft]);
 
-  const resize = () => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  };
-
-  useLayoutEffect(resize, [quote]);
+  useGrowingTextarea(ref, replyText);
 
   const update = (value: string) => {
     revision.current++;
     textNow.current = value;
     setText(value);
-    resize();
     window.clearTimeout(draftTimer.current);
     draftTimer.current = window.setTimeout(flushDraft, 300);
   };
@@ -1408,7 +1419,6 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         setText("");
         setQuote("");
         if (getState().drafts[threadId] === text) setDraft(threadId, "");
-        requestAnimationFrame(resize);
       }
       const sentKeys = new Set(ready.map((u) => u.key));
       for (const upload of ready) releasePreview(upload);
@@ -1475,6 +1485,43 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
       )}
       <UploadTray items={uploads} onRemove={removeUpload} />
       {ended && <div className="composer-note">This session has ended. Your reply is kept here for the next one.</div>}
+      {live && (
+        <div className="composer-routing">
+          <div className="route-picker" ref={routeRef} onKeyDown={routeKey}>
+            <button
+              type="button" className="route-pip" aria-label={`To ${toAgent ? agent : host}. Change who gets it`}
+              aria-haspopup="menu" aria-expanded={routeOpen} onClick={() => setRouteOpen(open => !open)}
+            >
+              <Avatar name={toAgent ? agent : host} small />
+              <span>To <strong>{toAgent ? agent : host}</strong></span>
+              <IconChevron aria-hidden="true" />
+            </button>
+            {routeOpen && (
+              <div className="route-pop" role="menu" aria-label="Who gets your message">
+                <button type="button" role="menuitemradio" aria-checked={toAgent} className={toAgent ? "active" : ""} onClick={() => pickRoute("agent")}>
+                  <Avatar name={agent} small />
+                  <span className="item-text">
+                    <span>{agent}</span>
+                    <small>Send directly to the coding agent.</small>
+                  </span>
+                </button>
+                <button type="button" role="menuitemradio" aria-checked={!toAgent} className={!toAgent ? "active" : ""} onClick={() => pickRoute("eagent")}>
+                  <Avatar name={host} small />
+                  <span className="item-text">
+                    <span>{host}</span>
+                    <small>Ask {host} about status or settings.</small>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+          {toAgent && (
+            <button type="button" className="delivery-options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
+              <IconClock aria-hidden="true" /> Send options
+            </button>
+          )}
+        </div>
+      )}
       <form
         className="composer"
         onSubmit={(e) => {
@@ -1500,30 +1547,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
             </button>
           </>
         )}
-        <div className={`composer-field${live ? " with-route" : ""}${working ? " with-stop" : ""}`} ref={routeRef}>
-          {live && (
-            <button type="button" className="route-pip" aria-label={`To ${toAgent ? agent : host}. Change who gets it`} aria-haspopup="menu" aria-expanded={routeOpen} title={`To ${toAgent ? agent : host}`} onClick={() => setRouteOpen((o) => !o)}>
-              <Avatar name={toAgent ? agent : host} small />
-            </button>
-          )}
-          {routeOpen && (
-            <div className="route-pop" role="menu" aria-label="Who gets your message">
-              <button type="button" role="menuitemradio" aria-checked={toAgent} className={toAgent ? "active" : ""} onClick={() => pickRoute("agent")}>
-                <Avatar name={agent} small />
-                <span className="item-text">
-                  <span>{agent}</span>
-                  <small>Straight to it. Hold send to interrupt.</small>
-                </span>
-              </button>
-              <button type="button" role="menuitemradio" aria-checked={!toAgent} className={!toAgent ? "active" : ""} onClick={() => pickRoute("eagent")}>
-                <Avatar name={host} small />
-                <span className="item-text">
-                  <span>{host}</span>
-                  <small>Kept for {host}: status, settings, questions.</small>
-                </span>
-              </button>
-            </div>
-          )}
+        <div className={`composer-field${working ? " with-stop" : ""}`}>
           <textarea
             ref={ref}
             rows={1}
@@ -1571,6 +1595,7 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
           aria-description={toAgent ? "Hold or right-click to interrupt it or wait for its turn" : undefined}
           disabled={!canSend}
           aria-busy={busy || uploading}
+          onKeyDown={() => { suppressClick.current = false; }}
           onPointerDown={startPress}
           onPointerUp={endPress}
           onPointerLeave={endPress}
@@ -1592,24 +1617,29 @@ function Composer({ threadId, ended, relay, host, onSending, onCommand, handle }
         </button>
       </form>
     </div>
-    {sendMenu && (
-      <Sheet onClose={() => setSendMenu(false)} label={`Send to ${agent}`}>
+    {sendMenu && toAgent && (
+      <Sheet onClose={() => setSendMenu(false)} label={`Send to ${agent}`} className="delivery-sheet">
         <div className="sheet-title">
           <Avatar name={agent} small />
           <span>Send to {agent}</span>
+          <button type="button" className="icon-btn" aria-label="Close send options" onClick={() => setSendMenu(false)}><IconClose /></button>
         </div>
-        <button type="button" className="item" onClick={() => { setSendMenu(false); void send("interrupt"); }}>
-          <IconBolt aria-hidden="true" />
-          <span className="item-text">
-            <span>Send now, interrupting</span>
-            <small>Stops its current step first</small>
-          </span>
-        </button>
-        <button type="button" className="item" onClick={() => { setSendMenu(false); void send("after_turn"); }}>
+        <div className="delivery-preview">
+          {text.trim() && <p>{text.trim()}</p>}
+          {ready.length > 0 && <small><IconAttach aria-hidden="true" />{ready.map(item => item.file.name).join(", ")}</small>}
+        </div>
+        <button type="button" className="item" disabled={!canSend} onClick={() => { setSendMenu(false); void send("after_turn"); }}>
           <IconClock aria-hidden="true" />
           <span className="item-text">
-            <span>Send after its turn</span>
-            <small>Waits until it finishes what it is doing</small>
+            <span>Send after this turn</span>
+            <small>Let {agent} finish the current turn first.</small>
+          </span>
+        </button>
+        <button type="button" className="item interrupt" disabled={!canSend} onClick={() => { setSendMenu(false); void send("interrupt"); }}>
+          <IconBolt aria-hidden="true" />
+          <span className="item-text">
+            <span>Interrupt and send now</span>
+            <small>Stop the current step and deliver this message.</small>
           </span>
         </button>
       </Sheet>

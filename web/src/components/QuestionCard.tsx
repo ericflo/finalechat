@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answerQuestion, dismissQuestion, getState, setQuestionDraft, toast, useStore, type QuestionDraft } from "../lib/store";
 import type { Question } from "../lib/types";
 import { compactTime, countdown, fullDateTime, serverNow, useNow } from "../lib/time";
+import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { IconCheck } from "./Icons";
 import { Link, Linkified } from "./Common";
 
@@ -69,12 +70,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
     return () => window.clearTimeout(t);
   }, [confirmDismiss]);
 
-  useLayoutEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [text]);
+  useGrowingTextarea(input, text);
 
   useEffect(() => {
     if (!pending && draft) setQuestionDraft(q.id, null);

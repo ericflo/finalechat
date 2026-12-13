@@ -465,6 +465,14 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   flex: 1; resize: none; min-height: 44px; max-height: 160px; padding: 10px 14px; border-radius: 22px;
   background: var(--surface); border: 1px solid var(--border-strong); outline: 0; line-height: 1.4;
 }
+/* On short screens a multiline reply still needs room for the recipient
+   picker. Let the input scroll within the remaining height. */
+@media (max-height: 520px) {
+  .composer textarea { max-height: 24dvh; }
+  .reply-preview > span { max-height: 3em; }
+  .composer-wrap { z-index: 21; }
+}
+.composer-wrap:has(.route-pop) { z-index: 30; }
 .composer textarea:focus { border-color: var(--accent); }
 .send-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: flex; align-items: center; justify-content: center; flex: none; transition: transform 0.12s var(--ease), opacity 0.15s; }
 .send-btn:active { transform: scale(0.92); }
@@ -474,14 +482,29 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .send-btn.label { width: auto; padding: 0 18px; border-radius: 22px; font-size: 15px; font-weight: 600; }
 /* A long press on send offers timed sends in a relay thread; no callout. */
 .send-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-/* Relay thread: who the next message is for. */
-/* Relay threads: who gets the message, as a small avatar inside the field. */
+/* Relay threads keep the recipient visible while typing. */
 .composer-field { position: relative; flex: 1; min-width: 0; display: flex; }
 .composer-field textarea { width: 100%; }
-.composer-field.with-route textarea { padding-left: 44px; }
-.route-pip { position: absolute; left: 7px; bottom: 8px; z-index: 1; display: flex; border-radius: 9px; }
-.route-pip .avatar { width: 28px; height: 28px; font-size: 11.5px; border-radius: 8px; }
-.route-pip:active { transform: scale(0.94); }
+.composer-routing { display: flex; gap: 8px; align-items: center; justify-content: space-between; max-width: 760px; margin: -3px auto 6px; padding-inline: 2px; }
+.route-picker { position: relative; min-width: 0; }
+.route-pip, .delivery-options { display: flex; align-items: center; gap: 7px; min-height: 36px; border-radius: 11px; font-size: 13.5px; }
+.route-pip { max-width: 100%; background: var(--surface); border: 1px solid var(--border); padding: 4px 8px 4px 5px; }
+.route-pip > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-pip .avatar { flex: none; width: 24px; height: 24px; font-size: 11px; border-radius: 7px; }
+.route-pip > svg { flex: none; color: var(--text-2); width: 14px; height: 14px; transform: rotate(90deg); }
+.route-pip[aria-expanded="true"] > svg { transform: rotate(-90deg); }
+.route-pip:hover, .route-pip[aria-expanded="true"] { border-color: var(--accent); }
+.delivery-options { flex: none; padding: 0 9px; color: var(--accent-strong); font-weight: 600; }
+.delivery-options:disabled { opacity: 1; color: var(--text-3); font-weight: 500; }
+.delivery-options:enabled:hover { background: var(--accent-soft); }
+.delivery-options svg { width: 16px; height: 16px; }
+.delivery-sheet .sheet-title button { margin-left: auto; }
+.delivery-preview { margin: 12px; padding: 12px; background: var(--accent-soft); border-radius: 13px; font-size: 15px; overflow-wrap: anywhere; }
+.delivery-preview p { max-height: 20dvh; overflow: auto; white-space: pre-wrap; }
+.delivery-preview small { display: flex; align-items: center; gap: 4px; color: var(--text-2); }
+.delivery-preview p + small { margin-top: 6px; }
+.delivery-preview small svg { width: 16px; height: 16px; flex: none; }
+.delivery-sheet .sheet button.interrupt > svg { color: var(--amber-text); }
 /* Stops the agent's current step. Small, inside the field, out of the way of typing. */
 .composer-field.with-stop textarea { padding-right: 44px; }
 .stop-btn { position: absolute; right: 8px; bottom: 8px; z-index: 1; width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--red-soft); color: var(--red); transition: transform 0.12s var(--ease), opacity 0.15s, background 0.15s; }
@@ -489,7 +512,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .stop-btn:hover { background: color-mix(in srgb, var(--red) 20%, transparent); }
 .stop-btn:active { transform: scale(0.92); }
 .stop-btn:disabled { opacity: 0.45; }
-.route-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; min-width: 250px; max-width: calc(100vw - 32px); padding: 6px; border-radius: 16px; background: var(--elevated); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: fade-in 0.12s; }
+.route-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; width: min(300px, 100vw - 32px); padding: 6px; border-radius: 16px; background: var(--elevated); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: fade-in 0.12s; }
 .route-pop button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 11px; text-align: left; }
 .route-pop button:hover { background: var(--surface-2); }
 .route-pop button.active { background: var(--accent-soft); }
@@ -627,7 +650,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 /* Overlays ---------------------------------------------------------------- */
 .toast-host { position: fixed; left: 0; right: 0; bottom: calc(var(--composer-h, 0px) + 14px + var(--sab)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 100; pointer-events: none; padding: 0 16px; }
 /* Keep a failed send's Retry action clear of the recipient picker. */
-#root:has(.route-pop) .toast-host { bottom: auto; top: calc(var(--sat) + var(--header-h) + 8px); }
+#root:has(.route-pop) .toast-host { z-index: 25; bottom: auto; top: calc(var(--sat) + var(--header-h) + 8px); }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: var(--elevated); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); border-radius: 14px; padding: 9px 8px 9px 16px; font-size: 14.5px; max-width: 480px; animation: toast-in 0.25s var(--ease); }
 .toast.error { border-color: color-mix(in srgb, var(--red) 50%, var(--border)); }
 .toast.success { border-color: color-mix(in srgb, var(--green) 50%, var(--border)); }

@@ -172,6 +172,87 @@ try {
     await page.screenshot({ path: `${shots}/${name}-sent-reply.png` });
     console.log(`${shots}/${name}-sent-reply.png`);
 
+    // A keyboard user can choose a recipient, review delivery, and leave
+    // either menu without triggering any request.
+    const picker = page.locator('.route-pip');
+    await picker.press('ArrowDown');
+    await page.waitForFunction(() => document.activeElement.getAttribute('aria-checked') === 'true');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.getByPlaceholder('Message eagent…').waitFor();
+    assert.equal(await page.locator('.delivery-options').count(), 0);
+    await picker.press('Enter');
+    await page.getByRole('menuitemradio', { name: /^Claude/ }).press('Escape');
+    assert.ok(await picker.evaluate(el => document.activeElement === el));
+    await picker.click();
+    await page.getByRole('menuitemradio', { name: /^Claude/ }).click();
+    const options = page.getByRole('button', { name: 'Send options', exact: true });
+    assert.ok(await options.isDisabled());
+    const followUp = 'Please compare the new ranking with the old version, then summarize where the results differ.';
+    await input.fill(followUp);
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 820, height: 390 });
+      await page.waitForFunction(() => document.querySelector('.composer textarea').clientHeight < 80);
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.composer textarea');
+        return el.clientHeight >= el.scrollHeight;
+      });
+    }
+    await add('baseline.csv');
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    await options.press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Send to Claude' });
+    await sheet.getByText(followUp).waitFor();
+    await sheet.getByText('baseline.csv').waitFor();
+    await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Close send options');
+    await page.screenshot({ path: `${shots}/${name}-delivery.png`, animations: 'disabled' });
+    console.log(`${shots}/${name}-delivery.png`);
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
+    assert.equal(sent.length, 7);
+    assert.equal(await input.inputValue(), followUp);
+    await options.click();
+    await sheet.getByRole('button', { name: /^Send after this turn/ }).click();
+    await page.locator('#message-sent8').waitFor();
+    assert.equal(sent[7].meta['eagent.delivery'], 'after_turn');
+    assert.equal(sent[7].meta['eagent.route'], 'agent');
+    assert.deepEqual(sent[7].attachments, ['file3']);
+    assert.equal(sent[7].body, followUp);
+    await input.fill('Check the baseline first.');
+    await send.click({ button: 'right' });
+    await sheet.getByRole('button', { name: /^Interrupt and send now/ }).click();
+    await page.locator('#message-sent9').waitFor();
+    assert.equal(sent[8].meta['eagent.delivery'], 'interrupt');
+    assert.equal(sent[8].meta['eagent.route'], 'agent');
+    assert.equal(sent.length, 9);
+
+    if (name === 'phone') {
+      // A long press must open the menu and its lift must never send.
+      await input.fill('Please review this before continuing.');
+      const box = await send.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await sheet.waitFor();
+      await page.mouse.up();
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'detached' });
+      assert.equal(sent.length, 9);
+      await page.setViewportSize({ width: 740, height: 320 });
+      await input.fill(Array(10).fill('A long line of notes').join('\n'));
+      await picker.click();
+      await page.getByRole('menuitemradio', { name: /^Claude/ }).waitFor();
+      await page.screenshot({ path: `${shots}/landscape-picker.png`, animations: 'disabled' });
+      for (const button of await page.getByRole('menuitemradio').all()) {
+        assert.ok(await button.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+        }), 'all recipient choices remain reachable in landscape');
+      }
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width, height });
+    }
+
     // Backgrounding before the debounce fires must keep exactly this text.
     await reply('f').click();
     await input.fill('Unsent follow-up');

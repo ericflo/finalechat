@@ -148,7 +148,7 @@ try {
     // thread's own name for it.
     await page.locator('.route-pip').click();
     const pop = page.getByRole('menu', { name: 'Who gets your message' });
-    await pop.getByText('Kept for eagent: status, settings, questions.').waitFor();
+    await pop.getByText('Ask eagent about status or settings.').waitFor();
     await settle();
     await page.screenshot({ path: `${shots}/${name}-route-pip.png` });
     await pop.getByRole('menuitemradio', { name: /^eagent/ }).click();
