@@ -82,6 +82,43 @@ try {
       await page.waitForFunction(y => !location.hash && Math.abs(window.scrollY - y) < 2, previousY);
       await page.evaluate(() => document.activeViewTransition?.finished);
     }
+    const sample = page.locator('#sample');
+    if (name === 'desktop') {
+      await page.getByRole('link', { name: 'Try inbox' }).click();
+      await page.waitForFunction(() => location.hash === '#sample');
+    } else {
+      // A real key press releases the previous Back restoration.
+      await page.keyboard.press('Tab');
+      await sample.evaluate(el => el.scrollIntoView());
+    }
+    await page.waitForFunction(() => Math.abs(document.querySelector('#sample').getBoundingClientRect().top - 12) < 2);
+    await capture('inbox');
+    const moon = sample.getByRole('button', { name: 'Moonlight' });
+    const sunrise = sample.getByRole('button', { name: 'Sunrise' });
+    await moon.click();
+    assert.equal(await moon.getAttribute('aria-pressed'), 'true');
+    await sample.getByText('All caught up').waitFor();
+    await sample.getByText('I’ll use Moonlight for the next build.').waitFor();
+    await capture('choice');
+    const design = sample.getByRole('radio', { name: /Trail journal/ });
+    await design.press('ArrowDown');
+    await sample.getByRole('progressbar', { name: 'Tests passed' }).waitFor();
+    await sample.getByText('Compare response times').click();
+    await sample.getByText(/Median search time/).waitFor();
+    if (name === 'desktop') await capture('tests');
+    await sample.getByRole('radio', { name: /Release notes/ }).click();
+    await sample.getByText('View session activity').click();
+    await sample.getByText('Checked all 12 links').waitFor();
+    await design.click();
+    assert.equal(await moon.getAttribute('aria-pressed'), 'true');
+    await sunrise.click();
+    assert.equal(await moon.getAttribute('aria-pressed'), 'false');
+    assert.equal(await sunrise.getAttribute('aria-pressed'), 'true');
+    for (const question of await sample.locator('.sample-faq details').all()) {
+      await question.locator('summary').click();
+      await question.locator('p').waitFor();
+      await question.locator('summary').click();
+    }
     const setup = page.locator('#setup');
     const copy = async (root, label) => {
       await root.getByRole('button', { name: 'Copy command for ' + label, exact: true }).click();
@@ -108,9 +145,9 @@ try {
     await examples.evaluate(el => el.scrollIntoView());
     if (name === 'desktop') await capture('examples');
     if (name === 'phone') {
-      for (const w of [320, 360, 370, 415, 516, 700, 760, 960, 1024]) {
+      for (const w of [320, 360, 370, 415, 516, 700, 740, 760, 880, 960, 1024]) {
         await page.setViewportSize({ width: w, height });
-        const overflow = await page.locator('.home-nav, .home-phone, .home-term-body, .setup-command pre, .setup-choice, .home-setup, .home-examples, .setup-choice label').evaluateAll(elements =>
+        const overflow = await page.locator('.sample-inbox label, .sample-options button, .sample-thread, .sample-board, .home-nav, .home-phone, .home-term-body, .setup-command pre, .setup-choice, .home-setup, .home-examples, .setup-choice label').evaluateAll(elements =>
           elements.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className));
         assert.deepEqual(overflow, [], 'layout at ' + w);
       }

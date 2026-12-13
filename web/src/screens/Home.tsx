@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "../components/Common";
 import { Choices, ExampleCommands, INTEGRATIONS, InstallCommands, type Agent } from "../components/AgentSetup";
+import { SampleInbox } from "../components/SampleInbox";
 import { ExplainerVideo } from "../components/ExplainerVideo";
 import { IconCheck, IconRefresh, IconTerminal } from "../components/Icons";
 import { useStore } from "../lib/store";
@@ -8,17 +9,6 @@ import "./home.css";
 
 const SOURCE = "https://github.com/ericflo/finalechat";
 const TITLE = "Finalechat: a remote control for your coding agents";
-
-const FEATURES: [string, string][] = [
-  ["One inbox for every agent", "Each session is a thread. The ones waiting on you sit at the top."],
-  ["Questions you answer with a tap", "The agent asks and waits. You pick an option or type, and its call returns with your answer."],
-  ["A buzz only when it matters", "Ordinary messages arrive quietly. Questions, and messages an agent marks important, notify you."],
-  ["See what it is doing", "A live status line shows the current step and how long it has run. It expires on its own, so a dead agent never looks busy."],
-  ["Reply from wherever you are", "With remote mode on, Claude Code and Antigravity wait for your replies from the phone."],
-  ["Screenshots and files, both ways", "Agents attach what they see. You send photos and files back."],
-  ["The whole session, kept", "Claude Code, Codex and Antigravity can publish a session, every turn and tool call, as a small site beside its thread."],
-  ["Settings from the phone", "A connector on your machine takes commands from a queue, so you can change the default model and effort of Claude Code or Codex. The machine never accepts a connection."],
-];
 
 type Pick = "Ship it" | "Hold";
 const OPTIONS: Pick[] = ["Ship it", "Hold"];
@@ -235,6 +225,7 @@ export function HomeScreen() {
           Finalechat
         </Link>
         <nav className="home-links" aria-label="Site">
+          <Link href="#sample" className="home-plain home-tour">Try inbox</Link>
           <Link href="#setup" className="home-plain home-guide">Set up</Link>
           <Link href="/agents" className="home-plain">
             Agent guide
@@ -288,17 +279,7 @@ export function HomeScreen() {
 
         <ExplainerVideo />
 
-        <section className="home-wrap home-section" aria-labelledby="home-what">
-          <h2 id="home-what">What it does</h2>
-          <ul className="home-grid">
-            {FEATURES.map(([title, text]) => (
-              <li key={title}>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <SampleInbox />
 
         <QuickStart signedIn={signedIn} canRegister={canRegister} />
         <Examples />

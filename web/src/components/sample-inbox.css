@@ -1,0 +1,86 @@
+.sample-board {
+  display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 22px; border-radius: 22px; overflow: hidden;
+  border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--shadow);
+}
+.sample-inbox { padding: 12px; }
+.sample-label { display: flex; align-items: center; gap: 7px; padding: 4px 6px 12px; font-size: 15px; font-weight: 650; }
+.sample-label svg { width: 19px; height: 19px; color: var(--accent); }
+.sample-label span { margin-left: auto; font-size: 12.5px; color: var(--text-2); font-weight: 500; }
+.sample-inbox label {
+  position: relative; display: flex; gap: 10px; align-items: center; cursor: pointer;
+  border: 1px solid transparent; padding: 9px 8px; border-radius: 14px; font-size: 14.5px;
+}
+.sample-inbox .amber { --ink: var(--amber-text); --tint: var(--amber-soft); }
+.sample-inbox .purple { --ink: var(--accent-strong); --tint: var(--accent-soft); }
+.sample-inbox .green { --ink: var(--green-text); --tint: var(--green-soft); }
+.sample-inbox label:hover { background: var(--surface-2); }
+.sample-inbox label:has(:checked) { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.sample-inbox label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sample-inbox input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sample-inbox small { display: block; font-size: 13px; color: var(--text-2); }
+.sample-symbol { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--tint); color: var(--ink); }
+.sample-symbol svg { width: 19px; height: 19px; }
+.sample-state { margin-left: auto; color: var(--ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.sample-thread {
+  min-height: 290px; padding: 20px 16px 16px; background: linear-gradient(150deg,var(--surface-2),var(--accent-soft));
+  border-top: 1px solid var(--border); font-size: 15px;
+}
+.sample-thread h3 { font-size: 14px; }
+.sample-thread h3 span { color: var(--text-2); font-weight: 450; }
+.sample-task { display: flex; gap: 7px; align-items: center; margin-top: 10px; font-size: 16px; font-weight: 600; letter-spacing: -0.012em; }
+.sample-task svg { color: var(--accent); flex: none; width: 18px; height: 18px; }
+.sample-options { margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sample-options button {
+  display: grid; place-items: center; gap: 10px; padding: 14px 4px 11px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--border-strong); font-size: 14px; font-weight: 600;
+}
+.sample-options button:hover { border-color: var(--accent); }
+.sample-options button[aria-pressed=true] { color: var(--accent-strong); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sample-options button span { display: flex; align-items: center; gap: 5px; }
+.sample-options button span svg { width: 15px; height: 15px; }
+.trail-icon { width: 76px; height: 76px; border-radius: 24%; box-shadow: 0 4px 12px #160f4226; transition: transform .2s var(--ease); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sample-options button:hover .trail-icon { transform: translateY(-3px) rotate(-4deg); }
+  .sample-options button + button:hover .trail-icon { transform: translateY(-3px) rotate(4deg); }
+}
+.sample-result { margin-top: 14px; font-size: 14px; color: var(--text-2); text-align: center; }
+.sample-options:has([aria-pressed=true]) + .sample-result { color: var(--green-text); font-weight: 600; }
+.sample-log, .sample-report { margin: 16px 0 10px; padding: 16px 18px; border-radius: 16px; }
+.sample-log { background: var(--code-bg); color: var(--code-text); font-size: 14px; line-height: 1.6; }
+.sample-log code { color: #81e2a6; }
+.sample-log progress { display: block; width: 100%; margin: 6px 0 12px; height: 8px; accent-color: #9086ff; }
+.sample-report { background: var(--surface); border: 1px solid var(--border); }
+.sample-report p, .sample-thread details p { margin-top: 6px; color: var(--text-2); }
+.sample-thread details { font-size: 14px; }
+.sample-thread details summary { cursor: pointer; color: var(--accent-strong); font-weight: 600; padding: 8px 0; }
+.sample-thread ol { margin: 0; padding-left: 20px; color: var(--text-2); }
+.sample-faq { display: grid; margin-top: 20px; gap: 0 32px; }
+.sample-faq details { border-bottom: 1px solid var(--border-strong); font-size: 15px; }
+.sample-faq summary { display: flex; align-items: center; gap: 8px; min-height: 52px; font-weight: 600; cursor: pointer; padding: 10px 0; }
+.sample-faq summary::-webkit-details-marker { display: none; }
+.sample-faq summary svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
+.sample-faq details[open] svg { transform: rotate(90deg); }
+.sample-faq p { padding: 0 4px 16px 24px; color: var(--text-2); line-height: 1.55; }
+@media (max-width: 370px) {
+  .sample-inbox label { padding-inline: 5px; gap: 7px; }
+  .sample-inbox { padding: 9px; }
+  .sample-symbol { width: 30px; height: 32px; }
+  .sample-symbol svg { width: 16px; height: 16px; }
+  .sample-thread { padding-inline: 12px; }
+  .sample-options button { font-size: 13px; }
+}
+@media (min-width: 740px) {
+  .sample-board { grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr); }
+  .sample-label { font-size: 17px; padding-bottom: 16px; }
+  .sample-inbox { align-self: center; padding: clamp(14px, 2.5vw, 32px); }
+  .sample-inbox label { padding: 14px 12px; gap: 12px; font-size: 16px; }
+  .sample-inbox label + label { margin-top: 6px; }
+  .sample-symbol { width: 42px; height: 42px; }
+  .sample-state { font-size: 13px; }
+  .sample-thread { border-top: none; border-left: 1px solid var(--border); padding: clamp(20px, 3vw, 38px); }
+  .sample-task { font-size: 19px; }
+  .sample-thread h3 { font-size: 15px; }
+  .sample-options button { padding-block: 20px 16px; gap: 14px; }
+  .trail-icon { width: 96px; height: 96px; }
+  .sample-faq { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
