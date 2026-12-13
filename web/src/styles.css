@@ -846,20 +846,13 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .proposal-edit small { grid-column: 1 / -1; color: var(--text-3); }
 .settings-control pre, .settings-audit pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; font-size: 12px; }
 .offline-choice { display: flex; align-items: center; gap: 8px; }
-.offline-choice input, .connector-row input[type=checkbox] { width: auto; }
+.offline-choice input { width: auto; }
 .generic-settings { padding: 16px; display: grid; gap: 12px; }
 .settings-field { border-bottom: 1px solid var(--border, #444); padding-bottom: 16px; display: grid; gap: 7px; }
 .settings-field p { font-size: 13px; margin: 0; }
 .settings-field .btn { justify-self: start; }
 .settings-field select, .generic-settings > input { width: 100%; padding: 10px; background: var(--surface, #15171a); color: inherit; border: 1px solid var(--border, #555); border-radius: 8px; }
 .settings-audit { margin: 20px 0; }
-.connector-list { padding: 16px; }
-.connector-list > p, .connector-row p { color: var(--text-3); font-size: 13px; }
-.connector-row { padding: 16px 0; border-top: 1px solid var(--border, #444); display: grid; gap: 8px; }
-.connector-row fieldset { margin: 8px 0; padding: 12px; border: 1px solid var(--border, #555); border-radius: 8px; }
-.connector-row .btn { justify-self: start; }
-.grant-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; padding-top: 12px; font-size: 13px; }
-.grant-options label, .connector-row legend label { display: flex; align-items: center; gap: 8px; }
 
 /* Bulk selection ---------------------------------------------------------- */
 .thread-row.selecting { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }

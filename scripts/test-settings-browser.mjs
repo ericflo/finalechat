@@ -32,9 +32,13 @@ try {
     const config = { user, push_enabled: true, attachments_enabled: true, version: 'main-20261213005544-133544671e06' };
     const grant = { key: 'project', scope: 'project', label: 'Trail journal', classes: ['preference'], operations: ['settings.apply'] };
     const desktop = { id: 'local', name: 'Codex · Workstation', state: 'active', online: true, last_seen_at: now, provider: 'codex', grants: [grant], requested_grants: [grant] };
-    const laptop = { ...desktop, id: 'laptop', name: 'Claude Code · Laptop', state: 'pending', provider: 'claude-code', online: false, expires_at: '2030-01-01T00:00:00Z' };
-    const resource = { id: 'project', label: 'Trail journal', connector_id: desktop.id, descriptor: { actions: [] } };
+    const request = { ...grant, operations: ['settings.apply', 'session.start'], classes: ['preference', 'cost', 'route'] };
+    const laptop = { ...desktop, requested_grants: [request], id: 'laptop', name: 'Claude Code · Laptop', state: 'pending', provider: 'claude-code', online: false, expires_at: new Date(Date.now() + 3600_000).toISOString() };
+    const resource = { id: 'project', label: 'Trail journal', scope: 'project', connector_id: desktop.id, descriptor: { actions: [] } };
     let connectors = [desktop, laptop];
+    const writes = [];
+    let settingsReads = 0;
+    let failOnce = false;
     await page.addInitScript(() => {
       Object.defineProperty(window, 'PushManager', { value: class {} });
       Object.defineProperty(window, 'Notification', { value: { permission: 'default' } });
@@ -46,6 +50,17 @@ try {
       if (!url.pathname.startsWith('/api/') && req.method() === 'GET') return route.continue();
       const p = url.pathname.slice('/api/v1'.length);
       const json = (value, status = 200) => route.fulfill({ status, json: value });
+      if (p === '/connectors/laptop/approve' && req.method() === 'POST') {
+        const { grants } = req.postDataJSON();
+        writes.push({ path: p, grants });
+        connectors = connectors.map(c => c.id === 'laptop' ? { ...laptop, state: 'active', grants } : c);
+        return json({ connector: connectors.find(c => c.id === 'laptop') });
+      }
+      if (p === '/connectors/local' && req.method() === 'DELETE') {
+        writes.push({ path: p });
+        connectors = connectors.filter(c => c.id !== 'local');
+        return json({ ok: true });
+      }
       assert.equal(req.method(), 'GET');
       if (p === '/auth/status') return json({ ...config, authenticated: true, signup: 'open' });
       if (p === '/me') return json({ ...config, counts: { pending_questions: 0, unread_threads: 0 },
@@ -57,7 +72,14 @@ try {
         { id: 'two', endpoint: 'local-demo-2', user_agent: 'Windows', created_at: now, last_success_at: null, failure_count: 2 },
       ] });
       if (p === '/connectors') return json({ connectors });
-      if (p === '/connectors/local') return json({ connector: desktop, online: true, resources: [resource] });
+      if (p.startsWith('/connectors/')) {
+        settingsReads++;
+        if (failOnce) {
+          failOnce = false;
+          return json({ error: { message: 'Temporary error' } }, 503);
+        }
+        return json({ connector: desktop, online: true, resources: [resource] });
+      }
       return json({ tokens: [], threads: [], questions: [], sessions: [], resources: [], connectors: [], artifacts: [] });
     });
     const capture = async state => {
@@ -82,11 +104,44 @@ try {
     assert.equal(await page.locator('.connector-row').count(), 1);
     await page.locator('#connector-laptop summary').click();
     await checkWidth();
+    await capture('review');
+    await page.locator('#connector-laptop summary').click();
     await page.getByRole('link', { name: 'View all connections →' }).click();
     await page.locator('#connector-local').waitFor();
     await page.getByRole('link', { name: 'Trail journal' }).waitFor();
     await checkWidth();
     await capture('agents');
+    await page.locator('#connector-local summary').click();
+    const disconnect = page.locator('#connector-local').getByRole('button', { name: 'Disconnect' });
+    await disconnect.click();
+    const confirm = page.getByRole('dialog', { name: /Disconnect.*Workstation/ });
+    await confirm.waitFor();
+    await capture('disconnect');
+    await page.keyboard.press('Escape');
+    await confirm.waitFor({ state: 'hidden' });
+    assert.deepEqual(writes, [], 'cancelling leaves the connection intact');
+    await disconnect.click();
+    await confirm.getByRole('button', { name: 'Disconnect' }).click();
+    await page.locator('#connector-local').waitFor({ state: 'hidden' });
+    assert.deepEqual(writes, [{ path: '/connectors/local' }]);
+    const review = page.locator('#connector-laptop');
+    await review.locator('summary').click();
+    const check = label => review.getByRole('checkbox', { name: label, exact: true });
+    const approve = review.getByRole('button', { name: 'Connect selected settings' });
+    await check('Start sessions').uncheck();
+    await check('Paid provider calls').uncheck();
+    await check('Routing').uncheck();
+    await check('Apply settings').uncheck();
+    assert.ok(await approve.isDisabled());
+    await check('Apply settings').check();
+    await check('Trail journal').uncheck();
+    assert.ok(await approve.isDisabled());
+    await check('Trail journal').check();
+    assert.ok(!(await check('Paid provider calls').isChecked()));
+    await approve.click();
+    await review.getByText('Offline', { exact: true }).waitFor();
+    assert.deepEqual(writes[1], { path: '/connectors/laptop/approve', grants: [grant] });
+    connectors = [desktop, laptop];
     await page.getByRole('link', { name: /Connect an agent/ }).click();
     await page.locator('#token-name').waitFor();
     await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -120,6 +175,29 @@ try {
     await page.reload();
     await page.getByText(/connection is no longer available/).waitFor();
     assert.equal(await page.locator('.connector-row').count(), 0, 'do not offer the wrong machine');
+    connectors = [desktop, ...Array.from({length: 8}, (_, index) => ({ ...desktop, name: 'Host ' + index, id: 'host-' + index }))];
+    const baseline = settingsReads;
+    await page.goto(base + '/settings?section=agents');
+    await page.locator('#connector-host-7').waitFor();
+    assert.equal(settingsReads, baseline, 'large lists defer settings payloads');
+    const search = page.getByRole('searchbox', { name: 'Find agent or project' });
+    await search.fill('host 7');
+    assert.equal(await page.locator('.connector-row:visible').count(), 1);
+    await search.fill('no such agent');
+    await page.getByText('No matching connections.').waitFor();
+    await search.press('Escape');
+    assert.equal(await page.locator('.connector-row:visible').count(), 9);
+    await search.fill('workstation');
+    await page.evaluate(() => scrollTo(0, 0));
+    assert.equal(await page.locator('#connector-local .avatar').innerText(), 'CW');
+    await capture('search');
+    failOnce = true;
+    const workstation = page.locator('#connector-local');
+    await workstation.getByRole('button', { name: 'Show settings' }).click();
+    await workstation.getByRole('button', { name: 'Retry' }).click();
+    await workstation.getByRole('link', { name: 'Trail journal' }).waitFor();
+    assert.equal(settingsReads - baseline, 2, 'only the expanded machine is loaded and retried');
+    assert.equal(writes.length, 2);
     await page.close();
   }
   assert.deepEqual(errors, []);

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "../components/Common";
 import { GenericSettingsForm, SettingsControls, useSettingsResource } from "../components/IntegrationSettings";
-import { serverNow } from "../lib/time";
-import { listedOnline } from "../lib/starters";
+import { IconClose, IconSearch } from "../components/Icons";
+import { ConnectorRow } from "../components/ConnectorRow";
 import { TopBar } from "../components/TopBar";
-import { controlAPI, scopeLabel, type Connector, type Grant, type SettingsProposal, type SettingsResource } from "../lib/artifacts";
+import { controlAPI, providerName, type Connector, type SettingsProposal } from "../lib/artifacts";
 
 export function ConnectorsCard({ target }: { target?: string | null }) {
   const [connectors, setConnectors] = useState<Connector[] | null>(null);
   const [error, setError] = useState("");
   const request = useRef(0);
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const refresh = useCallback(async () => {
     const id = ++request.current;
     try {
@@ -37,6 +39,14 @@ export function ConnectorsCard({ target }: { target?: string | null }) {
   // different machine when that request is expired or no longer available.
   const matches = target ? connectors?.filter(c => c.id === target) : connectors;
   const pending = target && matches?.[0]?.state === "pending";
+  const compact = !target && ((matches?.length ?? 0) > 4 || !!query);
+  const term = compact ? query.trim().toLowerCase() : "";
+  const visible = new Set(matches?.filter(c => {
+    if (!term) return true;
+    const grants = c.state === "pending" ? c.requested_grants : c.grants;
+    return [c.name, providerName(c.provider), c.provider, ...grants.map(g => g.label)]
+      .some(label => label.toLowerCase().includes(term));
+  }).map(c => c.id));
   return (
     <>
       <h2 className="section-title">{target ? pending ? "Pairing request" : "Agent connection" : "Connected agents"}</h2>
@@ -47,27 +57,27 @@ export function ConnectorsCard({ target }: { target?: string | null }) {
           <p>{target ? "This connection is no longer available. Check that you’re signed in to the right account." : "No agents connected yet."}</p>
         )}
         {!target && !!matches?.length && <p>Open Settings in a conversation to change your agent’s models and behavior.</p>}
-        {matches?.map(c => <ConnectorRow key={c.id} connector={c} refresh={refresh} />)}
+        {compact && (
+          <div className="search">
+            <IconSearch aria-hidden />
+            <input type="search" ref={search} value={query} aria-label="Find agent or project" placeholder="Find agent or project"
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) setQuery(""); }} />
+            {query && <button type="button" aria-label="Clear agent search" onClick={() => {
+              setQuery("");
+              search.current?.focus();
+            }}><IconClose aria-hidden /></button>}
+          </div>
+        )}
+        {term && <p role="status">{visible.size ? `${visible.size} of ${matches?.length} connections` : "No matching connections."}</p>}
+        {/* Keep draft access selections when the list is filtered. */}
+        {matches?.map(c => (
+          <ConnectorRow key={c.id + c.state} connector={c} refresh={refresh} compact={compact} hidden={!visible.has(c.id)} />
+        ))}
         {target && <Link className="connections-link" href="/settings?section=agents">View all connections →</Link>}
       </div>
     </>
   );
-}
-
-function ConnectorRow({ connector: c, refresh }: { connector: Connector; refresh: () => Promise<void> }) {
-  const [grants, setGrants] = useState<Grant[]>(structuredClone(c.requested_grants));
-  const [resources, setResources] = useState<SettingsResource[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const online = listedOnline(c);
-  const expired = c.state === "pending" && serverNow() >= Date.parse(c.expires_at);
-  useEffect(() => { let alive = true; if (c.state === "active") void controlAPI.connector(c.id).then((r) => { if (alive) setResources(r.resources); }).catch(() => {}); return () => { alive = false; }; }, [c.id, c.state, c.last_seen_at]);
-  const update = (key: string, prop: "operations" | "classes", value: string, enabled: boolean) => setGrants((gs) => gs.map((g) => g.key === key ? { ...g, [prop]: enabled ? [...g[prop], value] : g[prop].filter((x) => x !== value) } : g));
-  const act = async (fn: () => Promise<unknown>) => { setBusy(true); setError(""); try { await fn(); await refresh(); } catch (e) { setError(e instanceof Error ? e.message : "Could not update connector."); } finally { setBusy(false); } };
-  return <article className="connector-row" id={`connector-${c.id}`}><strong>{c.name}</strong><p>{expired ? "Pairing expired. Start pairing again on your computer." : c.state === "pending" ? "Waiting for the integration to reconnect" : online ? "Connected" : "Offline"}</p>
-    {expired ? null : c.state === "pending" ? <><details><summary>Manual connection options for older integrations</summary>{c.requested_grants.map((g) => { const selected = grants.find((x) => x.key === g.key); return <fieldset key={g.key}><legend><label><input type="checkbox" checked={!!selected} onChange={(e) => setGrants((gs) => e.target.checked ? [...gs, structuredClone(g)] : gs.filter((x) => x.key !== g.key))} />{g.label} · {scopeLabel[g.scope]}</label></legend><small>Resource: {g.key}</small>{selected && <div className="grant-options">{g.operations.map((op) => <label key={op}><input type="checkbox" checked={selected.operations.includes(op)} onChange={(e) => update(g.key, "operations", op, e.target.checked)} />{op}</label>)}{g.classes.map((cl) => <label key={cl}><input type="checkbox" checked={selected.classes.includes(cl)} onChange={(e) => update(g.key, "classes", cl, e.target.checked)} />{cl === "cost" ? "Paid provider calls" : cl === "executable" ? "Executable hooks / plugins" : cl === "permissions" ? "Permissions / sandbox" : cl === "credential_reference" ? "Credential references" : "Ordinary preferences"}</label>)}</div>}</fieldset>; })}<button className="btn primary" disabled={busy || !grants.length || grants.some((g) => !g.operations.length) || expired} onClick={() => void act(() => controlAPI.approve(c.id, grants))}>Connect selected settings</button></details></> : <>{c.grants.map((g) => <p key={g.key}>{g.label} · {scopeLabel[g.scope]}</p>)}{resources.map((r) => <Link className="btn small" key={r.id} href={`/settings/resources/${r.id}`}>{r.label}</Link>)}</>}
-    <button className="btn small" disabled={busy} onClick={() => void act(() => controlAPI.revoke(c.id))}>{c.state === "pending" ? "Reject pairing" : "Disconnect"}</button>{error && <p role="alert" className="artifact-error">{error}</p>}
-  </article>;
 }
 
 export function ResourceSettingsScreen({ id, backTo = "/settings" }: { id: string; backTo?: string }) {

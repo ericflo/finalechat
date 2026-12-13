@@ -26,15 +26,7 @@
 .settings-content .setting.link:first-child { border-radius: 12px 12px 0 0; }
 .settings-content .setting.link:last-child { border-radius: 0 0 12px 12px; }
 .settings-content .setting.link .chev { height: 19px; width: 19px; }
-.settings-content .device-row:first-child, .settings-content .connector-row:first-child { border-top: 0; }
-.settings-content .connector-row:first-child { padding-top: 0; }
-.settings-content .connector-row { grid-template-columns: minmax(0, 1fr); }
-.settings-content .connector-row .btn { max-width: 100%; white-space: normal; text-align: left; padding-block: 6px; }
-.settings-content .connector-row fieldset { min-inline-size: 0; }
-.settings-content .connector-row legend { max-width: 100%; }
-.settings-content .connector-list > p { color: var(--text-2); font-size: 14px; }
-.settings-content .connector-list > p + article { margin-top: 12px; }
-.settings-content .connector-list > article:last-child { padding-bottom: 0; }
+.settings-content .device-row:first-child { border-top: 0; }
 .settings-content .btn.small { min-height: 40px; }
 .connections-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-strong); font-size: 14px; font-weight: 600; }
 .account-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 4px 22px; }

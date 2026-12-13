@@ -1,0 +1,55 @@
+.connector-list { padding: 16px; container-type: inline-size; }
+.connector-list > p, .connector-row p { color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.connector-list .search { margin: 12px 0; background: var(--surface-2); }
+.connector-row[hidden] { display: none; }
+.connector-list > p + article { margin-top: 14px; }
+.connector-row {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere;
+  border-top: 1px solid var(--border); padding: 20px 0;
+}
+.connector-row:first-child { padding-top: 0; border-top: 0; }
+.connector-row:last-child { padding-bottom: 0; }
+.connection-heading { display: flex; gap: 12px; align-items: center; }
+.connection-heading > div:not(.avatar) { min-width: 0; }
+.connection-heading .avatar { height: 40px; width: 40px; border-radius: 12px; font-size: 14px; }
+.connection-heading h3 { font-size: 16px; line-height: 1.32; }
+.connection-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--text-2); font-size: 13px; margin-top: 3px; }
+.connection-state { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
+.connection-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.connection-state.online { color: var(--green-text); }
+.connection-state.pending { color: var(--amber-text); }
+.connection-resources { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.connection-resource {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) 18px; align-items: center; gap: 10px;
+  font-size: 14px; font-weight: 600; background: var(--surface-2); border-radius: 12px;
+  min-height: 48px; padding: 10px 12px; color: var(--text);
+}
+.connection-resource:hover { background: var(--accent-soft); text-decoration: none; }
+.connection-resource > svg { width: 20px; height: 20px; color: var(--accent); }
+.connection-resource > svg:last-child { width: 18px; color: var(--text-3); }
+.connection-resource small { display: block; font-weight: 400; font-size: 13px; color: var(--text-2); margin-top: 1px; }
+.connector-row .btn { max-width: 100%; white-space: normal; justify-self: start; padding-block: 6px; }
+.connection-access summary { color: var(--text-2); cursor: pointer; font-size: 14px; font-weight: 600; padding: 10px 0; }
+.connection-access summary:hover, .connection-access[open] summary { color: var(--accent-strong); }
+.connection-access:not([open]) { margin-block: -6px; }
+.connection-access .connection-remove { margin-top: 12px; }
+.connection-grant { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 14px; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; }
+.connection-grant + .connection-grant { margin-top: 8px; }
+.connection-grant code { color: var(--text-2); }
+.connection-grant p { font-size: 13px; }
+.pairing-options { padding-inline: 14px; border-radius: 12px; background: var(--surface-2); }
+.pairing-options summary { color: var(--accent-strong); padding-block: 13px; }
+.pairing-options[open] { padding-bottom: 14px; }
+.pairing-options fieldset { min-inline-size: 0; margin: 12px 0; padding: 0 12px 12px; border: 1px solid var(--border-strong); border-radius: 10px; }
+.pairing-options fieldset > p { font-size: 13px; }
+.pairing-options legend { max-width: 100%; font-size: 15px; font-weight: 600; }
+.pairing-options label { display: flex; align-items: center; gap: 9px; min-height: 40px; cursor: pointer; }
+.pairing-options input[type="checkbox"] { width: 19px; height: 19px; flex: none; margin: 0; accent-color: var(--accent); }
+.pairing-options p[role="status"] { color: var(--amber-text); margin-bottom: 12px; }
+.grant-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); column-gap: 10px; font-size: 14px; }
+.grant-options h4 { grid-column: 1 / -1; color: var(--text-2); font-size: 13px; margin-top: 12px; }
+@container (min-width: 500px) {
+  .connection-resources, .connection-access { margin-left: 52px; }
+  .connector-row > .connection-remove { margin-left: 52px; }
+  .connection-resource > span { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+}

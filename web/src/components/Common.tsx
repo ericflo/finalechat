@@ -161,7 +161,7 @@ export function Avatar({ name, small }: { name: string; small?: boolean }) {
   for (const ch of label.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const hue = hues[h % hues.length] as number;
   const initials = label
-    .split(/[\s\-_/:.]+/)
+    .split(/[\s\-_/:.·]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? "")
