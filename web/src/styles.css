@@ -2,8 +2,8 @@
    to be installed to a phone's home screen, so everything respects safe
    areas and avoids layout that breaks under a soft keyboard. */
 
-:root {
-  color-scheme: light dark;
+:root, .theme-preview.light {
+  color-scheme: light;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
@@ -45,36 +45,40 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Keep the launch background in sync while the app loads. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111114;
-    --surface: #1a1a1f;
-    --surface-2: #202026;
-    --elevated: #24242b;
-    --text: #f2f2f5;
-    --text-2: #a7a7b3;
-    --text-3: #8f8f9b;
-    --border: rgba(255, 255, 255, 0.09);
-    --border-strong: rgba(255, 255, 255, 0.16);
-    --accent: #8b83ff;
-    --accent-strong: #9d96ff;
-    --accent-soft: rgba(139, 131, 255, 0.16);
-    --accent-text: #0f0f1a;
-    --amber: #ffb84d;
-    --amber-text: #ffc36a;
-    --amber-soft: rgba(255, 184, 77, 0.14);
-    --green: #4cc27a;
-    --green-text: #5fd08b;
-    --green-soft: rgba(76, 194, 122, 0.14);
-    --red: #ff6b6b;
-    --red-soft: rgba(255, 107, 107, 0.14);
-    --bubble-user: #5b52e8;
-    --bubble-user-text: #ffffff;
-    --code-bg: #0e0e12;
-    --code-text: #e8e8ef;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
-    --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
-  }
+  :root:not([data-theme]) { --bg: #111114; color-scheme: dark; }
+}
+
+:root[data-theme="dark"], .theme-preview.dark {
+  color-scheme: dark;
+  --bg: #111114;
+  --surface: #1a1a1f;
+  --surface-2: #202026;
+  --elevated: #24242b;
+  --text: #f2f2f5;
+  --text-2: #a7a7b3;
+  --text-3: #8f8f9b;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --accent: #8b83ff;
+  --accent-strong: #9d96ff;
+  --accent-soft: rgba(139, 131, 255, 0.16);
+  --accent-text: #0f0f1a;
+  --amber: #ffb84d;
+  --amber-text: #ffc36a;
+  --amber-soft: rgba(255, 184, 77, 0.14);
+  --green: #4cc27a;
+  --green-text: #5fd08b;
+  --green-soft: rgba(76, 194, 122, 0.14);
+  --red: #ff6b6b;
+  --red-soft: rgba(255, 107, 107, 0.14);
+  --bubble-user: #5b52e8;
+  --bubble-user-text: #ffffff;
+  --code-bg: #0e0e12;
+  --code-text: #e8e8ef;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
 }
 
 * { box-sizing: border-box; }

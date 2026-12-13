@@ -1,5 +1,6 @@
 // Test-only entrypoint. Production Vite builds do not include this directory.
 import "../src/styles.css";
+import "../src/lib/appearance";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GenericSettingsForm, SettingsControls } from "../src/components/IntegrationSettings";

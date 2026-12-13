@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
 import { IconBell, IconBook, IconChevron, IconInbox, IconLogout, IconPhone, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
+import { AppearancePicker } from "../components/AppearancePicker";
 import { TopBar } from "../components/TopBar";
 import { currentPushEndpoint, getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
 import { navigate } from "../lib/router";
@@ -200,6 +201,7 @@ function GeneralSettings() {
 
   return (
     <>
+      <AppearancePicker />
       <h2 className="section-title">Notifications</h2>
       <div className="card settings-list">
         <div className="setting">

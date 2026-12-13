@@ -78,12 +78,18 @@ try {
       .map(el => new URL(el.href || el.src).pathname));
     for (const path of [...required, '/manifest.webmanifest', '/icons/icon-192.png']) assert.ok(saved.includes(path), 'missing ' + path);
     assert.ok(!saved.some(path => path.startsWith('/api/')), 'account data must not enter the shell cache');
+    // An installed app should also restore this device’s theme before
+    // displaying a snapshot, even without a network response.
+    await page.evaluate(() => localStorage.setItem('fc.appearance', 'dark'));
     offline = true;
     await page.context().setOffline(true);
     await page.reload();
     await item.first().waitFor();
     await page.getByRole('button', { name: 'Showing saved inbox Retry' }).waitFor();
     assert.equal(await page.locator('.inbox-welcome, .inbox-tip').count(), 0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(17, 17, 20)');
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')]
+      .every(el => el.content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())));
     await capture('offline');
     assert.equal(await inbox.evaluate(el => getComputedStyle(el).display), 'flex');
     assert.ok(await inbox.locator('.topbar-title img').evaluate(img => img.naturalWidth > 0));

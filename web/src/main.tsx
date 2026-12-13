@@ -1,6 +1,7 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import "./lib/appearance";
 import { ErrorBoundary, ToastHost } from "./components/Common";
 import { parseInboxView } from "./lib/inbox";
 import { isStandalone } from "./lib/push";
