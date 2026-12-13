@@ -1,0 +1,18 @@
+/* Leave horizontal overflow to the code and table readers. */
+.msg.agent .body:not(:has(pre, table)), .msg.agent .body p { touch-action: pan-y pinch-zoom; }
+.swipe-reply {
+  position: fixed; z-index: 1; pointer-events: none; display: grid; place-items: center;
+  width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; opacity: 0;
+  background: var(--surface); color: var(--accent-strong); box-shadow: var(--shadow);
+}
+.swipe-reply svg { width: 20px; height: 20px; }
+.swipe-reply.dragging { opacity: var(--progress); }
+.swipe-reply.ready { background: var(--accent); color: var(--accent-text); }
+.msg.agent > .reply-dragging { translate: var(--reply-offset); }
+@media (prefers-reduced-motion: reduce) {
+  .swipe-reply, .msg.agent > :is(.bubble, .report-card) { transition-property: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .swipe-reply { scale: var(--progress, 0); transition: opacity .12s; }
+  .msg.agent > :is(.bubble, .report-card):not(.reply-dragging) { transition: translate .18s cubic-bezier(.18,.86,.32,1.14); }
+}

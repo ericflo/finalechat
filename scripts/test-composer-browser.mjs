@@ -88,6 +88,64 @@ try {
     const quote = page.locator('#quoted-text');
     const remove = page.getByRole('button', { name: 'Remove quote' });
     assert.equal(await page.locator('#message-b .message-action.labeled').count(), 0);
+    const body = page.locator('#message-c .body p').last();
+    const pointer = (type, x, y = 200, extra = {}) => body.dispatchEvent(type, {
+      pointerType: name === 'desktop' ? 'mouse' : 'touch', pointerId: 1, isPrimary: true, clientX: x, clientY: y, ...extra,
+    });
+    // A swipe must start horizontally, away from navigation edges, and
+    // stay committed through release. Native cancel and pinch abort it.
+    for (const [x, dx, dy, end] of [[8, 90, 0], [72, 15, 60], [72, -25, 0], [72, 80, 0, 'cancel'], [72, 80, 0, 'pinch'], [72, 80, 0, 'reverse']]) {
+      await pointer('pointerdown', x);
+      await pointer('pointermove', x + dx, 200 + dy);
+      if (end === 'pinch') await pointer('pointerdown', 160, 240, { pointerId: 2, isPrimary: false });
+      if (end === 'reverse') await pointer('pointermove', x + 20);
+      await pointer(end === 'cancel' ? 'pointercancel' : 'pointerup', x + (end === 'reverse' ? 20 : 100));
+      assert.equal(await quote.count(), 0);
+      assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
+    }
+    if (name === 'desktop') {
+      await pointer('pointerdown', 80);
+      await pointer('pointermove', 180);
+      await pointer('pointerup', 180);
+      assert.equal(await quote.count(), 0, 'mouse text selection must still work');
+    } else {
+      await page.emulateMedia({ colorScheme: name === 'tablet' ? 'dark' : 'light', reducedMotion: name === 'tablet' ? 'reduce' : 'no-preference' });
+      await body.evaluate(el => window.getSelection().selectAllChildren(el));
+      await pointer('pointerdown', 80);
+      await pointer('pointermove', 180);
+      await pointer('pointerup', 180);
+      assert.equal(await quote.count(), 0, 'a text selection takes precedence');
+      await page.evaluate(() => window.getSelection().removeAllRanges());
+      await input.fill('Try it on staging');
+      await input.blur();
+      await body.scrollIntoViewIfNeeded();
+      const rect = await body.boundingBox();
+      const y = Math.round(rect.y + rect.height / 2);
+      // Chromium can also run a full browser touch sequence, including
+      // implicit pointer capture and the browser's scroll arbitration.
+      const cdp = engine === 'chromium' && await page.context().newCDPSession(page);
+      const touch = async (type, x) => cdp ? cdp.send('Input.dispatchTouchEvent', {
+        type: { pointerdown: 'touchStart', pointermove: 'touchMove', pointerup: 'touchEnd' }[type],
+        touchPoints: type === 'pointerup' ? [] : [{ x, y }],
+      }) : pointer(type, x, y);
+      await touch('pointerdown', 80);
+      for (const x of [98, 120, 150, 162]) await touch('pointermove', x);
+      await page.locator('.swipe-reply.ready').waitFor();
+      const bounds = await page.locator('#message-c .bubble').boundingBox();
+      assert.ok(bounds.x + bounds.width <= width, 'swiping should never clip message text');
+      await page.screenshot({ path: path.join(shots, name + '-swipe.png'), animations: 'disabled' });
+      await touch('pointerup', 162);
+      await quote.waitFor();
+      if (name === 'tablet') assert.equal(await body.evaluate(el => el.closest('.bubble').getAnimations().length), 0);
+      assert.equal(await quote.innerText(), 'All 42 tests passed.');
+      assert.equal(await input.inputValue(), 'Try it on staging');
+      assert.ok(await input.evaluate(el => document.activeElement === el));
+      assert.equal(sent.length, 0);
+      await page.screenshot({ path: path.join(shots, name + '-swipe-draft.png'), animations: 'disabled' });
+      await remove.click();
+      await input.fill('');
+      await page.emulateMedia({ reducedMotion: null });
+    }
     await reply('c').click();
     assert.equal(await quote.innerText(), 'All 42 tests passed.');
     assert.equal(await input.inputValue(), '');

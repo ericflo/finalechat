@@ -33,6 +33,7 @@ import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
 import { ThreadQuestions } from "../components/ThreadQuestions";
 import { ThreadJump } from "../components/ThreadJump";
+import { SwipeReply } from "../components/SwipeReply";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
 
 const itemKey = (it: Item) => (it.kind === "message" ? it.m.id : it.q.id);
@@ -497,6 +498,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
         {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
         <div ref={bottomRef} />
       </div>
+      <SwipeReply key={`swipe-${id}`} list={listRef} />
       {!finding && loaded && items.length > 0 && (
         <ThreadJump list={listRef} atBottom={atBottom} unseen={unseenCount} onLatest={() => {
           scrollToBottom(matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
@@ -799,6 +801,7 @@ function ReplyButton({ onReply, fallback, label }: { onReply: (quote: string) =>
     <button
       type="button"
       className="message-action labeled"
+      data-reply
       aria-label={label}
       title="Reply to the message or selected text"
       onMouseDown={(e) => e.preventDefault()}
