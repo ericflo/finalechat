@@ -1003,14 +1003,68 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .start-options > p { font-size: 13px; color: var(--text-3); margin-bottom: 12px; }
 .start-options .settings-field { margin-bottom: 14px; }
 
-/* New session: a short form (who does the work, what it runs with, where),
-   then what is already running. Only the message box sits at the bottom. */
-.draft { flex: 1; width: 100%; max-width: 560px; margin: 0 auto; padding: 16px 16px 28px; display: flex; flex-direction: column; gap: 24px; }
+/* Keep the first message in reach while scrolling through a long list of
+   recent or running sessions. On wider screens it sits beside the options. */
+.draft-page, .draft-page .topbar-inner { max-width: 1060px; }
+.draft-workspace {
+  flex: 1; width: 100%; max-width: 590px; margin-inline: auto;
+  display: flex; flex-direction: column; gap: 16px; padding: 16px 14px calc(12px + var(--sab));
+}
+.draft { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.draft-page .setup-row .k { max-width: 45%; overflow-wrap: anywhere; }
+.draft-page .setup-row .v.mono { overflow-wrap: anywhere; white-space: normal; }
+.draft-page .recent-chip { min-height: 40px; }
+.draft-page .agent-picker, .draft-page .setup-list { box-shadow: 0 2px 5px #17152f08; }
+.first-message {
+  min-width: 0; position: sticky; bottom: calc(8px + var(--sab)); z-index: 10; padding: 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border-radius: 18px;
+  box-shadow: 0 4px 22px #17152f14, 0 0 0 8px color-mix(in srgb, var(--bg) 93%, transparent);
+}
+.first-heading, .first-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.first-heading { font-size: 14px; font-weight: 650; }
+.first-heading label span { color: var(--text-2); font-weight: 400; font-size: 13px; }
+.first-heading > span { color: var(--accent-strong); font-size: 12px; }
+.first-message textarea {
+  min-width: 0; width: 100%; border: 1px solid var(--border-strong); background: var(--surface-2); padding: 11px 12px;
+  border-radius: 12px; resize: none; line-height: 1.45; min-height: 82px; max-height: min(30dvh, 200px); outline: none;
+}
+.first-message textarea:focus { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.first-message .draft-note { margin: 0; color: var(--text-2); }
+.first-target { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.first-target b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.first-target svg { width: 16px; height: 16px; flex: none; }
+.first-actions .btn { flex: none; max-width: 76%; padding-inline: 14px; }
+.first-actions .btn span { overflow: hidden; text-overflow: ellipsis; }
+.first-actions .btn svg { flex: none; }
+.first-shortcut { display: none; font-size: 12.5px; color: var(--text-3); text-align: right; }
+@media (min-width: 780px) {
+  .draft-workspace {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px;
+    align-items: start; max-width: none; padding: 26px 18px;
+  }
+  .draft { gap: 22px; }
+  .first-message { bottom: auto; top: calc(var(--topbar-h) + 26px); padding: 22px; gap: 16px; box-shadow: var(--shadow); }
+  .first-heading { font-size: 19px; letter-spacing: -0.02em; }
+  .first-heading label span { font-size: 14px; letter-spacing: normal; }
+  .first-message textarea { min-height: 176px; max-height: 45dvh; padding: 14px; }
+  .first-actions .btn { min-height: 46px; padding-inline: 18px; }
+}
+@media (min-width: 780px) and (hover: hover) and (pointer: fine) {
+  .first-shortcut { display: block; margin-top: -6px; }
+}
+@media (max-height: 540px) {
+  .first-message { padding: 10px; gap: 8px; position: static; }
+  .first-message textarea { min-height: 68px; max-height: 38dvh; }
+  .first-shortcut { display: none; }
+}
 .draft .empty { padding: 28px 12px; }
 .draft-label { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-3); }
 .draft-label .n { padding: 0 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 11.5px; letter-spacing: 0; line-height: 18px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .draft-note { margin: 8px 4px 0; font-size: 13px; line-height: 1.45; color: var(--text-3); }
 .draft-warn { margin: 0; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--amber-soft); color: var(--amber-text); font-size: 14px; line-height: 1.4; }
+.draft-warn.offline { display: flex; align-items: center; gap: 10px; }
+.draft-warn.offline .btn { background: var(--surface); color: var(--amber-text); min-height: 40px; }
+.draft .empty .btn { margin: 12px 4px 0; }
 .draft-warn.error { background: var(--red-soft); color: var(--red); }
 
 /* Who does the work: one control, one choice filled in. */

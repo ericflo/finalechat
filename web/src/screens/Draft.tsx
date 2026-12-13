@@ -7,7 +7,10 @@ import { ResourceSettingsSheet } from "../components/ThreadSettings";
 import { SettingsForm, formSummary, startModel, startParameters, type FormModel } from "../components/SettingsForm";
 import { TopBar } from "../components/TopBar";
 import { navigate } from "../lib/router";
-import { STARTER_KEY } from "../lib/sessionStarters";
+import { useStore } from "../lib/store";
+import { readStartDraft, saveStartDraft } from "../lib/startDraft";
+import { useGrowingTextarea } from "../lib/useGrowingTextarea";
+import { STARTER_KEY, sessionStarters } from "../lib/sessionStarters";
 import { pickDefaultStarter, pickableStarters, starterDisplayName } from "../lib/starters";
 
 const home = (p: string) => p.replace(/^\/(?:home|Users)\/[^/]+/, "~");
@@ -69,18 +72,19 @@ function rememberRecent(key: string, r: RecentRelay) {
   }
 }
 
-/** A new session before it exists. The page is a short form: who does the
- * work (an agent the integration starts and relays to, or, when the
- * integration offers it, the integration itself), what it runs with, and
- * the folder it starts in; under it, what is already running on that
- * machine, so the user can go there instead. The message box at the
- * bottom is all that stays in reach of the thumb, and the first message is
- * what starts the session, born with everything already chosen. Nothing is
- * created until then. */
+/** A first message stays with its selected host. A deliberate host switch
+ * carries the message along. Nothing is started until the user presses Start. */
 export function DraftSessionScreen({ resourceId }: { resourceId: string | null }) {
-  const { starters, loaded } = useSessionStarters(resourceId);
+  const owner = useStore(s => s.user ? s.user.id : "");
+  const [draft, setDraft] = useState(() => {
+    const saved = readStartDraft(owner);
+    return resourceId && saved?.resourceId !== resourceId ? null : saved;
+  });
+  const [restored, setRestored] = useState(!!draft);
+  const wanted = resourceId ?? draft?.resourceId;
+  const { starters, loaded } = useSessionStarters(wanted);
   const [rememberedStarter, setRememberedStarter] = useState<string | null>(() => readStorage(STARTER_KEY));
-  const starter = resourceId ? starters.find((s) => s.resource.id === resourceId) : pickDefaultStarter(starters, rememberedStarter);
+  const starter = wanted ? starters.find((s) => s.resource.id === wanted) : pickDefaultStarter(starters, rememberedStarter);
   const activeId = starter?.resource.id ?? "";
   const pickable = useMemo(() => pickableStarters(starters, starter?.resource.id ?? null), [starters, starter?.resource.id]);
   const choices = useMemo(() => (starter ? directoryChoices(starter.resource) : null), [starter]);
@@ -90,12 +94,17 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
   const [pickingStarter, setPickingStarter] = useState(false);
   const [picking, setPicking] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [text, setText] = useState("");
+  const text = draft?.text ?? "";
+  const updateText = (value: string, target = activeId) => {
+    const next = value ? { text: value, resourceId: target, owner } : null;
+    setDraft(next);
+    setRestored(false);
+    saveStartDraft(next);
+  };
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cancelled = useRef(false);
-  const ref = useRef<HTMLTextAreaElement>(null);
   // Who does the work: a relay profile's name, or "" for the integration
   // itself when its session.start accepts no relay. The last choice is
   // remembered per connector.
@@ -146,7 +155,7 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
   const summary = form ? formSummary(form) : [];
   // A relayed agent may start with nothing to do yet; without one the
   // integration needs a task.
-  const ready = !!text.trim() || !!relay;
+  const ready = !!starter?.online && (!!text.trim() || !!relay);
   // Set again on mount: StrictMode's dev remount would otherwise leave it true.
   useEffect(() => {
     cancelled.current = false;
@@ -154,12 +163,6 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
       cancelled.current = true;
     };
   }, []);
-  // With a keyboard the message is the next thing to type. On a phone the
-  // form comes first, and focus would only raise the keyboard over it.
-  useEffect(() => {
-    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) ref.current?.focus();
-  }, [loaded]);
-
   const dir = cwd ?? choices?.root ?? "";
   const choose = (path: string) => {
     setCwdByKey({ key, value: path });
@@ -167,6 +170,7 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
     writeStorage(key, path);
   };
   const chooseStarter = (s: SessionStarter) => {
+    if (text) updateText(text, s.resource.id);
     setRememberedStarter(s.resource.id);
     writeStorage(STARTER_KEY, s.resource.id);
     setPickingStarter(false);
@@ -182,12 +186,20 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
     setBusy(true);
     setError(null);
     writeStorage(STARTER_KEY, starter.resource.id);
+    // Once submitted it may run even if the user leaves during startup.
+    // Only offer the text again after a failure on this screen.
+    if (draft) saveStartDraft(null);
+    let started = false;
     try {
-      const threadId = await startSession(starter, text, dir || null, relay, form ? startParameters(form) : {}, setStatus, () => cancelled.current);
+      const threadId = await startSession(starter, text, dir || null, relay, form ? startParameters(form) : {}, setStatus, () => cancelled.current, () => { started = true; });
+      if (cancelled.current) return;
       if (relay && dir) rememberRecent(recentKey, { relay: relay.name, dir });
       navigate(`/t/${threadId}`, { replace: true });
     } catch (err) {
       if (!cancelled.current) {
+        if (started) setDraft(null);
+        else if (draft) saveStartDraft(draft);
+        setRestored(false);
         setError(err instanceof Error ? err.message : "Could not start the session.");
         setStatus(null);
         setBusy(false);
@@ -203,170 +215,209 @@ export function DraftSessionScreen({ resourceId }: { resourceId: string | null }
   const optionsTitle = relay ? `${who}'s model and reasoning effort for this session` : "Configuration and models for this session";
   const rows = summary.map((l) => ({ ...l, label: relay && summary.length === 1 ? "Model" : l.title, tip: l.hint || optionsTitle }));
   return (
-    <div className="page thread">
+    <div className="page draft-page">
       <TopBar
         title="New session"
         subtitle={starter ? `${starter.connector.name}${starter.online ? "" : " · offline"}` : loaded ? "not connected" : "loading…"}
         backTo="/"
         right={
           starter ? (
-            <button type="button" className="icon-btn" aria-label="Settings" title="Project settings" onClick={() => setSettingsOpen(true)}>
+            <button type="button" className="icon-btn" aria-label="Settings" disabled={busy} title="Project settings" onClick={() => setSettingsOpen(true)}>
               <IconSettings aria-hidden="true" />
             </button>
           ) : null
         }
       />
-      <div className="draft">
-        {!loaded && <div className="skeleton" style={{ height: 150 }} />}
-        {loaded && !starter && (
-          <div className="empty">
-            <h2>Not connected</h2>
-            <p>Start the agent&rsquo;s connector in the project and come back.</p>
-            {pickable.length > 0 && (
-              <button type="button" className="btn primary" style={{ marginTop: 12 }} onClick={() => setPickingStarter(true)}>
-                Choose a connected host
-              </button>
-            )}
-          </div>
-        )}
-        {starter && !status && (
-          <>
-            {pickable.length > 1 && (
-              <section>
-                <div className="setup-list" role="group" aria-label="Which host">
-                  <button
-                    type="button"
-                    className="setup-row"
-                    aria-label={`Host: ${starterDisplayName(starter)}. Change`}
-                    title={`${starter.connector.name}${starter.online ? "" : " · offline"}. Tap to change.`}
-                    disabled={busy}
-                    onClick={() => setPickingStarter(true)}
-                  >
-                    <span className="k">Host</span>
-                    <span className="v starter-v">
-                      <span className={`starter-dot${starter.online ? " online" : ""}`} aria-hidden="true" />
-                      <span className="starter-name">{starterDisplayName(starter)}</span>
-                    </span>
-                    <IconChevron aria-hidden="true" />
-                  </button>
-                </div>
-              </section>
-            )}
-            {!starter.online && <p className="draft-warn">This project&rsquo;s {host} is offline right now. Start it there, then send.</p>}
-            {profiles.length > 0 && (
-              <section>
-                <h2 className="draft-label" id="draft-agent">
-                  Agent
-                </h2>
-                <div className="agent-picker" role="group" aria-labelledby="draft-agent">
-                  {agents.map((o) => {
-                    const active = (relay?.name ?? "") === o.name;
-                    return (
-                      <button key={o.name || "-self"} type="button" className={`agent-option${active ? " active" : ""}`} aria-pressed={active} title={o.title} disabled={busy} onClick={() => pickAgent(o.name)}>
-                        {o.short}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-            <section>
-              <div className="setup-list" role="group" aria-label="What it will run with">
-                {rows.map((l) => (
-                  <button key={l.title} type="button" className={`setup-row${l.changed ? " changed" : ""}`} title={l.tip} disabled={busy} onClick={() => setOptionsOpen(true)}>
-                    <span className="k">{l.label}</span>
-                    <span className="v">{l.text || "—"}</span>
-                    <IconChevron aria-hidden="true" />
-                  </button>
-                ))}
-                <button type="button" className="setup-row" title={`${relay ? `${who} works` : "Starts"} in ${home(dir)}. Tap to change.`} aria-label={`Folder: ${home(dir)}. Change`} disabled={busy} onClick={() => setPicking(true)}>
-                  <span className="k">Folder</span>
-                  <span className="v mono">{home(dir)}</span>
-                  <IconChevron aria-hidden="true" />
+      <div className={starter ? "draft-workspace" : ""}>
+        <div className="draft">
+          {!loaded && <div className="skeleton" style={{ height: 150 }} />}
+          {loaded && !starter && (
+            <div className="empty">
+              <h2>Not connected</h2>
+              <p>Start the agent&rsquo;s connector in the project.</p>
+              <CheckHost />
+              {pickable.length > 0 && (
+                <button type="button" className="btn primary" style={{ marginTop: 12 }} onClick={() => setPickingStarter(true)}>
+                  Choose a connected host
                 </button>
-              </div>
-              <p className="draft-note">{relay ? `${cap(host)} starts ${who} in this folder and passes your messages on.` : `${cap(host)} does the work itself, starting in this folder.`}</p>
-            </section>
-            {recent.length > 0 && (
-              <section>
-                <h2 className="draft-label" id="draft-recent">
-                  Recent
-                </h2>
-                <div className="recent-picker" role="group" aria-labelledby="draft-recent">
-                  {recent.map((r) => {
-                    const active = relay?.name === r.relay && dir === r.dir;
-                    return (
-                      <button
-                        key={`${r.relay}:${r.dir}`}
-                        type="button"
-                        className={`recent-chip${active ? " active" : ""}`}
-                        aria-pressed={active}
-                        title={r.title}
-                        disabled={busy}
-                        onClick={() => {
-                          pickAgent(r.relay);
-                          choose(r.dir);
-                        }}
-                      >
-                        {r.agent} <span className="in">in</span> <span className="dir">{r.folder}</span>
-                      </button>
-                    );
-                  })}
+              )}
+            </div>
+          )}
+          {starter && (
+            <>
+              {pickable.length > 1 && (
+                <section>
+                  <div className="setup-list" role="group" aria-label="Which host">
+                    <button
+                      type="button"
+                      className="setup-row"
+                      aria-label={`Host: ${starterDisplayName(starter)}. Change`}
+                      title={`${starter.connector.name}${starter.online ? "" : " · offline"}. Tap to change.`}
+                      disabled={busy}
+                      onClick={() => setPickingStarter(true)}
+                    >
+                      <span className="k">Host</span>
+                      <span className="v starter-v">
+                        <span className={`starter-dot${starter.online ? " online" : ""}`} aria-hidden="true" />
+                        <span className="starter-name">{starterDisplayName(starter)}</span>
+                      </span>
+                      <IconChevron aria-hidden="true" />
+                    </button>
+                  </div>
+                </section>
+              )}
+              {!starter.online && (
+                <div className="draft-warn offline">
+                  <p>{cap(host)} is offline. Reconnect it on the host to start a session.</p>
+                  <CheckHost />
                 </div>
+              )}
+              {profiles.length > 0 && (
+                <section>
+                  <h2 className="draft-label" id="draft-agent">
+                    Agent
+                  </h2>
+                  <div className="agent-picker" role="group" aria-labelledby="draft-agent">
+                    {agents.map((o) => {
+                      const active = (relay?.name ?? "") === o.name;
+                      return (
+                        <button key={o.name || "-self"} type="button" className={`agent-option${active ? " active" : ""}`} aria-pressed={active} title={o.title} disabled={busy} onClick={() => pickAgent(o.name)}>
+                          {o.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+              <section>
+                <div className="setup-list" role="group" aria-label="What it will run with">
+                  {rows.map((l) => (
+                    <button key={l.title} type="button" className={`setup-row${l.changed ? " changed" : ""}`} title={l.tip} disabled={busy} onClick={() => setOptionsOpen(true)}>
+                      <span className="k">{l.label}</span>
+                      <span className="v">{l.text || "—"}</span>
+                      <IconChevron aria-hidden="true" />
+                    </button>
+                  ))}
+                  <button type="button" className="setup-row" title={`${relay ? `${who} works` : "Starts"} in ${home(dir)}. Tap to change.`} aria-label={`Folder: ${home(dir)}. Change`} disabled={busy} onClick={() => setPicking(true)}>
+                    <span className="k">Folder</span>
+                    <span className="v mono">{home(dir)}</span>
+                    <IconChevron aria-hidden="true" />
+                  </button>
+                </div>
+                <p className="draft-note">{relay ? `${cap(host)} starts ${who} in this folder and passes your messages on.` : `${cap(host)} does the work itself, starting in this folder.`}</p>
               </section>
-            )}
-            {running.length > 0 && <RunningRelays relays={running} />}
-          </>
-        )}
-        {status && (
-          <div className="empty">
-            <span className="spinner" />
-            <p style={{ marginTop: 12 }}>{status}</p>
-          </div>
-        )}
-        {error && <p className="draft-warn error">{error}</p>}
-      </div>
-      {starter && (
-        <div className="composer-wrap">
-          <form
-            className="composer"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            <textarea
-              ref={ref}
-              rows={1}
-              placeholder={relay ? `Message ${who} (optional)` : "What should it do?"}
-              aria-label={relay ? `First message to ${who}, optional` : "What should it do?"}
-              value={text}
-              disabled={busy}
-              maxLength={32768}
-              onChange={(e) => {
-                setText(e.target.value);
-                const el = e.target;
-                el.style.height = "auto";
-                el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  void send();
-                }
-              }}
-            />
-            <button type="submit" className={`send-btn${!busy && !text.trim() && relay ? " label" : ""}`} aria-label="Start the session" disabled={busy || !ready}>
-              {busy ? <span className="spinner" style={{ borderTopColor: "#fff", borderColor: "rgba(255,255,255,0.35)" }} /> : text.trim() || !relay ? <IconSend /> : "Start"}
-            </button>
-          </form>
+              {recent.length > 0 && (
+                <section>
+                  <h2 className="draft-label" id="draft-recent">
+                    Recent
+                  </h2>
+                  <div className="recent-picker" role="group" aria-labelledby="draft-recent">
+                    {recent.map((r) => {
+                      const active = relay?.name === r.relay && dir === r.dir;
+                      return (
+                        <button
+                          key={`${r.relay}:${r.dir}`}
+                          type="button"
+                          className={`recent-chip${active ? " active" : ""}`}
+                          aria-pressed={active}
+                          title={r.title}
+                          disabled={busy}
+                          onClick={() => {
+                            pickAgent(r.relay);
+                            choose(r.dir);
+                          }}
+                        >
+                          {r.agent} <span className="in">in</span> <span className="dir">{r.folder}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+              {running.length > 0 && <RunningRelays relays={running} />}
+            </>
+          )}
         </div>
-      )}
+        {starter && (
+          <FirstMessage
+            who={who} dir={dir} optional={!!relay} text={text} ready={ready} busy={busy}
+            restored={restored} status={status} error={error}
+            onChange={updateText} onStart={() => void send()}
+          />
+        )}
+      </div>
       {pickingStarter && pickable.length > 0 && <ProjectPickerSheet starters={pickable} current={starter?.resource.id ?? null} onSelect={chooseStarter} onClose={() => setPickingStarter(false)} />}
       {picking && choices && <DirectorySheet choices={choices} current={dir} who={relay ? who : null} host={host} onChoose={choose} onClose={() => setPicking(false)} />}
       {settingsOpen && starter && <ResourceSettingsSheet resourceId={starter.resource.id} onClose={() => setSettingsOpen(false)} />}
       {optionsOpen && form && <StartOptionsSheet form={form} onReset={() => form.reset(form.items.map((i) => i.key))} onClose={() => setOptionsOpen(false)} />}
     </div>
+  );
+}
+
+function CheckHost() {
+  const [checking, setChecking] = useState(false);
+  return (
+    <button className="btn small" type="button" disabled={checking} onClick={async () => {
+      setChecking(true);
+      await sessionStarters.refresh();
+      setChecking(false);
+    }}>
+      {checking ? "Checking…" : "Check again"}
+    </button>
+  );
+}
+
+interface FirstMessageProps {
+  who: string;
+  dir: string;
+  optional: boolean;
+  text: string;
+  ready: boolean;
+  busy: boolean;
+  restored: boolean;
+  status: string | null;
+  error: string | null;
+  onChange: (value: string) => void;
+  onStart: () => void;
+}
+
+function FirstMessage({ who, dir, optional, text, ready, busy, restored, status, error, onChange, onStart }: FirstMessageProps) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useGrowingTextarea(ref, text);
+  useEffect(() => {
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) ref.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <form className="first-message card" aria-busy={busy} onSubmit={(e) => { e.preventDefault(); onStart(); }}>
+      <div className="first-heading">
+        <label htmlFor="first-message">First message {optional && <span>· Optional</span>}</label>
+        {restored && <span role="status">Draft restored</span>}
+      </div>
+      <textarea
+        ref={ref} id="first-message" rows={2} value={text} disabled={busy} maxLength={32768}
+        placeholder={optional ? `Message ${who}` : "What should it do?"}
+        aria-label={optional ? `First message to ${who}, optional` : "What should it do?"}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+          if (e.key === "Enter" && !e.shiftKey && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            onStart();
+          }
+        }}
+      />
+      {error && <p className="draft-warn error" role="alert">{error}</p>}
+      {status && <p className="draft-note" role="status">{status}</p>}
+      <div className="first-actions">
+        <span title={home(dir)} className="first-target"><IconFolder aria-hidden="true" /><b>{base(home(dir))}</b></span>
+        <button type="submit" className="btn primary" aria-label={`Start the session with ${who}`}
+          aria-keyshortcuts="Meta+Enter Control+Enter" disabled={busy || !ready}>
+          {busy ? <span className="spinner" /> : <IconSend aria-hidden="true" />}
+          <span>{busy ? "Starting…" : `Start ${who}`}</span>
+        </button>
+      </div>
+      <p className="first-shortcut">Press {navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl"} + Enter to start</p>
+    </form>
   );
 }
 
@@ -404,7 +455,7 @@ function DirectorySheet({ choices, current, who, host, onChoose, onClose }: { ch
           }}
           style={{ display: "flex", gap: 8, marginBottom: 6 }}
         >
-          <input value={custom} placeholder="Find a folder, or ~/path" aria-label="Find a folder or type a path" enterKeyHint="go" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setCustom(e.target.value)} style={{ flex: 1, fontFamily: "var(--mono)" }} />
+          <input value={custom} placeholder="Find a folder, or ~/path" aria-label="Find a folder or type a path" enterKeyHint="go" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setCustom(e.target.value)} style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)" }} />
           <button type="submit" className="btn" disabled={!pick}>
             Use
           </button>

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// New session in Chromium, phone and desktop, against mocked APIs.
+// New session on phone, tablet and desktop, against mocked APIs.
 //
 // An older host (its session.start's relay enum still holds "", the host
 // doing the work itself; this fixture mirrors an older eagent's per-role
@@ -30,7 +30,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createServer } from '../web/node_modules/vite/dist/node/index.js';
 import react from '../web/node_modules/@vitejs/plugin-react/dist/index.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const {chromium}=await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
+const playwright=await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_MODULE || '/tmp/finalechat-browser-tools/node_modules/playwright/index.mjs').href);
 const shots=process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-new-session';
 await mkdir(shots,{recursive:true});
 
@@ -117,11 +117,15 @@ const offlineResource={...relayResource,id:'project-old',connector_id:'connector
 
 const server=await createServer({root:path.join(root,'web'),configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:false},logLevel:'warn'});
 await server.listen();const base=server.resolvedUrls.local[0].replace(/\/$/,'');
-const browser=await chromium.launch({headless:true});
+const engine=process.env.FINALECHAT_BROWSER || 'chromium';
+const browser=await playwright[engine].launch({headless:true,executablePath:process.env.FINALECHAT_BROWSER_PATH});
 const errors=[];const commands=[];
 try {
- for(const [name,width,height] of [['phone',390,844],['desktop',1440,1000]]) {
-  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+ for(const [name,width,height] of [['phone',390,844],['tablet',820,1180],['desktop',1440,1000]]) {
+  connector.online=true; connector2.online=true;
+  let rejectStart=false;
+  const page=await browser.newPage({viewport:{width,height},hasTouch:name!=="desktop",deviceScaleFactor:1,colorScheme:engine==="webkit"?"dark":"light"});
+  page.setDefaultTimeout(7000);
   page.on('pageerror',e=>errors.push(String(e)));
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());const p=url.pathname;
@@ -132,15 +136,14 @@ try {
    if(p==='/api/v1/connectors/connector') return json({connector,online:true,resources:[current]});
    if(p==='/api/v1/connectors/connector2') return json({connector:connector2,online:true,resources:[resource2]});
    if(p==='/api/v1/connectors/connector-old') return json({connector:offlineConnector,online:false,resources:[offlineResource]});
-   if(p==='/api/v1/settings-resources/project') return json({resource:current,connector,online:true,website:null});
+   if(p==='/api/v1/settings-resources/project') return json({resource:current,connector,online:connector.online,website:null});
    if(p==='/api/v1/settings-resources/project2') return json({resource:resource2,connector:connector2,online:true,website:null});
-   if(p==='/api/v1/settings-resources/project/commands') {const body=route.request().postDataJSON();commands.push({...body,_resource:'project'});if(conflicts>0){conflicts--;return route.fulfill({status:409,json:{error:{code:'conflict',message:'The settings changed.'}}});}return json({created:true,command:{id:'c1',resource_id:'project',status:'succeeded',proposal:body.proposal,result:{thread:'ext:eagent:1',session_id:'1',interactive:true}}});}
+   if(p==='/api/v1/settings-resources/project/commands') {const body=route.request().postDataJSON();commands.push({...body,_resource:'project'});if(rejectStart)return json({command:{id:'c1',status:'failed',result:{message:'Please try again.'}}});if(conflicts>0){conflicts--;return route.fulfill({status:409,json:{error:{code:'conflict',message:'The settings changed.'}}});}return json({created:true,command:{id:'c1',resource_id:'project',status:'succeeded',proposal:body.proposal,result:{thread:'ext:eagent:1',session_id:'1',interactive:true}}});}
    if(p==='/api/v1/settings-resources/project2/commands') {const body=route.request().postDataJSON();commands.push({...body,_resource:'project2'});return json({created:true,command:{id:'c2',resource_id:'project2',status:'succeeded',proposal:body.proposal,result:{thread:'ext:eagent:2',session_id:'2',interactive:true}}});}
    if(p.startsWith('/api/v1/threads/')) return json({thread:{id:p.endsWith('2')?'t2':'t1',external_id:p.endsWith('2')?'eagent:2':'eagent:1',title:'Development',agent:'eagent',meta:{},unread_count:0,pending_count:0,created_at:new Date().toISOString()},messages:[],has_more:false,questions:[],artifacts:[],resources:[]});
    return json({});
   });
-  await page.goto(base+'/tests/artifacts.html?draft');
-  await page.evaluate(()=>localStorage.clear()); await page.reload();
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   // A relayed agent: its own model and effort, not eagent's lineup.
   await page.getByRole('button',{name:'Codex',exact:true}).click();
   assert.equal(await page.getByTitle('Configuration and models for this session').count(),0);
@@ -241,23 +244,36 @@ try {
   await summary.getByText('Custom (anthropic-med)',{exact:true}).waitFor();
   await summary.getByText('Kimi K3 · medium',{exact:true}).waitFor();
   await page.waitForTimeout(400); await page.screenshot({path:`${shots}/${name}-draft.png`});
-  await page.getByPlaceholder('What should it do?').fill('do the thing');
+  const prompt=page.locator('#first-message');
+  await prompt.fill('do the thing');
+  const beforeIme=commands.length;
+  await prompt.dispatchEvent('keydown',{key:'Enter',ctrlKey:true,isComposing:true});
+  assert.equal(commands.length,beforeIme);
+  rejectStart=true;
+  await prompt.press('Control+Enter');
+  await page.getByRole('alert').filter({hasText:'Please try again.'}).waitFor();
+  rejectStart=false;
+  await page.reload();
+  await page.getByText('Draft restored').waitFor();
+  assert.equal(await prompt.inputValue(),'do the thing');
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t1/);
+  await page.locator('.composer').waitFor();
   const sent=commands[commands.length-1].proposal;
   assert.equal(sent.operation,'session.start');
   // The choices, and with each model the provider it was picked at.
   assert.deepEqual({...sent.parameters},{prompt:'do the thing',config:'anthropic-med',task_provider:'openrouter',task_model:'moonshotai/kimi-k3',narrator_model:'some/typed-model',narrator_provider:'anthropic',orchestrator_effort:'xhigh'});
   // The next new session remembers Codex's model and effort, and sends them
   // with the relay (and none of eagent's).
-  await page.goto(base+'/tests/artifacts.html?draft');
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   await page.getByRole('button',{name:'Codex',exact:true}).click();
   await page.getByLabel('What it will run with').getByText('GPT-6.2-Sol · max',{exact:true}).waitFor();
   await page.getByPlaceholder(/^Message Codex/).fill('ship it');
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t1/);
+  await page.locator('.composer').waitFor();
   assert.deepEqual({...commands[commands.length-1].proposal.parameters},{prompt:'ship it',relay:'codex',relay_codex_model:'gpt-6.2-sol',relay_codex_effort:'max'});
-  await page.goto(base+'/tests/artifacts.html?draft');
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   await page.getByRole('button',{name:'Antigravity',exact:true}).click();
   await page.getByTitle("Antigravity's model and reasoning effort for this session").click();
   await page.getByRole('button',{name:/^Antigravity model:/}).click();
@@ -267,17 +283,17 @@ try {
   await page.getByPlaceholder(/^Message Antigravity/).fill('run tests');
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t1/);
+  await page.locator('.composer').waitFor();
   assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'run tests',relay:'antigravity',relay_antigravity_model:'gemini-4-carbon-high',relay_antigravity_effort:'high'});
 
   // A host that always relays. What this device remembered from the older
   // host ("" for the host itself) falls back to the first profile.
   current=relayResource;
-  await page.goto(base+'/tests/artifacts.html?draft');
   await page.evaluate(()=>{localStorage.clear();localStorage.setItem('fc.draft.connector.agent','');});
-  await page.reload();
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   const agentPicker=page.getByRole('group',{name:'Agent'});
   await agentPicker.getByRole('button',{name:'Claude Code',exact:true}).waitFor();
-  assert.deepEqual(await agentPicker.getByRole('button').allTextContents(),['Claude Code','Codex','Pi']);
+  assert.deepEqual(await page.locator('.agent-picker').evaluate(el=>Array.from(el.children,child=>child.textContent)),['Claude Code','Codex','Pi']);
   assert.equal(await page.getByRole('button',{name:'eagent',exact:true}).count(),0);
   assert.equal(await agentPicker.getByRole('button',{name:'Claude Code',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByText('eagent starts Claude Code in this folder and passes your messages on.',{exact:true}).waitFor();
@@ -289,10 +305,11 @@ try {
   const before=commands.length;
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t1/);
+  await page.locator('.composer').waitFor();
   assert.equal(commands.length,before+2,'one retry after a conflict');
   assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'',relay:'claude'});
   // Pi: a fourth profile, models named provider/model.
-  await page.goto(base+'/tests/artifacts.html?draft');
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   await agentPicker.getByRole('button',{name:'Pi',exact:true}).click();
   await page.getByTitle("Pi's model and reasoning effort for this session").click();
   await page.getByRole('button',{name:/^Pi model:/}).click();
@@ -304,9 +321,10 @@ try {
   await page.getByPlaceholder(/^Message Pi/).fill('fix it');
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t1/);
+  await page.locator('.composer').waitFor();
   assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'fix it',relay:'pi',relay_pi_model:'openrouter/qwen3-coder',relay_pi_effort:'high'});
   // The last choice is remembered.
-  await page.goto(base+'/tests/artifacts.html?draft');
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   await agentPicker.getByRole('button',{name:'Pi',exact:true}).waitFor();
   assert.equal(await agentPicker.getByRole('button',{name:'Pi',exact:true}).getAttribute('aria-pressed'),'true');
   // Single online host hides the host picker.
@@ -316,11 +334,27 @@ try {
   // stale offline connectors), switching preserves the draft message and swaps
   // agents/folder/target, and the chosen host is remembered next time.
   multiHost=true;
+  await page.waitForLoadState('networkidle');
   await page.goto(base+'/tests/artifacts.html?draft&any');
   const hostBtn=page.getByRole('button',{name:/^Host: llmbox · Development\. Change$/});
   await hostBtn.waitFor();
   await page.getByPlaceholder(/^Message Pi/).fill('run on macbook');
   await page.waitForTimeout(300); await page.screenshot({path:`${shots}/${name}-multi-host-draft.png`});
+  // Even if a different machine is online when this tab is reopened,
+  // the draft must stay with the one originally selected.
+  connector.online=false;
+  await page.evaluate(()=>{localStorage.clear();localStorage.setItem('fc.draft.connector.agent','pi');});
+  await page.reload();
+  await page.locator('.draft-warn').filter({hasText:/offline/}).waitFor();
+  await hostBtn.waitFor();
+  assert.equal(await prompt.inputValue(),'run on macbook');
+  await page.screenshot({path:`${shots}/${name}-restored.png`});
+  const start=page.getByRole('button',{name:'Start the session'});
+  assert.ok(await start.isDisabled(),'offline hosts cannot start sessions');
+  connector.online=true;
+  await page.getByRole('button',{name:'Check again'}).click();
+  await page.locator('.draft-warn.offline').waitFor({state:'detached'});
+  assert.ok(await start.isEnabled());
   await hostBtn.click();
   const hostSheet=page.getByRole('dialog',{name:'Choose host'});
   await hostSheet.waitFor();
@@ -328,26 +362,30 @@ try {
   await page.waitForTimeout(200); await page.screenshot({path:`${shots}/${name}-host-picker.png`});
   await hostSheet.getByRole('button',{name:/macbook · Development/}).click();
   await page.getByRole('button',{name:/^Host: macbook · Development\. Change$/}).waitFor();
-  assert.deepEqual(await agentPicker.getByRole('button').allTextContents(),['Codex','Pi']);
+  assert.deepEqual(await page.locator('.agent-picker').evaluate(el=>Array.from(el.children,child=>child.textContent)),['Codex','Pi']);
   assert.equal(await page.locator('textarea').inputValue(),'run on macbook','draft text survives host switch');
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t2/);
+  await page.locator('.composer').waitFor();
   assert.equal(commands.at(-1)._resource,'project2');
   assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'run on macbook',relay:'codex'});
   // Reopening /new remembers macbook.
+  await page.waitForLoadState('networkidle');
   await page.goto(base+'/tests/artifacts.html?draft&any');
   await page.getByRole('button',{name:/^Host: macbook · Development\. Change$/}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow');
+  assert.equal(await prompt.inputValue(),'');
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('fc.newSession')),null);
   multiHost=false;
 
   // A host that offers the configuration it runs on itself: Outer model,
   // Inner model, Folder, in that order.
+  await page.evaluate(()=>localStorage.clear());
   current=outerResource;
-  await page.goto(base+'/tests/artifacts.html?draft');
-  await page.evaluate(()=>localStorage.clear()); await page.reload();
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   const setup=page.getByLabel('What it will run with');
   await setup.getByText('Outer model',{exact:true}).waitFor();
-  assert.deepEqual(await setup.locator('.setup-row .k').allTextContents(),['Outer model','Inner model','Folder']);
+  assert.deepEqual(await setup.evaluate(el=>Array.from(el.querySelectorAll('.setup-row .k'),label=>label.textContent)),['Outer model','Inner model','Folder']);
   // The outer row says what the host says of it; the inner one is the agent's.
   const outerRow=page.getByTitle(outerNote);
   assert.equal(await outerRow.locator('.k').textContent(),'Outer model');
@@ -358,9 +396,10 @@ try {
   await page.getByPlaceholder(/^Message Claude Code/).fill('as it is');
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t1/);
+  await page.locator('.composer').waitFor();
   assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'as it is',relay:'claude'});
   // A pick travels with the start, beside the agent's own model.
-  await page.goto(base+'/tests/artifacts.html?draft');
+  await page.goto(base+'/tests/artifacts.html?draft',{waitUntil:'networkidle'});
   await page.getByTitle(outerNote).click();
   {
    const sheet=page.locator('.start-sheet');
@@ -375,6 +414,7 @@ try {
   await page.getByPlaceholder(/^Message Claude Code/).fill('on another');
   await page.getByRole('button',{name:'Start the session'}).click();
   await page.waitForURL(/\/t\/t1/);
+  await page.locator('.composer').waitFor();
   assert.deepEqual(commands.at(-1).proposal.parameters,{prompt:'on another',relay:'claude',config:'anthropic-med',relay_claude_effort:'high'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow');
   current=resource;

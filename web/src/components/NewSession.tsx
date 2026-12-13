@@ -106,7 +106,7 @@ export function relayDetail(p: RelayProfile): string {
 /** Starts a session through the trusted command channel and resolves to the
  * id of its thread once the integration's mirror has created it. With a
  * relay profile, the integration starts that agent to do the work. */
-export async function startSession(starter: SessionStarter, prompt: string, cwd: string | null, relay: RelayProfile | null, options: Record<string, unknown>, onStatus: (s: string) => void, cancelled: () => boolean): Promise<string> {
+export async function startSession(starter: SessionStarter, prompt: string, cwd: string | null, relay: RelayProfile | null, options: Record<string, unknown>, onStatus: (s: string) => void, cancelled: () => boolean, onStarted: () => void): Promise<string> {
   const host = starterHost(starter);
   onStatus(relay ? `Asking ${host} to start ${relayName(relay)}…` : `Asking ${host} to start the session…`);
   let current: SettingsCommand | null = null;
@@ -146,6 +146,7 @@ export async function startSession(starter: SessionStarter, prompt: string, cwd:
     const message = typeof current?.result?.message === "string" ? current.result.message : `The session did not start (${current?.status ?? "no answer"}).`;
     throw new Error(message);
   }
+  onStarted();
   const ref = typeof current.result?.thread === "string" ? current.result.thread : null;
   if (!ref) throw new Error("The session started but its thread was not reported.");
   const started = relay ? `${relayName(relay)} started` : "Session started";

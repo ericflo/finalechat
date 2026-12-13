@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { api, APIError } from "./api";
 import type { MessageRouting } from "./clientCaps";
 import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push";
+import { saveStartDraft } from "./startDraft";
 import { sessionStarters } from "./sessionStarters";
 import { serverNow, syncServerTime } from "./time";
 import type { Activity, Counts, LiveSession, Message, Question, Settings, SignupMode, Thread, User } from "./types";
@@ -240,6 +241,7 @@ function isTransport(err: unknown): boolean {
 function markSignedOut() {
   signedOut = true;
   sessionStarters.forget();
+  saveStartDraft(null);
   set({ user: false, fromSnapshot: false, threads: {}, live: {}, inboxLoaded: false, inboxExhausted: false });
 }
 
@@ -317,6 +319,7 @@ async function forgetAccount(): Promise<void> {
   await forgetPushSubscription();
   signedOut = true;
   sessionStarters.forget();
+  saveStartDraft(null);
   set({
     user: false,
     fromSnapshot: false,
