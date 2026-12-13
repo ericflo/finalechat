@@ -3,6 +3,8 @@
 // "_(part i of n)_" so the text says it on clients that do not read meta.
 // Pure functions, tested in web/tests/reports.mjs.
 
+import { Lexer, type Token } from "marked";
+
 export type ReportPart = { part: number; parts: number };
 
 /** Whether the agent wrote this while it was still working (meta
@@ -32,11 +34,27 @@ export function reportText(body: string, p: ReportPart | null): string {
   return trimmed.slice(0, cut).replace(/\s+$/, "");
 }
 
+// Fold Markdown links down to their labels. Use the same parser as the
+// expanded report so parentheses in URLs and literal examples in code
+// don't eat the words that follow. This stays plain text, never HTML.
+function labels(tokens: Token[]): string {
+  return tokens.map(token => {
+    if (token.type === "link" || token.type === "image") return token.text || token.href;
+    if ((token.type === "em" || token.type === "strong") && token.tokens) return labels(token.tokens);
+    return token.raw;
+  }).join("");
+}
+
+function plain(line: string) {
+  return line.replace(/[*`]+/g, "").replace(/^(_{1,3})(.+)\1$/, "$2").replace(/\s+/g, " ").trim();
+}
+
 // Prefer what the agent wrote about a code sample to a stray line from
 // inside it. Keep the first line separate for Reply, regardless of how
 // much of the preview happens to fit on screen.
 export function reportPreview(body: string) {
   const lines: string[] = [];
+  let lead = "";
   let fence = "";
   let code = "";
   for (const raw of body.split("\n")) {
@@ -55,15 +73,14 @@ export function reportPreview(body: string) {
     // The first option in a list or a quoted instruction by itself
     // could be mistaken for the conclusion of the preceding paragraph.
     if (lines.length && /^(?:[-*+]\s+|\d+[.)]\s+|[>|]|#{1,6}\s+)/.test(line)) break;
-    const text = line
-      .replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, "")
-      .replace(/[*`]+/g, "")
-      .replace(/^(_{1,3})(.+)\1$/, "$2")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (text) lines.push(text);
+    const prose = line.replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, "");
+    // Avoid parsing unbounded single-line logs just to draw a preview.
+    const text = plain(prose.length <= 4096 && prose.includes("](") ? labels(Lexer.lexInline(prose)) : prose);
+    if (text) {
+      if (!lines.length) lead = plain(prose);
+      lines.push(text);
+    }
     if (lines.length >= 2 || text.length >= 240) break;
   }
-  const lead = lines[0] || code;
-  return { lead, preview: lines[1] ? lead + " " + lines[1] : lead };
+  return { lead: lead || code, preview: lines.join(" ") || code };
 }

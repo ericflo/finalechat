@@ -79,7 +79,8 @@ try {
         activity: { text: 'Claude is stopped on a prompt on its screen', kind: 'waiting', at: ago(0.2), since: ago(3), expires_at: new Date(Date.now() + 600000).toISOString() } } };
     // Turn reports: one the user asked to hear about (important), one not.
     const report = (id, body, importance, min) => ({ id, thread_id: 'blocked', sender: 'agent', body, format: 'markdown', importance, meta: { eagent: 'relay', kind: 'relay_report', relay: 'claude', agent: 'claude', duration_ms: 95000, tools: 7, interrupted: false, images: [] }, origin: 'token', attachments: [], created_at: ago(min) });
-    const blockedMessages = [report('r1', 'Exported January. Moving on to February.', 'normal', 9), report('r2', 'Done: all twelve months are exported to exports/.\n\nThe totals match the ledger.', 'important', 4)];
+    const january = 'Exported [January](https://example.org/exports/January.pdf). Moving on to February.';
+    const blockedMessages = [report('r1', january, 'normal', 9), report('r2', 'Done: all twelve months are exported to exports/.\n\nThe totals match the ledger.', 'important', 4)];
     // A report too long for one post: three posts, the turn's figures on the
     // last, each closing with a marker for its own numbers.
     const part = (i, body, min) => { const r = report('p' + i, `${body}\n\n_(part ${i} of 3)_`, 'normal', min); r.meta = { ...r.meta, part: i, parts: 3 }; if (i < 3) { delete r.meta.duration_ms; delete r.meta.tools; delete r.meta.interrupted; } return r; };
@@ -315,6 +316,23 @@ try {
     assert.equal(await mid.locator('.report-part').count(), 0);
     assert.equal(await mid.locator('.report-line').innerText(), 'Three ways to lay out the export.');
     assert.equal(await reports.first().getByRole('link', { name: /January\.pdf/ }).getAttribute('href'), '/invoice.pdf');
+    const first = reports.first();
+    assert.equal(await first.locator('.report-line').innerText(), 'Exported January. Moving on to February.');
+    if (name === 'desktop') {
+      assert.ok(await first.evaluate(el => {
+        const preview = el.querySelector('.report-line').getBoundingClientRect();
+        const actions = el.querySelector('.message-footer').getBoundingClientRect();
+        return preview.width > el.clientWidth - 30 && preview.top >= actions.bottom - 1;
+      }), 'toolbar clears the full-width preview');
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async text => { window.copied = text; } },
+      }));
+      await first.getByRole('button', { name: 'Copy report' }).click();
+      assert.equal(await page.evaluate(() => window.copied), january);
+      await first.getByRole('button', { name: /^Reply to/ }).click();
+      assert.equal(await page.locator('#quoted-text').innerText(), january);
+      await page.getByRole('button', { name: 'Remove quote' }).click();
+    }
     assert.match(await reports.nth(1).locator('.report-line').innerText(), /totals match the ledger/);
     const toggle = mid.locator('.report-toggle');
     await toggle.press('Enter');

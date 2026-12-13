@@ -68,6 +68,16 @@ describe("report previews", () => {
       lead: "Shipped.", preview: "Shipped. All 42 tests pass.",
     });
   });
+  it("shows link labels in the preview and keeps their destinations in the quote", () => {
+    const first = "Review [February](https://example.org/data_(2)/file) and [March](/reports/march).";
+    assert.deepEqual(reportPreview(first + "\n\n**[Both](/archive) passed.**"), {
+      lead: first, preview: "Review February and March. Both passed.",
+    });
+    assert.equal(reportPreview("Use `[label](url)` or https://example.org").preview,
+      "Use [label](url) or https://example.org");
+    assert.equal(reportPreview("![Chart](plot.png) and [](file.csv)").preview, "Chart and file.csv");
+    assert.equal(reportPreview("```md\n[label](url)\n```").preview, "[label](url)");
+  });
   it("does not append the first option in a list as a conclusion", () => {
     for (const prefix of ["- ", "1. ", "1) ", "> "]) {
       assert.equal(reportPreview("Options\n\n" + prefix + "Ship\n" + prefix + "Wait").preview, "Options");

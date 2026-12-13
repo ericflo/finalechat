@@ -1271,7 +1271,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .report-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .report-head { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .report-title { flex: none; max-width: 42%; font-weight: 650; color: var(--accent-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.report-head .important-chip { flex: none; margin: 0; padding: 0 4px; font-size: 10px; }
+.report-head .important-chip { flex: none; align-self: center; margin: 0; padding: 0 4px; font-size: 10px; }
 .report-head .important-chip svg { display: none; }
 .report-stats { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .report-stats.interrupted { color: var(--amber-text); }
@@ -1305,6 +1305,24 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 @container (max-width: 535px) {
   .report-card:not(:has(.message-more)) { grid-template-columns: minmax(0, 1fr); }
   .report-card:not(:has(.message-more)) .message-footer { justify-self: end; }
+}
+/* Let the preview use the whole row below the desktop toolbar. The
+   header shares the toolbar's column boundaries even as actions change. */
+@supports (grid-template-columns: subgrid) {
+  @container (min-width: 536px) {
+    .report-card:not(:has(.message-more)) .report-head .relay-chevron { margin: 0; order: -1; }
+    .report-card:not(.open, :has(.message-more)) .report-toggle {
+      display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; grid-row: 1;
+      padding: 2px 10px 5px; gap: 0;
+    }
+    .report-card:not(.open, :has(.message-more)) .report-head { min-height: 24px; padding-right: 8px; }
+    .report-card:not(.open, :has(.message-more)) .report-line { grid-column: 1 / -1; }
+    .report-card:not(.open, :has(.message-more)) .message-footer {
+      grid-column: 2; grid-row: 1; align-self: start; margin-top: 1px; z-index: 1;
+    }
+    .report-card:not(.open, :has(.message-more)) .message-action { height: 26px; }
+    .msg .report-card:not(.open, :has(.message-more)) .message-actions { background: transparent; box-shadow: none; }
+  }
 }
 .msg.relay-screen { width: 100%; max-width: 100%; }
 .screen-card { min-width: 0; border-radius: 12px; border-bottom-left-radius: 8px; overflow: hidden; background: var(--code-bg); color: var(--code-text); border: 1px solid var(--border); }
