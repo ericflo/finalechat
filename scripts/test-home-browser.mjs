@@ -41,6 +41,10 @@ try {
     await page.goto(base + '/');
     const ship = page.getByRole('radio', { name: 'Ship it' });
     const send = page.locator('.home-phone .q-send');
+    const again = page.getByRole('button', { name: 'Ask again' });
+    const replayTop = () => again.evaluate(el => el.getBoundingClientRect().top);
+    const stable = async before => assert.ok(Math.abs(await replayTop() - before) < 1,
+      'the agent reply moved the replay button');
     await send.waitFor();
     const button = await send.boundingBox();
     assert.ok(button.y + button.height <= height, 'can try the demo without scrolling');
@@ -77,18 +81,38 @@ try {
     await ship.press('ArrowRight');
     assert.match(await send.innerText(), /Hold/);
     await send.click();
+    const holding = await replayTop();
+    if (name === 'desktop') {
+      const line = await page.locator('.demo-wire').boundingBox();
+      const terminal = await page.locator('.home-term').boundingBox();
+      const phone = await page.locator('.home-phone').boundingBox();
+      assert.ok(Math.abs(line.y - terminal.y - terminal.height) <= 2, 'line reaches the terminal');
+      assert.ok(Math.abs(line.x + line.width - phone.x) <= 2, 'line reaches the phone');
+      await page.locator('.demo-signal').evaluate(el => {
+        const animation = el.getAnimations()[0];
+        animation.pause();
+        animation.currentTime = 180;
+      });
+      await page.screenshot({ path: path.join(shots, 'desktop-signal.png') });
+    }
     await page.getByText('Holding. Staging stays as it is.', { exact: true }).waitFor();
     assert.equal(await page.locator('.home-term .out').innerText(), 'Hold');
-    const again = page.getByRole('button', { name: 'Ask again' });
+    await stable(holding);
     assert.ok(await again.evaluate(el => el === document.activeElement));
-    if (name === 'phone') await capture('answered');
+    await capture('answered');
     await again.click();
     assert.ok(await ship.evaluate(el => el === document.activeElement));
     assert.ok(await send.isDisabled());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await ship.click();
     await send.click();
+    const shipping = await replayTop();
+    assert.equal(await page.locator('.demo-signal').isVisible(), false);
+    assert.equal(await page.locator('.demo-typing i').first().evaluate(el => el.getAnimations().length), 0);
     await page.getByText('Promoting v1.2.0 to production.', { exact: true }).waitFor();
+    await stable(shipping);
     await again.click();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
 
     // Fragment navigation used to be undone by the router's scroll restoration.
     for (const id of ['explainer', 'self-host', 'setup', ...(name === 'desktop' ? [] : ['examples'])]) {

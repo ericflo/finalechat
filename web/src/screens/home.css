@@ -82,10 +82,12 @@
 .home-term-bar span.received { color: #69da98; }
 .home-term-body { padding: 13px 15px; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
 .home-term .cmd { padding-left: 2ch; text-indent: -2ch; overflow-wrap: anywhere; }
-.home-term .nb { display: inline-block; max-width: 100%; text-indent: 0; vertical-align: top; }
+.home-term .nb { display: inline-block; max-width: 100%; text-indent: 0; vertical-align: top; color: #e1e1f1; }
+.home-term .nb b { color: #b9b4ff; font-weight: 650; }
 .home-term .p { color: #aca7ff; user-select: none; }
 .home-term .out { color: #69da98; font-weight: 600; }
-.home-caret { width: 0.6em; height: 1.15em; margin-top: 0.2em; background: var(--code-text); animation: home-blink 1.1s steps(1) infinite; }
+.term-next[aria-hidden="true"] { visibility: hidden; }
+.home-caret { display: inline-block; vertical-align: middle; width: 0.6em; height: 1.15em; background: var(--code-text); animation: home-blink 1.1s steps(1) infinite; }
 @keyframes home-blink { 50% { opacity: 0; } }
 .home-phone {
   order: -1; width: min(100%, 354px); min-width: 0; background: var(--bg); border: 1px solid var(--border-strong);
@@ -105,18 +107,30 @@
 .home-phone .q-option input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
 .home-phone .q-option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-phone .q-option .o-label { align-self: center; }
-.home-phone .q-answer { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--green-text); }
-.home-phone .q-answer svg, .home-replay svg { width: 16px; height: 16px; }
-.home-response { color: var(--text-2); font-size: 14px; }
-.home-response:empty { display: none; }
+/* Let the larger state size the exchange. The replay target stays in the
+   same place when the follow-up replaces the typing indicator. */
+.demo-exchange { display: grid; grid-template-columns: minmax(0, 1fr); }
+.demo-exchange > * { grid-area: 1 / 1; }
+.demo-exchange > [inert] { visibility: hidden; }
+.demo-answered { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; min-width: 0; }
+.demo-answered .question { padding-block: 9px; border-left-color: var(--green); }
+.home-phone .demo-choice { margin-top: 4px; font-size: 14px; display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--green-text); }
+.home-phone .demo-choice svg, .home-replay svg { width: 16px; height: 16px; }
+.home-response { display: flex; align-items: center; min-height: 46px; color: var(--text-2); font-size: 14px; }
+.home-response > span { padding-inline: 10px; }
+.home-response .msg { max-width: 100%; align-self: center; }
+.demo-typing { display: inline-flex; gap: 3px; margin-left: 2px; vertical-align: middle; }
+.demo-typing i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.demo-wire, .demo-signal { display: none; }
 .home-response .bubble { color: var(--text); }
-.home-replay { color: var(--accent-strong); font-weight: 600; display: flex; gap: 7px; align-items: center; justify-content: center; min-height: 40px; font-size: 14px; }
+.home-replay { color: var(--accent-strong); font-weight: 600; display: flex; gap: 7px; align-items: center; justify-content: center; min-height: 44px; font-size: 14px; }
 .home-replay:hover { text-decoration: underline; }
 .home-arrive { animation: home-arrive 0.3s var(--ease); }
 @keyframes home-arrive { from { opacity: 0; transform: translateY(6px); } }
 
 @media (max-width: 370px) {
   .home-hero h1 { font-size: 32px; }
+  .home-phone-title .demo-active { display: none; }
   .home-demo-label { max-width: 72px; text-align: right; }
   .home-watch { padding: 0; font-size: 14px; }
   .home-pitch .btn.primary { padding: 0 13px; }
@@ -142,13 +156,26 @@
 }
 @media (min-width: 960px) {
   .home-phone { position: relative; }
-  /* A wire from the terminal to its thread, behind the phone's edge. */
-  .home-phone::before {
-    content: ""; position: absolute; z-index: -1; right: 100%; bottom: 70%; height: calc(30% + 24px);
-    width: clamp(40px, 100vw - 920px, 90px); border: 2px dashed var(--accent); border-right: 0; border-top: 0;
-    border-bottom-left-radius: 24px; opacity: .6;
+  .demo-wire {
+    display: block; position: absolute; z-index: -1; right: 100%; top: -24px;
+    height: calc(30% + 30px); width: clamp(46px, 100vw - 914px, 96px);
+    stroke: var(--accent); pointer-events: none;
   }
+  .demo-wire path:first-child { opacity: .6; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .demo-signal { display: block; animation: demo-roundtrip .9s ease-in-out both; }
+  .demo-typing i { animation: demo-dot .65s ease-in-out both; }
+  .demo-typing i:nth-child(2) { animation-delay: .1s; }
+  .demo-typing i:nth-child(3) { animation-delay: .2s; }
+}
+@keyframes demo-roundtrip {
+  0% { stroke-dashoffset: -104; stroke: var(--green); }
+  43% { stroke-dashoffset: 5; stroke: var(--green); }
+  55% { stroke-dashoffset: 5; stroke: var(--accent); }
+  100% { stroke-dashoffset: -104; stroke: var(--accent); }
+}
+@keyframes demo-dot { 0%, 100% { transform: none; } 50% { transform: translateY(-4px); } }
 
 /* The explainer film: a poster until pressed, so nothing streams on page
    load. The frame is dark in both themes, like the film. */

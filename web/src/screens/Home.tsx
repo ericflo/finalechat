@@ -23,7 +23,7 @@ function Cmd({ parts }: { parts: string[] }) {
       {parts.map((part, i) => (
         <span key={i}>
           {i > 0 && " "}
-          <span className="nb">{part}</span>
+          <span className="nb">{i === 0 ? <b>{part}</b> : part}</span>
         </span>
       ))}
     </div>
@@ -72,16 +72,25 @@ function Demo() {
         <div className="home-term-body">
           <Cmd parts={["finalechat say", '"Deployed v1.2.0 to staging."']} />
           <Cmd parts={["finalechat ask", '"Promote to production?"', '-o "Ship it"', '-o "Hold"']} />
-          {answer ? <div className="out">{answer}</div> : <div className="home-caret" aria-hidden />}
-          {answer && followed && <Cmd parts={["finalechat say", `"${FOLLOW_UP[answer]}"`]} />}
+          <div className="term-result">
+            {answer ? <div className="out">{answer}</div> : <div className="home-caret" aria-hidden />}
+            <div className="term-next" aria-hidden={!followed}>
+              <Cmd parts={["finalechat say", '"' + FOLLOW_UP[answer ?? "Hold"] + '"']} />
+            </div>
+          </div>
         </div>
       </div>
       <div className="home-phone" role="group" aria-label="The thread on your phone">
+        <svg className="demo-wire" viewBox="0 0 96 128" preserveAspectRatio="none" fill="none" aria-hidden>
+          <path d="M6 0v98a24 24 0 0 0 24 24h66" strokeWidth="2" strokeDasharray="5 5" />
+          {answer && <path className="demo-signal" d="M6 0v98a24 24 0 0 0 24 24h66"
+            pathLength="100" strokeLinecap="round" strokeWidth="9" strokeDasharray="1 110" />}
+        </svg>
         <div className="home-phone-head">
           <img src="/icons/icon-192.png" alt="" width="32" height="32" />
           <div className="home-phone-title">
             <strong>Release 1.2</strong>
-            <span>Claude Code <i className="live-dot" aria-hidden /> Active</span>
+            <span>Claude Code <i className="live-dot" aria-hidden /> <span className="demo-active">Active</span></span>
           </div>
           <span className="home-demo-label">Interactive demo</span>
         </div>
@@ -91,48 +100,50 @@ function Demo() {
               Deployed <strong>v1.2.0</strong> to staging.
             </div>
           </div>
-          <div className={`question ${answer ? "resolved" : ""}`}>
-            <div className="q-head">
-              <span className={`q-eyebrow ${answer ? "muted" : ""}`}>{answer ? "Answered" : "Needs you"}</span>
+          <div className="demo-exchange">
+            <div className="question" inert={!!answer}>
+              <div className="q-head"><span className="q-eyebrow">Needs you</span></div>
+              <div className="q-prompt" id="demo-prompt">Promote to production?</div>
+              <div className="q-options" role="radiogroup" aria-labelledby="demo-prompt">
+                {OPTIONS.map((o, index) => (
+                  <label key={o} className={`q-option ${selected === o ? "selected" : ""}`}>
+                    <input type="radio" name="demo-choice" value={o} ref={index === 0 ? firstChoice : undefined}
+                      checked={selected === o} onChange={() => setSelected(o)} />
+                    <span className="radio" aria-hidden>{selected === o && <IconCheck />}</span>
+                    <span className="o-label">{o}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="q-actions">
+                <button type="button" className="btn primary q-send" disabled={!selected} onClick={() => {
+                  moveFocus.current = true;
+                  setAnswer(selected);
+                }}>
+                  {selected ? `Send · ${selected}` : "Send answer"}
+                </button>
+              </div>
             </div>
-            <div className="q-prompt" id="demo-prompt">Promote to production?</div>
-            {!answer ? (
-              <>
-                <div className="q-options" role="radiogroup" aria-labelledby="demo-prompt">
-                  {OPTIONS.map((o, index) => (
-                    <label key={o} className={`q-option ${selected === o ? "selected" : ""}`}>
-                      <input type="radio" name="demo-choice" value={o} ref={index === 0 ? firstChoice : undefined}
-                        checked={selected === o} onChange={() => setSelected(o)} />
-                      <span className="radio" aria-hidden>{selected === o && <IconCheck />}</span>
-                      <span className="o-label">{o}</span>
-                    </label>
-                  ))}
+            {answer && (
+              <div className="demo-answered">
+                <div className="question resolved">
+                  <div className="q-prompt">Promote to production?</div>
+                  <div className="demo-choice"><IconCheck aria-hidden /> You chose {answer}</div>
                 </div>
-                <div className="q-actions">
-                  <button type="button" className="btn primary q-send" disabled={!selected} onClick={() => {
-                    moveFocus.current = true;
-                    setAnswer(selected);
-                  }}>
-                    {selected ? `Send · ${selected}` : "Send answer"}
-                  </button>
+                <div role="status" className="home-response">
+                  {followed ? (
+                    <div className="msg agent home-arrive">
+                      <div className="bubble md">{FOLLOW_UP[answer]}</div>
+                    </div>
+                  ) : (
+                    <span>Claude Code is typing <span className="demo-typing" aria-hidden><i /><i /><i /></span></span>
+                  )}
                 </div>
-              </>
-            ) : (
-              <div className="q-answer"><IconCheck aria-hidden /> You chose {answer}</div>
+                <button ref={replay} type="button" className="home-replay" onClick={reset}>
+                  <IconRefresh aria-hidden /> Ask again
+                </button>
+              </div>
             )}
           </div>
-          <div role="status" className="home-response">
-            {answer && (followed ? (
-              <div className="msg agent home-arrive">
-                <div className="bubble md">{FOLLOW_UP[answer]}</div>
-              </div>
-            ) : "Claude Code is typing…")}
-          </div>
-          {answer && (
-            <button ref={replay} type="button" className="home-replay" onClick={reset}>
-              <IconRefresh aria-hidden /> Ask again
-            </button>
-          )}
         </div>
       </div>
     </section>
