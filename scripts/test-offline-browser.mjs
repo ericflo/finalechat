@@ -115,7 +115,7 @@ try {
     await page.getByText('Keep a message handy').waitFor();
     assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/saved-messages')), false);
     const board = await page.goto(base + '/board');
-    assert.equal(board.status(), 200, 'live board can boot from the installed shell');
+    assert.equal(board.status(), 200, 'watchlist can boot from the installed shell');
     await page.getByRole('article', { name: 'Trail journal' }).waitFor();
     assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/threads/story/messages?limit=5')), false);
     const search = await page.goto(base + '/search');

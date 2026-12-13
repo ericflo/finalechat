@@ -157,7 +157,7 @@ export function MessageActionSheet({ menu, backTo, onClose }: {
     }
   };
 
-  const destination = backTo === "/board" ? "the live board" : backTo === "/saved" ? "Saved" : backTo === "/search" ? "search results" : "the inbox";
+  const destination = backTo === "/board" ? "the watchlist" : backTo === "/saved" ? "Saved" : backTo === "/search" ? "search results" : "the inbox";
   const excerpt = menu.copy?.text.trim() || message.body.trim() || message.attachments?.map(a => a.filename).join(", ");
   const more = mode === "more";
   const label = more ? "Message actions" : "Mark unread from here";

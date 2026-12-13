@@ -65,6 +65,26 @@ try {
       format: 'markdown', importance: 'normal', meta: {}, created_at: ago(i + lines.length - j),
       attachments: i === 3 && j === 4 ? [{ kind:'file', filename:'notes.md', id:'f', url:'/file' }] : [],
     })));
+    threads.forEach((t, i) => { t.preview = samples[i].at(-1); });
+    const others = [
+      ['Receipt generator', 'storefront', 'Waiting for the browser tests.'],
+      ['Daily backups', 'ledger', 'Verified the restore on a clean database.'],
+      ['Onboarding illustrations', 'design', 'Comparing three color palettes.'],
+      ['Desktop navigation', 'desktop', 'The sidebar remembers its width.'],
+      ['Photo uploads', 'mobile', 'Upload time fell from 11 to 4 seconds.'],
+      ['Shared shortcuts', 'editor', 'All three browsers passed.'],
+      ['Japanese translation', 'localization', 'The guide is ready for review.'],
+      ['Search indexing', 'search', 'Rebuilt the local index.'],
+      ['Offline recovery', 'client', 'The restore kept unsent drafts.'],
+      ['Keyboard shortcuts', 'docs', 'The help page has a printable list.'],
+      ['Catalog export', 'storefront', 'Exported 124 products.'],
+    ];
+    for (const [title, project, preview] of others) {
+      const i = threads.length;
+      threads.push(thread('t'+i, title, {preview, meta:{ project:'/work/'+project }, last_activity_at:ago(i*8)}));
+      messages.push([{...messages[0][0], thread_id:'t'+i, id:'m'+i+'-0', body:preview}]);
+    }
+    const reads = [];
     let release;
     const gate = new Promise(resolve => { release = resolve; });
     const writes = [];
@@ -80,14 +100,23 @@ try {
       if (p === '/threads/lookup') return json({ threads: threads.filter(t => route.request().postDataJSON().ids.includes(t.id)) });
       if (route.request().method() !== 'GET') writes.push(p);
       if (p === '/auth/status') return json({ authenticated: true, user: owner, features: [] });
+      if (p === '/counts') return json({ counts: { unread_threads: 2, attention: 2, pending_questions: 0 } });
       if (p === '/me') return json({ user: owner, counts: { unread_threads: 2, attention: 3, pending_questions: 1 }, features: [] });
       if (p === '/threads') return json({ threads: url.searchParams.has('archived') ? [] : active, next_cursor: active.length < threads.length ? "more" : null });
       if (p === '/questions') return json({ questions: [pending] });
       if (p === '/live-sessions') return json({ sessions: active.slice(0, 3).map(t => ({ thread_id:t.id })) });
-      const hit = /^\/threads\/t(\d)(.*)$/.exec(p);
+      if (p === '/questions/decision/answer') {
+        const answer = route.request().postDataJSON();
+        assert.deepEqual(answer.selected, ['Yes']);
+        return json({ question: { ...pending, status:'answered', answer, answered_at:ago(0) },
+          thread: {...threads[0], pending_questions:1, preview:'Yes'},
+          message: {...messages[0][3], id:'answer', body:'Yes', created_at:ago(0)} });
+      }
+      const hit = /^\/threads\/t(\d+)(.*)$/.exec(p);
       if (hit) {
         const i = Number(hit[1]);
         if (hit[2] === '/messages') {
+          reads.push(i);
           if (mode === 'slow' && i === 1) await gate;
           if (mode === 'failed' && i === 2) return route.fulfill({ status: 503, json: {} });
           return json({ messages: messages[i], has_more: false });
@@ -108,7 +137,7 @@ try {
     };
     const button = name => page.getByRole('button', { name, exact: true });
     await page.goto(base);
-    const board = page.getByRole('link', { name: 'Live board' });
+    const board = page.getByRole('link', { name: 'Watchlist' });
     await board.waitFor();
     if (name === 'phone') {
       for (const w of [320, 365, 590, 842, 992, 1010, 1150]) {
@@ -120,9 +149,15 @@ try {
       await page.setViewportSize({ width, height });
     }
     await board.click();
-    const tiles = page.locator('.board-tile');
+    const rows = page.locator('.watch-row');
     const search = page.getByRole('article', { name: 'Search ranking' });
-    await tiles.nth(5).waitFor();
+    await rows.nth(17).waitFor();
+    await capture('watchlist');
+    assert.deepEqual(reads, [], 'the watchlist only needs inbox data');
+    const complete = await rows.evaluateAll(items => items.filter(row => row.getBoundingClientRect().bottom <= innerHeight).length);
+    console.log(name, complete, 'visible sessions');
+    assert.ok(complete >= (name === 'phone' ? 12 : 16));
+    await button('Preview Search ranking').click();
     await search.locator('.spinner').waitFor();
     const update = { ...messages[1][4], id: 'fresh', created_at: ago(0), body: 'Title matches now come first.' };
     await emit('message.created', { message: update, thread: threads[1] });
@@ -130,16 +165,16 @@ try {
     await emit('message.deleted', { message_id: 'm1-2', thread: threads[1] });
     mode = 'ok';
     release();
-    await search.getByText(/finish in 30 ms/).waitFor();
+    await search.locator('.board-line').filter({ hasText:/finish in 30 ms/ }).waitFor();
     assert.equal(await search.getByText(/Title matches now/).count(), 1);
     assert.equal(await search.getByText(/most recent title/).count(), 0);
-    await tiles.last().locator('.board-line').last().waitFor();
-    assert.equal(await tiles.last().locator('.board-line:visible').count(), name === 'phone' ? 3 : 5);
-    await capture('board');
+    assert.deepEqual(reads, [1]);
+    await capture('expanded');
     await emit('message.deleted', { message_id: 'fresh', thread: threads[1] });
     await search.getByText(/Title matches now/).waitFor({ state: 'detached' });
     mode = 'failed';
-    await button('Refresh board').click();
+    await button('Preview iOS notifications').click();
+    assert.equal(await search.locator('.watch-preview').count(), 0);
     const retry = page.locator('.board-retry');
     await retry.waitFor();
     await capture('retry');
@@ -147,48 +182,63 @@ try {
     await retry.click();
     await retry.waitFor({ state: 'detached' });
     await button('Choose threads').click();
-    await button('Clear').click();
+    assert.ok(await button('Clear').isDisabled());
     const chooser = page.getByRole('dialog');
     await chooser.getByText('Search ranking').click();
     const field = chooser.getByRole('searchbox');
     await field.fill('mobile');
     await chooser.getByText(/Longer battery/).click();
     await capture('select');
-    await button('Save board').click();
-    await page.waitForFunction(() => document.querySelectorAll('.board-tile').length === 2);
-    assert.deepEqual(await tiles.locator('.board-title strong').allTextContents(), [threads[1].title, threads[6].title]);
+    await button('Save watchlist').click();
+    await page.waitForFunction(() => document.querySelectorAll('.watch-row').length === 2);
+    assert.deepEqual(await rows.locator('.watch-title strong').allTextContents(), [threads[1].title, threads[6].title]);
     active = threads.slice(0, 5);
     await page.reload();
-    await tiles.nth(1).getByText(/Power usage/).waitFor();
+    await rows.nth(1).getByText(/Power usage/).waitFor();
     await capture('pair');
     if (name === 'phone') {
       await page.setViewportSize({ width: 320, height: 640 });
       await capture('narrow');
-      assert.ok((await tiles.nth(1).boundingBox()).width >= 300);
+      assert.ok((await rows.nth(1).boundingBox()).width >= 300);
       await page.setViewportSize({ width, height });
     }
     assert.deepEqual(writes, []);
-    await tiles.nth(1).locator('.board-line').click();
+    await rows.nth(1).locator('.watch-toggle').click();
+    await rows.nth(1).locator('.board-line').click();
     await page.locator('#message-m6-0').waitFor();
     assert.ok(page.url().endsWith('/t/t6?from=board&m=m6-0'));
     await button('Back').click();
-    await tiles.nth(1).waitFor();
+    await rows.nth(1).waitFor();
     await button('Choose threads').click();
     await button('Use suggested').click();
-    await page.locator('.board-foot.decision').click();
+    await page.locator('.watch-link[href*="q=decision"]').click();
     await page.locator('.question.highlight').waitFor();
     assert.deepEqual(writes, []);
     await button('Back').click();
-    await page.locator('.board-foot.decision').waitFor();
+    await page.locator('.watch-link[href*="q=decision"]').waitFor();
     await page.evaluate(() => localStorage.setItem('fc.board.u1', '["t6"]'));
     owner = { ...user, id: 'u2' };
     await page.reload();
-    await page.locator('.board-foot.decision').waitFor();
-    assert.equal(await tiles.getByText(/Power usage/).count(), 0);
+    await page.locator('.watch-link[href*="q=decision"]').waitFor();
+    assert.equal(await rows.getByText(/Power usage/).count(), 0);
+    await button('Answer in Checkout redesign').click();
+    await page.getByRole('radio', { name:'Yes' }).click();
+    await page.locator('.board-line').last().waitFor();
+    await capture('answer');
+    // A second question while composing must not move Yes onto a different prompt.
+    const following = { ...pending, id:'follow-up', prompt:'Should we add a coupon field?' };
+    await emit('question.created', { question:following, thread:{...threads[0], pending_questions:2} });
+    await page.locator('.watch-link[href*="q=decision"]').waitFor();
+    await button('Send · Yes').click();
+    await page.locator('.watch-preview .q-prompt').filter({ hasText:following.prompt }).waitFor();
+    assert.equal(await page.getByRole('radio', { name:'Yes' }).getAttribute('aria-checked'), 'false');
+    await page.getByText('Answer sent', {exact:true}).waitFor();
+    assert.deepEqual(writes, ['/questions/decision/answer']);
+    assert.equal(page.url(), base + '/board');
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS live board, in-flight changes, retry, device selection and reading without acknowledgements');
+  console.log('PASS compact watchlist, lazy previews, inline answers, in-flight changes, retry, device selection and reading without acknowledgements');
 } finally {
   await browser.close();
   await server.close();

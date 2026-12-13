@@ -36,7 +36,7 @@ export function AuthScreen({ mode, destination }: { mode: "login" | "register"; 
   const suffix = destination === "/" ? "" : "?next=" + encodeURIComponent(destination);
   const login = "/login" + suffix;
   const heading = closed ? "Registration is closed" : registering ? "Create your account" : "Sign in";
-  const context = destination === "/board" ? "your live board" : destination.startsWith("/search") ? "message search" : destination.startsWith("/saved") ? "your saved messages" : destination.startsWith("/t/") ? "your conversation" : destination.startsWith("/settings") ? "settings" : destination.startsWith("/new") ? "your new session" : null;
+  const context = destination === "/board" ? "your watchlist" : destination.startsWith("/search") ? "message search" : destination.startsWith("/saved") ? "your saved messages" : destination.startsWith("/t/") ? "your conversation" : destination.startsWith("/settings") ? "settings" : destination.startsWith("/new") ? "your new session" : null;
 
   return (
     <main className="centered auth-page">

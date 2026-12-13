@@ -108,7 +108,14 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
   const pair = q.options.length === 2 && q.options.every((o) => !o.description && o.label.length <= 12);
   const short = q.options.every((o) => !o.description && o.label.length <= 28);
   const visible = expanded ? q.options : q.options.slice(0, maxOptions);
-  const focusOption = (i: number) => options.current?.querySelectorAll<HTMLButtonElement>(".q-option")[i]?.focus();
+  const focusOption = (i: number) => {
+    const choice = options.current?.querySelectorAll<HTMLButtonElement>(".q-option")[i];
+    if (!choice) return;
+    // Native focus can consider a choice behind the sticky composer visible.
+    // Explicit scrolling respects the measured header and composer margins.
+    choice.focus({ preventScroll: true });
+    choice.scrollIntoView({ block: "nearest", behavior: "instant" });
+  };
   const moveChoice = (e: React.KeyboardEvent, index: number) => {
     if (q.multi_select || busy || e.altKey || e.metaKey || e.ctrlKey) return;
     const n = visible.length;
@@ -140,10 +147,11 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
         if (!sent) return;
         // In the conversation the resolved card stays on screen. In the
         // inbox it disappears, so leave a way back to this exact answer.
-        if (location.pathname === "/") {
+        if (location.pathname === "/" || location.pathname === "/board") {
+          const source = location.pathname === "/board" ? "&from=board" : "";
           toast("Answer sent", "success", {
             label: "View answer",
-            onClick: () => navigate(`/t/${sent.id}?q=${q.id}`),
+            onClick: () => navigate(`/t/${sent.id}?q=${q.id}${source}`),
           }, threadTitle(sent));
         }
         if (navigator.vibrate) navigator.vibrate(12);

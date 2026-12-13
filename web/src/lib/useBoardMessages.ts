@@ -12,7 +12,7 @@ function latest(messages: Message[]) {
     .slice(-limit);
 }
 
-// A board tile owns only its last few rows. Opening the full conversation
+// A watchlist preview owns only its last few rows. Opening the full conversation
 // still needs its own contiguous history, unread boundary and read receipt.
 export function useBoardMessages(thread: string, revision: number) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -36,17 +36,23 @@ export function useBoardMessages(thread: string, revision: number) {
     });
 
     setState("loading");
-    void api.listMessages(thread, { limit }, signal).then(page => {
+    // Subscribe immediately, but skip the request if the preview is
+    // closed or replaced before this turn finishes.
+    queueMicrotask(async () => {
       if (signal.aborted) return;
-      setMessages(latest([...page.messages, ...arrivals].filter(m =>
-        m.thread_id === thread && !m.deleted && !removed.has(m.id))));
-      setState("ready");
-    }).catch(() => {
-      if (!signal.aborted) setState("failed");
-    }).finally(() => {
-      loading = false;
-      arrivals = [];
-      removed.clear();
+      try {
+        const page = await api.listMessages(thread, { limit }, signal);
+        if (signal.aborted) return;
+        setMessages(latest([...page.messages, ...arrivals].filter(m =>
+          m.thread_id === thread && !m.deleted && !removed.has(m.id))));
+        setState("ready");
+      } catch {
+        if (!signal.aborted) setState("failed");
+      } finally {
+        loading = false;
+        arrivals = [];
+        removed.clear();
+      }
     });
     return () => { controller.abort(); add(); drop(); };
   }, [thread, revision, attempt]);

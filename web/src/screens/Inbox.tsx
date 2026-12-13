@@ -15,7 +15,7 @@ import {
   IconClock,
   IconClose,
   IconEdit,
-  IconGrid,
+  IconActivity,
   IconInbox,
   IconUnread,
   IconLink,
@@ -570,8 +570,8 @@ export function Inbox({ filter, view }: { filter: string | null; view: InboxView
                         }} />
                     )}
                     {!selectMode && !searching && !needsYou && view === "all" && list.length > 0 && (
-                      <Link className="btn small board-link" href="/board" aria-label="Live board" title="Follow multiple threads">
-                        <IconGrid aria-hidden /><span>Board</span>
+                      <Link className="btn small board-link" href="/board" aria-label="Watchlist" title="Watchlist">
+                        <IconActivity aria-hidden /><span>Watchlist</span>
                       </Link>
                     )}
                     {!selectMode && (

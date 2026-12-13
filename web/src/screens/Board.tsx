@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Sheet, Spinner } from "../components/Common";
-import { IconAttach, IconCheck, IconChevron, IconClock, IconClose, IconGrid, IconQuestion, IconRefresh, IconSearch } from "../components/Icons";
+import { IconActivity, IconAttach, IconCheck, IconChevron, IconClose, IconRefresh, IconSearch } from "../components/Icons";
+import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
-import { threadRelay } from "../components/Relay";
+import { relayAgent, threadRelay } from "../components/Relay";
 import { highlightMatch } from "../components/highlightMatch";
 import { useLiveActivity } from "../lib/activity";
 import { busyFor, isWorking, matchesThread, needsUser, replySource, sessionProject, sessionStatus, threadSummary, threadTitle } from "../lib/inbox";
 import { stripANSI } from "../lib/markdown";
 import { historyEntryKey } from "../lib/router";
-import { restoreBoardThreads, toast, useStore } from "../lib/store";
+import { loadInbox, refreshLive, restoreBoardThreads, toast, useStore } from "../lib/store";
 import { compactTime, compareTimestamps, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
 import { useBoardMessages } from "../lib/useBoardMessages";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import "./board.css";
 
-const capacity = 6;
+const capacity = 24;
 // Preserve the arrangement when returning from a thread. Fresh visits
 // get the current ranking. Never retain message bodies or thread titles.
 const arrangements = new Map<string, string[]>();
@@ -35,6 +36,7 @@ export function Board() {
 
 function SessionBoard({ storageKey }: { storageKey: string }) {
   const [selection, setSelection] = useState(() => readSelection(storageKey));
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [revision, setRevision] = useState(0);
   const [restore, setRestore] = useState<"ready" | "loading" | "failed">("ready");
@@ -83,7 +85,7 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
     if (arrangements.size > 10) arrangements.delete(arrangements.keys().next().value!);
   }, [automatic, entry]);
   // The order is a reading aid. Offer to bring in other sessions rather
-  // than swapping a tile out as the reader reaches for it.
+  // than moving a row as the reader reaches for it.
   useEffect(() => {
     if (!selection.length && loaded && ready && ranked.length && !automatic.some(id => threads[id] && !threads[id].archived_at)) {
       setAutomatic(ranked.slice(0, capacity).map(t => t.id));
@@ -94,24 +96,32 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
   const outside = suggested.filter(id => !ids.includes(id)).length;
   const choose = (next: string[]) => {
     setSelection(next);
+    setExpanded(null);
     setAutomatic([]);
     setEditing(false);
     try {
       if (next.length) localStorage.setItem(storageKey, JSON.stringify(next));
       else localStorage.removeItem(storageKey);
-    } catch { toast("This board will only last until you leave the page."); }
+    } catch { toast("This watchlist will only last until you leave the page."); }
   };
+  const refresh = () => {
+    void loadInbox();
+    void refreshLive();
+    setRevision(n => n + 1);
+  };
+  const waiting = visible.filter(t => needsUser(t, now, live)).length;
+  const working = visible.filter(t => isWorking(t, now) && !needsUser(t, now, live)).length;
+  const stats = [waiting && `${waiting} ${waiting === 1 ? "needs" : "need"} you`, working && `${working} working`].filter(Boolean);
   return (
     <div className="page board">
-      <TopBar title="Live board" backTo="/" subtitle={selection.length ? "Your threads" : "Suggested threads"} right={
+      <TopBar title="Watchlist" backTo="/" subtitle={stats.join(" · ") || (selection.length ? "Your threads" : "Suggested threads")} right={
         <>
-          <button type="button" className="icon-btn" aria-label="Refresh board" title="Refresh board" onClick={() => setRevision(n => n + 1)}><IconRefresh /></button>
-          <button type="button" className="btn small primary" aria-haspopup="dialog" onClick={() => setEditing(true)}><IconGrid aria-hidden /> Choose threads</button>
+          <button type="button" className="icon-btn" aria-label="Refresh watchlist" title="Refresh watchlist" onClick={refresh}><IconRefresh /></button>
+          <button type="button" className="btn small primary" aria-haspopup="dialog" onClick={() => setEditing(true)}>Choose threads</button>
         </>
       } />
       <main className="board-body">
         <div className="board-caption">
-          <span>Messages stay unread until you open a thread.</span>
           {!selection.length && !!outside && (
             <button type="button" onClick={() => setAutomatic(suggested)}>Show {outside} new</button>
           )}
@@ -120,15 +130,23 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
           )}
           {restore === "failed" && <button type="button" onClick={() => setRevision(n => n + 1)}>Retry missing threads</button>}
         </div>
-        <div className="board-grid">
-          {visible.map(t => <Tile key={t.id} thread={t} revision={revision} now={now} />)}
-        </div>
+        {!!visible.length && (
+          <div className="watch-list">
+            <div className="watch-columns" aria-hidden>
+              <span>Session</span><span>Thread</span><span>Project</span><span>Latest update</span>
+            </div>
+            {visible.map(t => (
+              <WatchRow key={t.id} thread={t} revision={revision} now={now} expanded={expanded === t.id}
+                toggle={() => setExpanded(expanded === t.id ? null : t.id)} />
+            ))}
+          </div>
+        )}
         {!visible.length && (
           <div className="empty">
             {(!loaded && !problem) || restore === "loading" ? <Spinner /> : (
               <>
-                <div className="glyph"><IconGrid /></div>
-                <h2>{problem ? "Can’t load threads" : "No threads on this board"}</h2>
+                <div className="glyph"><IconActivity /></div>
+                <h2>{problem ? "Can’t load threads" : "No threads to watch"}</h2>
                 {ranked.length > 0 ? <button type="button" className="btn" onClick={() => choose([])}>Use suggested threads</button>
                   : <Link className="btn" href="/">Back to inbox</Link>}
               </>
@@ -136,64 +154,89 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
           </div>
         )}
       </main>
-      {editing && <Chooser threads={ranked} current={visible.map(t => t.id)} onClose={() => setEditing(false)} onChoose={choose} />}
+      {editing && <Chooser threads={ranked} current={selection.length ? visible.map(t => t.id) : []} onClose={() => setEditing(false)} onChoose={choose} />}
     </div>
   );
 }
 
-function Tile({ thread: t, revision, now }: { thread: Thread; revision: number; now: number }) {
+function WatchRow({ thread: t, revision, now, expanded, toggle }: {
+  thread: Thread; revision: number; now: number; expanded: boolean; toggle: () => void;
+}) {
   const live = useStore(s => s.live);
-  const pending = useStore(s => s.pending.find(q => q.thread_id === t.id));
-  const { messages, state, retry } = useBoardMessages(t.id, revision);
+  // A new question must not replace one the reader is answering.
+  const [held, setHeld] = useState<string>();
+  const pending = useStore(s => (expanded && held ? s.pending.find(q => q.id === held && q.thread_id === t.id) : null)
+    ?? s.pending.find(q => q.thread_id === t.id));
+  useEffect(() => { setHeld(expanded ? pending?.id : undefined); }, [expanded, pending?.id]);
   const activity = useLiveActivity(t.activity);
   const needs = needsUser(t, now, live);
-  const status = needs || activity || live[t.id] ? sessionStatus(needs, activity, threadRelay(t)) : "Recent";
-  const project = sessionProject(t)?.name;
-  const path = "/t/" + encodeURIComponent(t.id) + "?from=board";
+  const relay = threadRelay(t);
+  const status = needs || activity || live[t.id] ? sessionStatus(needs, activity, relay) : null;
+  const agent = relay ? relayAgent(relay) : t.agent;
   const title = threadTitle(t);
+  const path = "/t/" + encodeURIComponent(t.id) + "?from=board";
+  const link = pending ? path + "&q=" + encodeURIComponent(pending.id) : path;
+  const project = sessionProject(t)?.name || (status ? agent : "");
   const summary = threadSummary(t);
+  const update = pending?.prompt || activity?.text || t.preview || summary || "No messages yet";
+  const answering = expanded && !!pending;
+  const action = expanded ? "Collapse " : pending ? "Answer in " : "Preview ";
+  const when = pending?.created_at || activity?.since || t.last_activity_at;
   return (
-    <article className="board-tile" aria-label={title} data-status={status}>
-      <Link href={path} className="board-head" data-scroll-anchor={path}>
-        <span className="board-title">
-          <strong dir="auto">{title}</strong>
-          {t.unread_count > 0 && <span className="unread-count" aria-label={t.unread_count + " unread"}>{t.unread_count}</span>}
-          <IconChevron aria-hidden />
-        </span>
-        <span className="board-info">
-          <span className="board-status">{status}</span>
-          <span>{[t.agent !== title && t.agent, project].filter(Boolean).join(" · ")}</span>
-          <time title={fullDateTime(t.last_activity_at)}>{compactTime(t.last_activity_at, now)}</time>
-        </span>
-      </Link>
-      <div className="board-lines">
-        {messages.map(m => <MessageLine key={m.id} m={m} path={path} now={now} />)}
-        {!messages.length && (state === "loading" ? <span role="status"><Spinner /></span> :
-          <p dir="auto">{summary || t.preview || "No messages yet"}</p>)}
-        {state === "failed" && <button type="button" className="board-retry" onClick={retry}>
-          <IconRefresh aria-hidden /> Couldn’t refresh messages. Retry
-        </button>}
-      </div>
-      {needs ? (
-        <Link className="board-foot decision" href={pending ? path + "&q=" + encodeURIComponent(pending.id) : path}>
-          <IconQuestion aria-hidden /><bdi>{pending?.prompt || (t.pending_questions ? "View questions" : "Open waiting session")}</bdi><IconChevron aria-hidden />
+    <article className="watch-row" aria-label={title} data-status={status ?? undefined} data-scroll-anchor={path}>
+      <div className="watch-main">
+        <Link href={link} className="watch-link">
+          <span className="watch-status">{!answering && status ? status : <bdi>{agent}</bdi>}</span>
+          <span className="watch-title">
+            <strong dir="auto">{title}</strong>
+            {t.unread_count > 0 && <span className="unread-count" aria-label={t.unread_count + " unread"}>{t.unread_count}</span>}
+          </span>
+          <span className="watch-project" dir="auto">{project}</span>
+          <span className="watch-update" dir="auto">{stripANSI(answering ? summary : update)}</span>
+          <time dateTime={when} title={fullDateTime(when)}>
+            {activity && !pending ? busyFor(when, now) : compactTime(when, now)}
+          </time>
         </Link>
-      ) : activity ? (
-        <div className="board-foot activity">
-          {activity.kind === "waiting" ? <IconClock aria-hidden /> : <span className="live-dot" />}
-          <bdi>{activity.text}</bdi><time>{busyFor(activity.since, now)}</time>
+        <button type="button" className="watch-toggle" aria-expanded={expanded}
+          aria-controls={expanded ? "watch-" + t.id : undefined}
+          aria-label={action + title}
+          title={expanded ? "Collapse" : pending ? "Answer here" : "Preview without marking read"} onClick={toggle}>
+          {pending && !expanded ? <span>Answer</span> : <IconChevron aria-hidden />}
+        </button>
+      </div>
+      {expanded && (
+        <div id={"watch-" + t.id} className="watch-preview">
+          {pending && <QuestionCard key={pending.id} q={pending} />}
+          {!pending && summary && summary !== update && <p dir="auto">{summary}</p>}
+          <RecentMessages thread={t.id} path={path} now={now} revision={revision} />
         </div>
-      ) : summary && messages.length > 0 && summary !== messages.at(-1)?.body ? (
-        <div className="board-foot summary" title={summary}><bdi>{summary}</bdi></div>
-      ) : null}
+      )}
     </article>
+  );
+}
+
+// The folded list runs entirely on inbox updates. A preview owns a single
+// small request and live subscription, released as soon as it closes.
+function RecentMessages({ thread, path, now, revision }: {
+  thread: string; path: string; now: number; revision: number;
+}) {
+  const { messages, state, retry } = useBoardMessages(thread, revision);
+  return (
+    <div className="board-lines">
+      {messages.map(m => <MessageLine key={m.id} m={m} path={path} now={now} />)}
+      {!messages.length && state === "loading" && <span role="status"><Spinner /></span>}
+      {!messages.length && state === "ready" && <p>No messages yet</p>}
+      {state === "failed" && <button type="button" className="board-retry" onClick={retry}>
+        <IconRefresh aria-hidden /> Couldn’t refresh messages. Retry
+      </button>}
+    </div>
   );
 }
 
 function MessageLine({ m, path, now }: { m: Message; path: string; now: number }) {
   const who = m.sender === "user" ? replySource(m.origin) : m.sender === "system" ? "System" : "Agent";
   const files = m.attachments ?? [];
-  const body = stripANSI(m.body.slice(0, 600)).replace(/^(?:#{1,6}\s+|\*\*)|\*\*/g, "").trim();
+  const body = stripANSI(m.body.length > 600 ? m.body.slice(0, 600) + "…" : m.body).replace(/^(?:#{1,6}\s+|\*\*)|\*\*/g, "").trim();
   return (
     <Link className="board-line" href={path + "&m=" + encodeURIComponent(m.id)} data-sender={m.sender}>
       <time title={fullDateTime(m.created_at)}>{sameDay(m.created_at, new Date(now).toISOString()) ? shortTime(m.created_at) : compactTime(m.created_at, now)}</time>
@@ -244,7 +287,7 @@ function Chooser({ threads, current, onClose, onChoose }: {
       </div>
       <footer>
         <button type="button" className="btn ghost" onClick={() => onChoose([])}>Use suggested</button>
-        <button type="button" className="btn primary" onClick={() => onChoose(selected)} disabled={!selected.length}>Save board</button>
+        <button type="button" className="btn primary" onClick={() => onChoose(selected)} disabled={!selected.length}>Save watchlist</button>
       </footer>
     </Sheet>
   );
