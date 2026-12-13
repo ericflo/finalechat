@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answerQuestion, dismissQuestion, getState, setQuestionDraft, toast, useStore, type QuestionDraft } from "../lib/store";
+import { questionExpiry, questionLabels, questionStatus } from "../lib/questions";
 import type { Question } from "../lib/types";
 import { navigate } from "../lib/router";
 import { threadTitle } from "../lib/inbox";
@@ -49,13 +50,12 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
     else if (wasConfirming.current && document.activeElement === document.body) dismissRef.current?.focus({ preventScroll: true });
     wasConfirming.current = confirmDismiss;
   }, [confirmDismiss]);
-  const expiresAt = q.expires_at ? new Date(q.expires_at).getTime() : 0;
+  const expiresAt = questionExpiry(q);
   // Tick every second in the last ten minutes, every half minute otherwise.
-  const now = useNow(q.status === "pending" && expiresAt && expiresAt - serverNow() < 10 * 60 * 1000 ? 1000 : 30000);
-  const remaining = expiresAt ? expiresAt - now : Infinity;
-  // The server sweeps expiries every few seconds; the card flips at zero on its own.
-  const pending = q.status === "pending" && remaining > 0;
-  const localExpired = q.status === "pending" && remaining <= 0;
+  const now = useNow(q.status === "pending" && expiresAt - serverNow() < 10 * 60 * 1000 ? 1000 : 30000);
+  const remaining = expiresAt - now;
+  const status = questionStatus(q, now);
+  const pending = status === "pending";
 
   useEffect(() => {
     if (!highlight || !ref.current) return;
@@ -138,8 +138,7 @@ export const QuestionCard = memo(function QuestionCard({ q, showThread, showAgen
     }
   };
 
-  const status = localExpired ? "expired" : q.status;
-  const statusLabel = { pending: "Needs you", answered: "Answered", cancelled: "Withdrawn", expired: "Expired", dismissed: "Dismissed" }[status];
+  const statusLabel = questionLabels[status];
   const header = typeof q.meta.header === "string" && q.meta.header.trim() ? q.meta.header.trim().slice(0, 48) : "";
   const urgent = pending && remaining < 2 * 60 * 1000;
 

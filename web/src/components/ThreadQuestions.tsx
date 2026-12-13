@@ -1,21 +1,31 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { questionExpiry as expiry, useQuestionClock } from "../lib/questions";
 import { toast, useStore } from "../lib/store";
-import { compactTime, countdown, serverNow, shortTime, useNow } from "../lib/time";
+import { compactTime, countdown, serverNow, shortTime } from "../lib/time";
 import type { Question } from "../lib/types";
 import { Sheet } from "./Common";
 import { IconChevron, IconClock, IconClose, IconQuestion } from "./Icons";
 
-const expiry = (q: Question) => q.expires_at ? Date.parse(q.expires_at) : Infinity;
+export function focusQuestion(q: Question, pendingOnly = false) {
+  // Let the sheet restore the document scroll and focus before we move.
+  requestAnimationFrame(() => {
+    const card = document.getElementById(`q-prompt-${q.id}`)?.closest<HTMLElement>(".question");
+    if (!card || (pendingOnly && (card.classList.contains("resolved") || expiry(q) <= serverNow()))) {
+      toast(pendingOnly ? "That question is no longer pending." : "That question is no longer available.");
+      return;
+    }
+    card.tabIndex = -1;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "start" });
+  });
+}
 
 export function ThreadQuestions({ questions }: { questions: Question[] }) {
   const [open, setOpen] = useState(false);
   const drafts = useStore(s => s.questionDrafts);
   // Match the cards' local expiry, even if the event stream is offline.
-  const now = useNow(questions.some(q => {
-    const remaining = expiry(q) - serverNow();
-    return remaining > 0 && remaining < 10 * 60 * 1000;
-  }) ? 1000 : 30000);
+  const now = useQuestionClock(questions);
   const pending = questions.filter(q => expiry(q) > now).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const first = pending[0];
   useEffect(() => { if (!first) setOpen(false); }, [first]);
@@ -23,17 +33,7 @@ export function ThreadQuestions({ questions }: { questions: Question[] }) {
 
   const jump = (q: Question) => {
     setOpen(false);
-    // Let the sheet restore the document scroll and focus before we move.
-    requestAnimationFrame(() => {
-      const card = document.getElementById(`q-prompt-${q.id}`)?.closest<HTMLElement>(".question");
-      if (!card || card.classList.contains("resolved") || expiry(q) <= serverNow()) {
-        toast("That question is no longer pending.");
-        return;
-      }
-      card.tabIndex = -1;
-      card.focus({ preventScroll: true });
-      card.scrollIntoView({ block: "start" });
-    });
+    focusQuestion(q, true);
   };
   const multiple = pending.length > 1;
   const soonest = pending.reduce((t, q) => Math.min(t, expiry(q)), Infinity) - now;

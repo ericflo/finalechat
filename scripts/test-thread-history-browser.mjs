@@ -291,6 +291,99 @@ try {
   currentQuestions = [questions[0]];
   await refresh([]);
   await single.waitFor({ state: 'detached' });
+
+  // Question history includes answers from unloaded pages. Browsing it
+  // must not send a reply or fetch the three intervening message pages.
+  const launch = { ...question('q-launch', 23, 'answered'), prompt: 'Which version should we release?',
+    answer: { selected: ['The compact version'], text: 'Keep the larger buttons on touchscreens.' } };
+  currentQuestions = [
+    launch,
+    { ...question('q-nav', 32, 'answered'), prompt: 'Should the sidebar stay open when you switch threads?', answer: { selected: ['Yes'] } },
+    { ...question('q-scope', 51, 'dismissed'), prompt: 'Should I update the public landing page too?' },
+    { ...expired, prompt: 'Do you still need the earlier draft?' },
+    { ...question('q-sizes', 170, 'answered'), prompt: 'Which sizes should I test before shipping?', answer: { selected: ['Phone', 'Tablet', 'Desktop'] } },
+    { ...question('q-inbox', 280, 'answered'), prompt: 'Would you like me to group the starred threads?', answer: { selected: ['Group them'], text: 'Keep the unread count visible.' } },
+    review,
+  ];
+  await page.emulateMedia({ colorScheme: name === 'tablet' ? 'dark' : 'light' });
+  await page.reload();
+  await single.waitFor();
+  assert.equal(await card(launch.id).count(), 0);
+  const requests = [];
+  page.on('request', req => {
+    if (req.method() !== 'GET' || new URL(req.url()).searchParams.has('before')) requests.push(req.url());
+  });
+  const history = page.getByRole('dialog', { name: 'Questions and answers' });
+  const openHistory = async () => {
+    await page.getByRole('button', { name: 'Thread options' }).click();
+    await page.getByRole('button', { name: 'Questions and answers' }).click();
+    await history.waitFor();
+  };
+  // Search includes questions beyond the first batch of rendered rows.
+  const example = currentQuestions;
+  currentQuestions = [...Array.from({ length: 493 }, (_, i) => ({
+    ...question('older-' + i, -500 + i, 'answered'), prompt: 'Review iteration ' + i + ' before shipping?',
+  })), ...example];
+  await refresh([]);
+  await openHistory();
+  await history.getByText('Latest 500 questions').waitFor();
+  assert.equal(await history.locator('.history-question').count(), 30);
+  await history.getByRole('button', { name: 'Show 30 more' }).press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.history-question')[30] === document.activeElement);
+  await history.getByRole('searchbox').fill('iteration 0 ');
+  await history.getByText('1 question · From the latest 500').waitFor();
+  assert.match(await history.locator('.history-question').innerText(), /iteration 0 /);
+  await history.getByRole('button', { name: 'Close question history' }).click();
+  currentQuestions = example;
+  await refresh([]);
+  await openHistory();
+  const results = history.locator('.history-question');
+  const field = history.getByRole('searchbox');
+  const choose = label => history.getByRole('button', { name: label, exact: true }).click();
+  assert.equal(await results.count(), 7);
+  assert.match(await results.first().innerText(), /new icons/);
+  await capture('history');
+  await choose('Closed');
+  assert.equal(await results.count(), 2);
+  await history.getByText('Expired', { exact: false }).waitFor();
+  await choose('Pending');
+  assert.equal(await results.count(), 1);
+  await choose('Answered');
+  await field.fill('Tablet');
+  assert.equal(await results.count(), 1);
+  assert.equal(await results.locator('mark').innerText(), 'Tablet');
+  await field.press('Escape');
+  assert.equal(await field.inputValue(), '');
+  assert.equal(await results.count(), 4);
+  await field.fill('touchscreens');
+  if (name === 'phone') await page.setViewportSize({ width: 320, height: 380 });
+  await history.getByText('1 question', { exact: true }).waitFor();
+  assert.ok(await history.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1));
+  await capture('history-search');
+  assert.ok(!page.url().includes('touchscreens'));
+  if (name === 'phone') await page.setViewportSize({ width, height });
+  await field.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await focused(launch.id);
+  assert.match(await card(launch.id).innerText(), /The compact version/);
+  await capture('history-jump');
+  assert.deepEqual(requests, []);
+  await openHistory();
+  await choose('Pending');
+  currentQuestions = currentQuestions.map(q => q === review ? { ...review, status: 'cancelled' } : q);
+  await refresh([]);
+  await history.getByText('No pending questions').waitFor();
+  await choose('Show all questions');
+  await history.getByText('Withdrawn', { exact: false }).waitFor();
+  await page.keyboard.press('Escape');
+  await history.waitFor({ state: 'detached' });
+  for (const oldest of [157, 57, 0]) {
+    await page.getByRole('button', { name: 'Load earlier messages' }).click();
+    await page.locator('#message-' + mid(oldest)).waitFor();
+  }
+  order = await layout(page);
+  assert.equal(await card(launch.id).count(), 1);
+  assert.ok(pos('m0023') < pos('q:q-launch') && pos('q:q-launch') < pos('m0024'));
   await page.close();
  }
  assert.deepEqual(errors,[]);

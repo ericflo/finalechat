@@ -7,7 +7,7 @@ import { quotePrefix, replySummary, retryState, type ReplyAttempt } from "../lib
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
-import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBookmark, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
+import { IconAlert, IconArchive, IconAttach, IconBell, IconBellOff, IconBolt, IconBookmark, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFolder, IconMaximize, IconMore, IconPanel, IconQuestion, IconReply, IconSearch, IconSend, IconSettings, IconStop, IconTerminal, IconTrash } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
 import { addUpload, removeUploads, useDraftUploads } from "../lib/uploads";
 import { formatElapsed, useElapsed, useLiveActivity } from "../lib/activity";
@@ -31,7 +31,8 @@ import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/Thread
 import { ThreadFiles } from "../components/ThreadFiles";
 import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
-import { ThreadQuestions } from "../components/ThreadQuestions";
+import { QuestionHistory } from "../components/QuestionHistory";
+import { focusQuestion, ThreadQuestions } from "../components/ThreadQuestions";
 import { ThreadJump } from "../components/ThreadJump";
 import { SwipeReply } from "../components/SwipeReply";
 import { ThreadSearch, type ThreadItem as Item } from "../components/ThreadSearch";
@@ -58,6 +59,8 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
   const [menu, setMenu] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyQuestion, setHistoryQuestion] = useState<string | null>(null);
   const hasFiles = useStore(s => s.attachmentsEnabled) || messages?.some(m => m.attachments?.length);
   const [relayMenu, setRelayMenu] = useState(false);
   const [stopOpen, setStopOpen] = useState<false | "stop" | "archive">(false);
@@ -189,7 +192,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
       if (oldest !== undefined && q.created_at < oldest) {
         const ids = heldIds.current.ids;
         if (q.status === "pending" || q.id === highlightQuestion) ids.add(q.id);
-        if (ids.has(q.id)) held.push(q);
+        if (ids.has(q.id) || q.id === historyQuestion) held.push(q);
         continue;
       }
       out.push({ kind: "question", at: q.created_at, q });
@@ -197,7 +200,7 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
     out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     held.sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
     return { items: out, held };
-  }, [messages, questions, hasOlder, highlightQuestion]);
+  }, [messages, questions, hasOlder, highlightQuestion, historyQuestion]);
 
   // Where the "New" divider goes: before the first agent item after last_read_at.
   const newIndex = useMemo(() => {
@@ -520,6 +523,16 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
 
       {filesOpen && <ThreadFiles thread={id} title={title} onClose={() => setFilesOpen(false)} onMessage={goToFileMessage} />}
 
+      {historyOpen && (
+        <QuestionHistory questions={questions ?? []} onClose={() => setHistoryOpen(false)} onJump={q => {
+          setHistoryOpen(false);
+          if (finding) closeFind();
+          // Make a card from an older page available without fetching every
+          // intervening message. As its page loads it rejoins the timeline.
+          setHistoryQuestion(q.id);
+          focusQuestion(q);
+        }} />
+      )}
       {switching && <ThreadSwitcher current={id} onClose={() => setSwitching(false)} />}
       {menu && thread && (
         <Sheet onClose={() => setMenu(false)} label="Thread options">
@@ -533,6 +546,12 @@ export function ThreadScreen({ id, highlightQuestion, highlightMessage = null, s
           }}>
             <IconBookmark aria-hidden /> Saved messages
           </button>
+          {!!questions?.length && (
+            <button type="button" className="item" aria-haspopup="dialog"
+              onClick={() => { setMenu(false); setHistoryOpen(true); }}>
+              <IconQuestion aria-hidden /> Questions and answers
+            </button>
+          )}
           {hasFiles && (
             <button type="button" className="item" onClick={() => { setMenu(false); setFilesOpen(true); }}>
               <IconFolder /> Files and images
