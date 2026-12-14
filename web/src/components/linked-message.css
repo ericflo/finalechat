@@ -26,3 +26,24 @@
   .linked-heading > svg { display: none; }
   .linked-heading .btn { padding: 5px 8px; font-size: 13px; }
 }
+
+.linked-more {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  align-self: center; min-height: 44px; padding-inline: 14px; border-radius: 20px;
+  font-size: 14px; font-weight: 600; color: var(--accent-strong);
+}
+.linked-more:hover { background: var(--accent-soft); }
+.linked-more :is(svg, .spinner) { width: 16px; height: 16px; }
+.linked-more[data-side="before"] svg { transform: rotate(180deg); }
+.linked-gap { display: flex; align-items: center; gap: 6px; margin-block: 4px; }
+.linked-gap .linked-end { flex: 1; gap: 6px; min-width: 0; text-align: center; }
+.linked-gap .linked-more { max-width: 37%; border-radius: 10px; padding-inline: 6px; }
+.linked-gap time { display: block; margin-top: 2px; color: var(--text-2); font-size: 12px; font-weight: 400; }
+@media (max-width: 430px) {
+  .linked-gap .linked-more { font-size: 13px; padding-inline: 2px; gap: 3px; }
+  .linked-gap time { font-size: 11px; }
+}
+@media (max-width: 375px) {
+  .linked-gap .linked-end span span { display: none; }
+  .linked-gap .linked-end { gap: 2px; }
+}

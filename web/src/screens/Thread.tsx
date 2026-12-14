@@ -597,6 +597,8 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   const title = thread?.title || thread?.agent || "Thread";
   const agent = thread?.title && thread.agent;
   const who = agent || thread?.external_id;
+  const archived = focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id);
+  const canLoadRecent = hasOlder && !moreUnread && !finding;
   // On phones, share the fourth toolbar slot with Session explorer. If
   // both are useful, pin the gallery beside the scrollable overview.
   const mobileGallery = hasFiles && (attached || hasOlder);
@@ -665,11 +667,13 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         data-reading-thread={!atBottom && !highlightMessage && !highlightQuestion ? "" : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
         <MessageActionProvider open={setMessageMenu} reuse={reuseText}>
-          {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
+          {archived && (
             <LinkedMessage
               key={focusedMessage.id}
               selected={focusedMessage}
               recent={messages ?? []}
+              loadRecent={canLoadRecent ? () => void loadOlder() : undefined}
+              loadingRecent={loadingOlder}
               onClose={() => {
                 navigate(`/t/${id}`, { replace: true, transition: false });
                 requestAnimationFrame(() => scrollToBottom());
@@ -682,7 +686,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
           )}
           {questionNotice}
           {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
-          {hasOlder && !moreUnread && !finding && (
+          {!archived && canLoadRecent && (
             <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={() => void loadOlder()}>
               {loadingOlder ? "Loading…" : "Load earlier messages"}
             </button>

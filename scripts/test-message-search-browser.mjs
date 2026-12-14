@@ -59,6 +59,7 @@ try {
     }));
     const searches = [];
     let fullThread = false;
+    let failContext = true;
     const pausedSearch = [];
     let releaseSearch;
     const heldPage = new Promise(resolve => { releaseSearch = resolve; });
@@ -142,6 +143,28 @@ try {
       const selected = entries.find(t => p === '/threads/' + t.id);
       if (selected) return json({ thread: selected });
       if (fullThread && p === '/threads/6/messages') {
+        const limit = Number(url.searchParams.get('limit'));
+        if (limit === 3 || limit === 12) {
+          const before = url.searchParams.get('before');
+          const after = url.searchParams.get('after');
+          if (after) assert.equal(url.searchParams.get('tombstones'), 'false');
+          const nearby = (start, count) => Array.from({ length: count }, (_, index) => {
+            const i = start + index;
+            return { ...earlier[11], id: 'nearby' + i, created_at: ago(5020 - i*4),
+              body: ['Tested the iPad in portrait.', 'All the links work.', 'The phone screenshot is ready.'][Math.abs(i)%3] };
+          });
+          if (limit === 3) {
+            assert.equal(before || after, 'earlier11');
+            return json({ messages: nearby(before ? -3 : 1, 3), has_more: true });
+          }
+          if (before) {
+            assert.equal(before, 'nearby-3');
+            if (failContext) return json({ error: { message: 'Offline.' } }, 503);
+            return json({ messages: nearby(-15, 12), has_more: false });
+          }
+          assert.equal(after, 'nearby3');
+          return json({ messages: [...nearby(4, 11), originals[6]], has_more: true });
+        }
         const batch = url.searchParams.has('after') ? [] : [originals[6], ...recent];
         return json({ messages: batch, has_more: batch.length > 0 });
       }
@@ -538,6 +561,47 @@ try {
     await button('Show context').waitFor();
     if (await page.evaluate(() => !!CSS.highlights)) await page.waitForFunction(() => CSS.highlights.get('linked-hit')?.size);
     await capture('history-arrival');
+    const context = page.getByRole('region', { name: 'Selected archived message' });
+    const neighbors = context.locator('.msg');
+    await button('Show context').click();
+    await neighbors.nth(6).waitFor();
+    assert.equal(await neighbors.count(), 7);
+    await capture('history-context');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 640 });
+      const gap = context.locator('.linked-gap');
+      await gap.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      assert.ok(await gap.evaluate(el => document.documentElement.scrollWidth <= innerWidth &&
+        [el, ...el.children].every(child => child.scrollWidth <= child.clientWidth + 1)));
+      await capture('narrow-context');
+      await page.setViewportSize({ width, height });
+    }
+    await button('Show earlier messages').click();
+    const retryContext = button('Retry loading earlier messages');
+    await retryContext.waitFor();
+    assert.equal(await neighbors.count(), 7);
+    failContext = false;
+    // A boundary deleted during a retry remains a valid paging cursor.
+    await event('message.deleted', { thread: entries[6], message_id: 'nearby-3' });
+    await context.locator('#message-nearby-3').waitFor({ state: 'detached' });
+    const firstRow = context.locator('#message-nearby-2');
+    const rowTop = () => firstRow.evaluate(el => el.getBoundingClientRect().top);
+    await retryContext.scrollIntoViewIfNeeded();
+    const y = await rowTop();
+    await retryContext.click();
+    await context.locator('#message-nearby-15').waitFor();
+    assert.ok(Math.abs(await rowTop() - y) < 2, 'prepending to a deep link moved the reading position');
+    assert.equal(await neighbors.count(), 18);
+    assert.equal(await button('Show earlier messages').count(), 0);
+    await context.getByRole('button', { name: /^Read after/ }).click();
+    await context.locator('#message-nearby14').waitFor();
+    assert.equal(await neighbors.count(), 29);
+    assert.equal(await page.locator('#message-m6').count(), 1, 'the end of context should not duplicate recent rows');
+    assert.equal(await context.locator('.linked-gap button').count(), 0);
+    await button('Hide context').click();
+    assert.equal(await neighbors.count(), 1);
+    await button('Show context').click();
+    assert.equal(await neighbors.count(), 29);
     await button('Back').click();
     await rows.nth(11).waitFor();
     assert.equal(await field.inputValue(), 'inbox');

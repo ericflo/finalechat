@@ -124,10 +124,11 @@ export const api = {
   markUnread: (id: string, message?: string) =>
     request<{ thread: Thread }>("POST", `${base}/threads/${id}/unread`, { message_id: message }),
 
-  listMessages: (threadId: string, params: { before?: string; after?: string; limit?: number } = {}, signal?: AbortSignal) => {
+  listMessages: (threadId: string, params: { before?: string; after?: string; limit?: number; tombstones?: false } = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams();
     if (params.before) qs.set("before", params.before);
     if (params.after) qs.set("after", params.after);
+    if (params.tombstones === false) qs.set("tombstones", "false");
     qs.set("limit", String(params.limit ?? 100));
     return request<{ messages: Message[]; has_more: boolean; anchor_unknown?: boolean }>("GET", `${base}/threads/${threadId}/messages?${qs}`, undefined, { signal });
   },
