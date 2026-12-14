@@ -18,9 +18,9 @@ import { PinnedPreview } from "./PinnedPreview";
 import { ProjectFilter } from "./ProjectFilter";
 import { ThreadPreview } from "./ThreadPreview";
 import { ShortcutButton } from "./ShortcutGuide";
-import { SessionMatch } from "./SessionMatch";
+import { SessionLabel, SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
-import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, projectGroups, replySource, rowState, sessionMatch, sessionProject, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
+import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, projectGroups, replySource, rowState, sessionHints, sessionMatch, sessionProject, threadLabel, threadSummary, threadTitle, type OrderHold, type SessionHint } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { MessageFilters, Thread } from "../lib/types";
@@ -265,6 +265,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
     else recent.push(thread);
   }
 
+  const hints = sessionHints([...waiting, ...starred, ...recent, ...archived, ...(previous ? [previous] : [])]);
   const firstResult = () => list.current?.querySelector<HTMLElement>("a, button:enabled:not(.sidebar-more)")?.focus();
   const shown = counts[filter];
   const inSheet = !!onPick;
@@ -305,7 +306,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
     <>
       <h2>{title} <span>{group.length}</span></h2>
       {group.map(thread => (
-        <SidebarRow onPick={onPick} onActions={inSheet ? undefined : openActions} key={thread.id} thread={thread} pattern={pattern} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
+        <SidebarRow hint={hints.get(thread.id)} onPick={onPick} onActions={inSheet ? undefined : openActions} key={thread.id} thread={thread} pattern={pattern} current={current === thread.id} now={now} state={rowState(thread, now, live)} />
       ))}
     </>
   );
@@ -430,7 +431,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
             <LiveProblem partial={liveStatus === "partial"} hasRows={!!shown} />}
           {previous && visit && <>
             <h2>Previous thread {keyboard && <kbd aria-hidden>Enter ↵</kbd>}</h2>
-            <SidebarRow thread={previous} current={false} pattern={null} now={now} state={rowState(previous, now, live)}
+            <SidebarRow hint={hints.get(previous.id)} thread={previous} current={false} pattern={null} now={now} state={rowState(previous, now, live)}
               onPick={onPick} resume={visit.entry} />
           </>}
           {rows("Needs you", waiting)}
@@ -472,7 +473,8 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
   );
 }
 
-function SidebarRow({ thread, current, state, now, onPick, onActions, pattern, resume }: {
+function SidebarRow({ hint, thread, current, state, now, onPick, onActions, pattern, resume }: {
+  hint?: SessionHint;
   onActions?: (id: string, anchor: HTMLElement) => void;
   thread: Thread;
   current: boolean;
@@ -521,6 +523,7 @@ function SidebarRow({ thread, current, state, now, onPick, onActions, pattern, r
       <span className="sidebar-line">
         {thread.starred && <ThreadStar />}
         <strong dir="auto" title={title}>{highlightMatch(title, pattern, { before: 12, keepStart: 12 })}</strong>
+        {hint && !field && <SessionLabel hint={hint} />}
         {active && <span className="switch-session" title="Active session"><IconTerminal role="img" aria-label="Active session" /></span>}
         {!thread.archived_at && thread.unread_count > 0 && <span className="unread-count" aria-label={`${thread.unread_count} unread`}>{thread.unread_count}</span>}
         <time dateTime={thread.last_activity_at}>{compactTime(thread.last_activity_at, now)}</time>
@@ -547,7 +550,7 @@ function SidebarRow({ thread, current, state, now, onPick, onActions, pattern, r
   return (
     <div className="sidebar-entry" ref={entry}>
       {row}
-      <button className="sidebar-more" type="button" tabIndex={-1} aria-label={`Actions for ${title}`}
+      <button className="sidebar-more" type="button" tabIndex={-1} aria-label={`Actions for ${threadLabel(thread, hint)}`}
         title="Thread actions (→)" aria-haspopup="dialog"
         onClick={e => {
           const anchor = e.currentTarget.previousElementSibling;

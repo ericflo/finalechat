@@ -693,8 +693,19 @@ try {
     threads[3].meta.project = '/Users/lee/dev/atlas';
     threads[4].meta.cwd = '/Users/lee/dev/epsilon';
     threads[5].meta.project = '/Users/lee/dev/console';
+    threads[4].title = threads[5].title = 'Check CI';
     await page.goto(base + '/');
     await rows.first().waitFor();
+    // Repeated subjects have a clue even on narrow screens. The wide inbox
+    // keeps previews aligned, including for rows with unique subjects.
+    const labels = row('Check CI').locator('.session-hint:visible');
+    await labels.first().waitFor();
+    assert.deepEqual(await labels.allTextContents(), ['epsilon', 'console']);
+    assert.equal(await row('Billing export').locator('.session-hint').isVisible(), name !== 'phone');
+    if (name === 'desktop') {
+      const left = await rows.locator('.thread-updates').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().x)));
+      assert.equal(new Set(left).size, 1);
+    }
     const shortcuts = page.getByRole('group', { name: 'Search recent projects' });
     const firstProject = shortcuts.getByRole('button', { name: 'Search for marketplace' });
     assert.equal(await shortcuts.count(), 0);
@@ -739,6 +750,9 @@ try {
     if (name === 'tablet') await page.getByRole('button', { name: 'Show thread list' }).click();
     const switcher = name === 'phone' ? page.getByRole('dialog', { name: 'Switch threads' }) : nav;
     const projectButton = switcher.getByRole('button', { name: 'Filter by project' });
+    const sameTitle = switcher.locator('.sidebar-row').filter({ hasText: 'Check CI' });
+    await sameTitle.last().waitFor();
+    assert.deepEqual((await sameTitle.locator('.session-hint:visible').allTextContents()).sort(), ['console', 'epsilon']);
     await projectButton.press('Enter');
     const findProject = switcher.getByRole('searchbox', { name: 'Find project' });
     assert.ok(await findProject.evaluate(el => document.activeElement === el));

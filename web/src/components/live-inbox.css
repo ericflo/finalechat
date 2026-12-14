@@ -34,3 +34,11 @@
 .session-location span:first-child svg { color: var(--accent-strong); }
 .foot-text.live.waiting:not(.blocked) { color: var(--accent-strong); font-weight: 500; }
 .foot-text.live.waiting svg { width: 14px; height: 14px; flex: none; }
+
+.session-hint {
+  display: flex; min-width: 0; align-items: center; gap: 4px;
+  color: var(--text-2); font-size: 12px; line-height: 1.4;
+}
+.session-hint svg { width: 14px; height: 14px; flex: none; }
+.session-hint bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-line .session-hint { max-width: 36%; }

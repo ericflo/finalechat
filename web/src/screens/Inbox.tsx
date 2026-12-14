@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useInboxDensity } from "../lib/appearance";
 import { ConfirmSheet, Link } from "../components/Common";
 import { ProjectShortcuts } from "../components/ProjectShortcuts";
-import { SessionMatch } from "../components/SessionMatch";
+import { SessionLabel, SessionMatch } from "../components/SessionMatch";
 import { highlightMatch } from "../components/highlightMatch";
 import {
   IconAlert,
@@ -71,12 +71,16 @@ import {
   recentProjectNames,
   relayBlocked,
   replySource,
+  sessionHints,
   sessionMatch,
+  sessionProject,
   sessionStatus,
+  threadLabel,
   threadSummary,
   threadTitle,
   type InboxView,
   type OrderHold,
+  type SessionHint,
 } from "../lib/inbox";
 
 // The inbox unmounts while a thread is open, so what it remembers across
@@ -274,6 +278,19 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
     catch { return false; }
   });
   const list = useMemo(() => folded || !stars.length ? rest : [...stars, ...rest], [stars, rest, folded]);
+  const hints = useMemo(() => sessionHints(list), [list]);
+  const projectColumn = useMemo(() => {
+    if (match || view === "live") return false;
+    const names = new Set<string>();
+    let count = 0;
+    for (const t of list) {
+      const project = sessionProject(t);
+      if (!project) continue;
+      names.add(project.name.toLowerCase());
+      count++;
+    }
+    return names.size > 1 && count * 2 >= list.length;
+  }, [list, match, view]);
   const toggleStars = () => {
     setFolded(!folded);
     try { sessionStorage.setItem(starsKey, folded ? "0" : "1"); }
@@ -382,7 +399,8 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   const offset = folded ? 0 : stars.length;
   const previewRows = preview ? Math.ceil(innerHeight / 40) : Infinity;
   const renderRow = (t: Thread, index: number) => index >= previewRows ? null : (
-    <ThreadRow key={t.id} t={t} compact={compact} activeView={view === "live"} match={match} showAgent={showAgent} returned={returned === t.id}
+    <ThreadRow key={t.id} t={t} projectColumn={projectColumn} hint={hints.get(t.id)}
+      compact={compact} activeView={view === "live"} match={match} showAgent={showAgent} returned={returned === t.id}
       onMenu={preview ? undefined : () => setRowMenuId(t.id)} selectMode={selectMode} disabled={bulkBusy} selected={selected.has(t.id)}
       onToggleSelect={event => toggleSelectRange(t.id, index, !!event?.shiftKey, list.map(x => x.id))}
       onEnterSelect={() => enterSelect(t.id)}
@@ -872,6 +890,8 @@ function InboxSummary({ questions, unread, working, onReturn, preview }: {
  */
 function ThreadRow({
   t,
+  projectColumn,
+  hint,
   compact,
   activeView,
   match,
@@ -885,6 +905,8 @@ function ThreadRow({
   onEnterSelect,
 }: {
   t: Thread;
+  projectColumn: boolean;
+  hint?: SessionHint;
   compact: boolean;
   activeView: boolean;
   match: RegExp | null;
@@ -1026,8 +1048,11 @@ function ThreadRow({
   // summary when the question line is just a count, with no prompt.
   const hideSummary = compact && !!(foot || draft) && !(needs && (t.preview_sender !== "question" || !t.preview));
   const className = `thread-row ${compact ? "compact" : ""} ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
+  const project = projectColumn && sessionProject(t);
+  const distinct = (activeView && !match) || extra ? undefined : hint;
+  const location = distinct ?? (project && { label: "Project" as const, value: project.name, title: project.path });
   const content = (
-    <div className="thread-main">
+    <div className="thread-main" data-projects={projectColumn || undefined}>
       <div className="thread-head">
         <div className="thread-labels">
           <div className="thread-name">
@@ -1044,6 +1069,7 @@ function ThreadRow({
             </span>
           )}
         </div>
+        {location && <SessionLabel hint={location} distinct={!!distinct} />}
         <span className="thread-side">
           {unread && (
             <span
@@ -1093,7 +1119,7 @@ function ThreadRow({
     return (
       <label {...(disabled ? {} : presses)} className={`${className} selecting ${selected ? "selected" : ""}`}>
         <span className="select-hit">
-          <input type="checkbox" className="select-box" data-search-result="" disabled={disabled} aria-label={`Select ${title}`} checked={!!selected}
+          <input type="checkbox" className="select-box" data-search-result="" disabled={disabled} aria-label={`Select ${threadLabel(t, hint)}`} checked={!!selected}
             onChange={e => onToggleSelect?.({ shiftKey: (e.nativeEvent as MouseEvent).shiftKey })} />
         </span>
         {content}
@@ -1108,7 +1134,7 @@ function ThreadRow({
         onClick={() => { lastOpened = t.id; }}>
         {content}
       </Link>
-      <button type="button" className="icon-btn thread-actions" aria-label={`Actions for ${title}`}
+      <button type="button" className="icon-btn thread-actions" aria-label={`Actions for ${threadLabel(t, hint)}`}
         title="Thread actions · Hold to preview" aria-haspopup="dialog" onClick={onMenu}><IconMore aria-hidden /></button>
     </ThreadEntry>
   );

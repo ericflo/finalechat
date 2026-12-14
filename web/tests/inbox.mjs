@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionHints, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -39,6 +39,33 @@ describe("the Active tab", () => {
     assert.equal(sessionStatus(false, busy("waiting"), null), "Waiting");
     assert.equal(sessionStatus(true, busy("waiting"), { state: "blocked" }), "Needs you");
     assert.equal(sessionStatus(true, busy("tool"), null), "Needs you");
+  });
+});
+
+describe("sessions with the same visible title", () => {
+  it("uses the first field that distinguishes each row, across hosts and branches", () => {
+    const hints = sessionHints([
+      thread({ id: "a", title: "  checkout   race FIX", meta: { project: "/work/store" } }),
+      thread({ id: "b", meta: { project: "/work/atlas", branch: "main", host: "tower" } }),
+      thread({ id: "c", meta: { cwd: "C:\\src\\ATLAS", branch: "main", hostname: "laptop" } }),
+      thread({ id: "d", meta: { project: "atlas", branch: "rebase", host: "tower" } }),
+      thread({ id: "e", title: "Version check", meta: { project: "other" } }),
+    ]);
+    assert.deepEqual(Array.from(hints, ([id, { label, value }]) => [id, label, value]), [
+      ["a", "Project", "store"], ["c", "Host", "laptop"], ["d", "Branch", "rebase"],
+    ]);
+    assert.equal(hints.get("a").title, "/work/store");
+  });
+  it("only uses unique eagent suffixes and ignores missing or malformed metadata", () => {
+    const hints = sessionHints([
+      thread({ id: "a", title: "", meta: { branch: {} }, external_id: "custom:123" }),
+      thread({ id: "b", title: "eagent", meta: { host: 3 }, external_id: "eagent:1234000012" }),
+      thread({ id: "c", title: "", external_id: "eagent:1234111111" }),
+      thread({ id: "d", title: "", external_id: "eagent:9999111111" }),
+    ]);
+    assert.deepEqual([...hints.keys()], ["b"]);
+    assert.equal(hints.get("b").value, "…000012");
+    assert.equal(hints.get("b").title, "1234000012");
   });
 });
 

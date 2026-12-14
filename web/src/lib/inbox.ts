@@ -101,6 +101,51 @@ export function sessionProject(t: Thread) {
   }
 }
 
+export type SessionHint = { label: "Project" | "Branch" | "Host" | "Session"; value: string; title: string };
+
+// For repeated subjects, prefer a single field that identifies this row.
+// A project may have several checkouts, even on the same machine.
+export function sessionHints(threads: Thread[]) {
+  const groups = new Map<string, Thread[]>();
+  for (const t of threads) {
+    const key = threadTitle(t).trim().toLowerCase().replace(/\s+/g, " ");
+    const group = groups.get(key);
+    if (group) group.push(t);
+    else groups.set(key, [t]);
+  }
+  const hints = new Map<string, SessionHint>();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const counts = new Map<string, number>();
+    const rows = group.map(t => {
+      const project = sessionProject(t);
+      const id = eagentSessionId(t);
+      const fields: (SessionHint & { key: string })[] = [];
+      function add(label: SessionHint["label"], raw: unknown, title?: string) {
+        if (typeof raw !== "string" || !raw.trim()) return;
+        const value = raw.trim();
+        const key = label + ":" + (label === "Branch" ? value : value.toLowerCase());
+        fields.push({ label, value, title: title || value, key });
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      add("Project", project?.name, project?.path);
+      add("Branch", t.meta?.branch);
+      add("Host", t.meta?.host ?? t.meta?.hostname);
+      if (id) add("Session", id.length > 6 ? "…" + id.slice(-6) : id, id);
+      return { id: t.id, fields };
+    });
+    for (const { id, fields } of rows) {
+      const field = fields.find(f => counts.get(f.key) === 1);
+      if (field) hints.set(id, field);
+    }
+  }
+  return hints;
+}
+
+export function threadLabel(t: Thread, hint?: SessionHint) {
+  return hint ? `${threadTitle(t)} · ${hint.label} ${hint.value}` : threadTitle(t);
+}
+
 export type ProjectGroup = { name: string; count: number; unread: number };
 
 // Group sessions by the starting folder name across hosts, like the inbox
