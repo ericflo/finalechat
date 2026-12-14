@@ -74,6 +74,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      "/version": "http://127.0.0.1:8787",
       "/api": { target: "http://127.0.0.1:8787", changeOrigin: false },
       "/AGENTS.md": "http://127.0.0.1:8787",
       "/install.sh": "http://127.0.0.1:8787",

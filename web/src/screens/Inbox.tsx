@@ -107,6 +107,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   const inboxLoaded = useStore((s) => s.inboxLoaded);
   const inboxProblem = useStore(s => s.inboxProblem);
   const fromSnapshot = useStore((s) => s.fromSnapshot);
+  const update = useStore(s => s.readyVersion);
   const older = useStore(s => s.olderThreadIds);
   const remote = usePreference("remote_mode");
   const live = useStore((s) => s.live);
@@ -422,7 +423,9 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
                 <IconPlus aria-hidden /><span>New session</span>
               </button>
             )}
-            <Link href="/settings" className="icon-btn" aria-label="Settings">
+            <Link href="/settings" className={update ? "icon-btn update-ready" : "icon-btn"}
+              aria-label="Settings" title={update ? "Settings · Update ready in Help" : "Settings"}
+              aria-description={update ? "Update ready in Help" : undefined}>
               <IconSettings />
             </Link>
           </>

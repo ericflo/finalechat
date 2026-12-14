@@ -64,6 +64,7 @@ export async function request<T>(method: string, path: string, body?: unknown, i
 const base = "/api/v1";
 
 export const api = {
+  version: (signal: AbortSignal) => request<{ version: string }>("GET", "/version", undefined, { cache: "no-store", signal }),
   authStatus: () => request<AuthStatus>("GET", `${base}/auth/status`),
   liveSessions: () => request<{ sessions: LiveSession[] }>("GET", `${base}/live-sessions`),
   register: (input: { email: string; password: string; display_name?: string; invite_code?: string }) =>

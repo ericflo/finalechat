@@ -6,7 +6,7 @@ import { ErrorBoundary, ToastHost } from "./components/Common";
 import { parseInboxView } from "./lib/inbox";
 import { isStandalone } from "./lib/push";
 import { historyEntryKey, match, navigate, useRoute } from "./lib/router";
-import { bootstrap, toast, useStore } from "./lib/store";
+import { bootstrap, useStore } from "./lib/store";
 import { AuthScreen, AuthRedirect, authDestination } from "./screens/Auth";
 import { DocsScreen } from "./screens/Docs";
 import { HomeScreen } from "./screens/Home";
@@ -116,17 +116,6 @@ function registerServiceWorker() {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("/sw.js", { scope: "/" })
-      .then((reg) => {
-        reg.addEventListener("updatefound", () => {
-          const sw = reg.installing;
-          if (!sw) return;
-          sw.addEventListener("statechange", () => {
-            if (sw.state === "installed" && navigator.serviceWorker.controller) {
-              toast("A new version of Finalechat is ready.", "info", { label: "Reload", onClick: () => window.location.reload() });
-            }
-          });
-        });
-      })
       .catch(() => {
         // Service worker is an enhancement; the app works without it.
       });

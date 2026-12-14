@@ -83,6 +83,10 @@ sw.addEventListener("activate", (event) => {
       await Promise.all(keys.filter((k) => (k.startsWith("fc-shell-") && k !== SHELL_CACHE) || (k.startsWith("fc-assets-") && k !== ASSET_CACHE)).map((k) => caches.delete(k)));
       await trimMedia();
       await sw.clients.claim();
+      // Each open tab can compare the installed build to its own document.
+      for (const client of await sw.clients.matchAll({ type: "window" })) {
+        client.postMessage({ type: "installed", version: VERSION });
+      }
     })(),
   );
 });

@@ -13,7 +13,12 @@ const playwright = await import(pathToFileURL(process.env.FINALECHAT_PLAYWRIGHT_
 const engine = process.env.FINALECHAT_BROWSER || 'chromium';
 const shots = process.env.FINALECHAT_SCREENSHOTS || '/tmp/finalechat-settings';
 await mkdir(shots, { recursive: true });
-const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'warn' });
+const build = 'main-20261213005544-133544671e06';
+const stamp = {
+  name: 'sample-build',
+  transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'finalechat-version', content: encodeURIComponent(build) } }],
+};
+const server = await createServer({ root: path.join(root, 'web'), configFile: false, plugins: [react(), stamp], server: { host: '127.0.0.1', port: 0 }, logLevel: 'warn' });
 await server.listen();
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');
 const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
@@ -29,7 +34,8 @@ try {
 
     const user = { id: 'sample', email: 'ada@example.com', display_name: 'Ada', settings: { notify_all_messages: false, remote_mode: false } };
     const now = new Date().toISOString();
-    const config = { user, push_enabled: true, attachments_enabled: true, version: 'main-20261213005544-133544671e06' };
+    const config = { user, push_enabled: true, attachments_enabled: true, version: build };
+    let serverVersion = '';
     const grant = { key: 'project', scope: 'project', label: 'Trail journal', classes: ['preference'], operations: ['settings.apply'] };
     const desktop = { id: 'local', name: 'Codex · Workstation', state: 'active', online: true, last_seen_at: now, provider: 'codex', grants: [grant], requested_grants: [grant] };
     const request = { ...grant, operations: ['settings.apply', 'session.start'], classes: ['preference', 'cost', 'route'] };
@@ -40,6 +46,10 @@ try {
     let settingsReads = 0;
     let failOnce = false;
     await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => {
+        if (window.denyCopy) throw Error('No clipboard');
+        window.copied = value;
+      } } });
       Object.defineProperty(window, 'PushManager', { value: class {} });
       Object.defineProperty(window, 'Notification', { value: { permission: 'default' } });
     });
@@ -47,6 +57,7 @@ try {
       const req = route.request();
       const url = new URL(req.url());
       assert.equal(url.origin, base);
+      if (url.pathname === '/version') return route.fulfill({ status: serverVersion ? 200 : 503, json: { version: serverVersion } });
       if (!url.pathname.startsWith('/api/') && req.method() === 'GET') return route.continue();
       const p = url.pathname.slice('/api/v1'.length);
       const json = (value, status = 200) => route.fulfill({ status, json: value });
@@ -171,6 +182,35 @@ try {
     await page.getByText('Install Finalechat').waitFor();
     await checkWidth();
     await capture('help');
+    const version = page.locator('.app-version');
+    const button = name => version.getByRole('button', { name, exact: true });
+    await button('Check for updates').click();
+    await version.getByText('Couldn’t check').waitFor();
+    serverVersion = build;
+    await button('Try again').click();
+    await version.getByText('Up to date').waitFor();
+    serverVersion = 'main-20261213084220-b1910fbc430f';
+    await button('Check again').click();
+    await button('Reload').waitFor();
+    assert.deepEqual(await version.locator('code').allTextContents(), ['1335446', 'b1910fb']);
+    assert.equal(await version.locator('time').first().getAttribute('datetime'), '2026-12-13T00:55:44.000Z');
+    await button('Copy app version').click();
+    assert.equal(await page.evaluate(() => window.copied), build);
+    await button('Copy server version').click();
+    assert.equal(await page.evaluate(() => window.copied), serverVersion);
+    await checkWidth();
+    await capture('versions');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height });
+      await capture('narrow');
+      await page.setViewportSize({ width, height });
+    }
+    await page.evaluate(() => { window.denyCopy = true; });
+    await button('Copy app version').click();
+    await version.getByText(build, { exact: true }).waitFor();
+    await button('Reload').click();
+    await button('Check for updates').waitFor();
+    assert.equal(await section('Help').getAttribute('aria-current'), 'page');
     const showGuide = page.getByRole('button', { name: 'Shortcuts and gestures' });
     await showGuide.focus();
     await page.keyboard.press('?');

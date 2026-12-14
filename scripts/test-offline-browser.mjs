@@ -142,9 +142,18 @@ try {
     };
     const inbox = page.locator('.inbox');
     const item = inbox.getByText(thread.title, { exact: true });
-    await page.goto(base);
+    // Allow both the initial fetch and the EventSource ready catch-up to
+    // settle. WebKit can report a page error if a navigation cancels either.
+    const openOnline = async url => {
+      const response = await page.goto(url);
+      await page.waitForFunction(() =>
+        performance.getEntriesByName(location.origin + '/api/v1/live-sessions').length >= 2);
+      return response;
+    };
+    await openOnline(base);
     await item.first().waitFor();
     await page.waitForFunction(() => navigator.serviceWorker.controller && localStorage.getItem('fc.snapshot')?.includes('Trail journal'));
+    assert.equal(await page.locator('.update-ready').count(), 0, 'first install is not an update');
     const saved = await page.evaluate(async () => {
       const keys = await caches.keys();
       const paths = [];
@@ -165,7 +174,7 @@ try {
     page.on('request', count);
     requests = 0;
     rollout = 'mixed';
-    await page.goto(target);
+    await openOnline(target);
     const about = page.getByRole('heading', { name: 'About' });
     await about.waitFor();
     assert.equal(await version.getAttribute('content'), installed);
@@ -184,7 +193,7 @@ try {
     page.off('request', count);
     await capture('updated');
     rollout = '';
-    await page.goto(base);
+    await openOnline(base);
     await item.first().waitFor();
     // An installed app should also restore this device’s theme before
     // displaying a snapshot, even without a network response.
@@ -217,22 +226,22 @@ try {
     await page.locator('.status-strip').waitFor({ state: 'hidden' });
     await item.first().waitFor();
     unavailable = true;
-    const recovery = await page.goto(base + '/settings');
+    const recovery = await openOnline(base + '/settings');
     assert.equal(recovery.status(), 200, 'use installed shell when the server is restarting');
     await page.locator('.settings-list').first().waitFor();
-    const bookmarks = await page.goto(base + '/saved');
+    const bookmarks = await openOnline(base + '/saved');
     assert.equal(bookmarks.status(), 200, 'saved messages can boot from the installed shell');
     await page.getByText('Keep a message handy').waitFor();
     assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/saved-messages')), false);
-    const board = await page.goto(base + '/board');
+    const board = await openOnline(base + '/board');
     assert.equal(board.status(), 200, 'watchlist can boot from the installed shell');
     await page.getByRole('article', { name: 'Trail journal' }).waitFor();
     assert.equal(await page.evaluate(async () => !!await caches.match('/api/v1/threads/story/messages?limit=5')), false);
-    const search = await page.goto(base + '/search');
+    const search = await openOnline(base + '/search');
     assert.equal(search.status(), 200, 'message search can boot from the installed shell');
     await page.getByText('Find a message or file').waitFor();
     unavailable = false;
-    await page.goto(base);
+    await openOnline(base);
     await item.first().waitFor();
     if (name === 'desktop') {
       // An early service worker must be able to install on a later attempt.
@@ -257,13 +266,23 @@ try {
       assert.equal(await update(), 'redundant', 'the entry point is unavailable');
       const shells = () => page.evaluate(async () => (await caches.keys()).filter(key => key.startsWith('fc-shell-')));
       assert.deepEqual(await shells(), ['fc-shell-' + clientVersion]);
+      assert.equal(await page.locator('.update-ready').count(), 0, 'an incomplete update is not ready');
       rollout = 'ready';
       assert.equal(await update(), 'activated');
       assert.deepEqual(await shells(), ['fc-shell-next']);
+      const settings = page.getByRole('link', { name: 'Settings', exact: true });
+      await page.locator('.inbox .update-ready').waitFor();
+      assert.equal(await version.getAttribute('content'), installed, 'do not reload a live tab');
+      await capture('ready');
+      await settings.click();
+      await page.locator('nav .update-ready').click();
+      await page.getByText('Update ready', { exact: true }).waitFor();
+      await capture('versions');
       unavailable = true;
-      await page.reload();
-      await item.first().waitFor();
+      await page.getByRole('button', { name: 'Reload' }).click();
+      await page.getByRole('button', { name: 'Check for updates' }).waitFor();
       assert.equal(await version.getAttribute('content'), 'next');
+      assert.equal(await page.locator('.update-ready').count(), 0);
     }
     assert.deepEqual(errors, []);
     await page.close();

@@ -6,7 +6,7 @@ import { forgetReadingPositions } from "./threadPlace";
 import { forgetSearches } from "./searchMemory";
 import { forgetUploads, useDraftUploads, type PendingUpload } from "./uploads";
 import { api, APIError } from "./api";
-import type { MessageRouting } from "./clientCaps";
+import { clientVersion, type MessageRouting } from "./clientCaps";
 import { forgetPushSubscription, resyncPushSubscription, setBadge } from "./push";
 import { saveStartDraft } from "./startDraft";
 import { sessionStarters } from "./sessionStarters";
@@ -52,6 +52,8 @@ export interface State {
   pushEnabled: boolean;
   attachmentsEnabled: boolean;
   version: string;
+  /** Installed by a new worker while this tab was open. Never persisted. */
+  readyVersion: string;
   signup: SignupMode;
   connection: Connection;
   /** True when the current state came from the on-device snapshot and has not been confirmed by the server yet. */
@@ -166,6 +168,7 @@ let state: State = {
   pushEnabled: false,
   attachmentsEnabled: false,
   version: "",
+  readyVersion: "",
   signup: "closed",
   connection: "idle",
 };
@@ -221,6 +224,16 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
 
 export function getState(): State {
   return state;
+}
+
+export async function checkForUpdate(signal: AbortSignal) {
+  const result = await api.version(signal);
+  if (!result || typeof result.version !== "string" || !result.version) throw new Error("Missing server version");
+  set({ version: result.version });
+  // Checking the server also works without an installed service worker.
+  if (navigator.serviceWorker?.controller) {
+    void navigator.serviceWorker.getRegistration().then(reg => reg?.update()).catch(() => {});
+  }
 }
 
 export function useStore<T>(selector: (s: State) => T): T {
@@ -1553,7 +1566,11 @@ if (typeof document !== "undefined") {
 // Service worker messages (e.g. a notification tap) trigger refreshes.
 if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", (ev) => {
-    const data = ev.data as { type?: string } | undefined;
+    const data = ev.data as { type?: string; version?: string } | undefined;
+    if (data?.type === "installed" && typeof data.version === "string") {
+      const tab = clientVersion();
+      set({ readyVersion: tab && tab !== data.version ? data.version : "" });
+    }
     if (data?.type === "refresh" && state.user) {
       void loadInbox();
       const openThread = currentThreadId();

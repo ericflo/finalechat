@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
-import { Avatar, ConfirmSheet, Link, Sheet, Snippet, Toggle } from "../components/Common";
+import { clientVersion } from "../lib/clientCaps";
+import { Avatar, ConfirmSheet, CopyButton, Link, Sheet, Snippet, Toggle } from "../components/Common";
 import { IconAlert, IconBell, IconBook, IconChevron, IconInbox, IconKeyboard, IconLogout, IconSettings, IconTerminal, IconTrash, IconUser } from "../components/Icons";
 import { PasswordField } from "../components/PasswordField";
 import { NotificationDevices } from "../components/NotificationDevices";
@@ -12,7 +13,7 @@ import { ShortcutButton } from "../components/ShortcutGuide";
 import { TopBar } from "../components/TopBar";
 import { getPushState, isIOS, isStandalone, subscribeToPush, unsubscribeFromPush, type PushState } from "../lib/push";
 import { navigate } from "../lib/router";
-import { accountDeleted, setUser, signOut, toast, updatePreference, usePreference, useStore } from "../lib/store";
+import { accountDeleted, checkForUpdate, setUser, signOut, toast, updatePreference, usePreference, useStore } from "../lib/store";
 import { relativeTime } from "../lib/time";
 import type { Me, MessengerStatus } from "../lib/types";
 import { ConnectorsCard } from "./Connectors";
@@ -28,6 +29,7 @@ const sections = [
 
 export function SettingsScreen({ search }: { search: URLSearchParams }) {
   const user = useStore(s => s.user);
+  const update = useStore(s => s.readyVersion);
   const connector = search.get("connector");
   const requested = connector ? "agents" : search.get("section");
   const active = sections.find(s => s.id === requested)?.id ?? "general";
@@ -40,14 +42,17 @@ export function SettingsScreen({ search }: { search: URLSearchParams }) {
         <nav aria-label="Settings sections">
           {sections.map(({ id, label, icon: Icon }) => {
             const href = id === "general" ? "/settings" : "/settings?section=" + id;
+            const ready = id === "help" && update;
             return (
-              <a key={id} href={href} aria-current={active === id ? "page" : undefined} onClick={event => {
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                // Switching sections should leave Back pointed at the inbox.
-                navigate(href, { replace: true, transition: false });
-                window.scrollTo(0, 0);
-              }}>
+              <a key={id} href={href} aria-current={active === id ? "page" : undefined}
+                className={ready ? "update-ready" : undefined} aria-description={ready ? "Update ready" : undefined}
+                onClick={event => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  // Switching sections should leave Back pointed at the inbox.
+                  navigate(href, { replace: true, transition: false });
+                  window.scrollTo(0, 0);
+                }}>
                 <Icon aria-hidden />{label}
               </a>
             );
@@ -111,7 +116,6 @@ function AgentSettings({ connector }: { connector: string | null }) {
 }
 
 function HelpSettings() {
-  const version = useStore(s => s.version);
   return (
     <>
       <h2 className="section-title">Getting started</h2>
@@ -136,14 +140,74 @@ function HelpSettings() {
       <div className="card settings-list">
         <Link href="/terms" className="setting link"><div className="label">Terms of Service</div><IconChevron className="chev" /></Link>
         <Link href="/privacy" className="setting link"><div className="label">Privacy Policy</div><IconChevron className="chev" /></Link>
-        <div className="setting">
-          <div>
-            <div className="label">Finalechat</div>
-            <div className="desc">Version {version || "dev"}</div>
-          </div>
-        </div>
+        <AppVersion />
       </div>
     </>
+  );
+}
+
+function AppVersion() {
+  const app = clientVersion();
+  const server = useStore(s => s.fromSnapshot ? "" : s.version);
+  const ready = useStore(s => s.readyVersion);
+  const [check, setCheck] = useState<"idle" | "checking" | "checked" | "failed">("idle");
+  const different = !!app && !!server && server !== app;
+  const action = { idle: "Check for updates", checking: "Checking…", checked: "Check again", failed: "Try again" };
+  const checkNow = async () => {
+    setCheck("checking");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      await checkForUpdate(controller.signal);
+      setCheck("checked");
+    } catch {
+      setCheck("failed");
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+  return (
+    <div className="setting stack app-version">
+      <div className="version-heading">
+        <div className="label" role="status">
+          {ready ? "Update ready" : different ? "Versions differ"
+            : check === "checked" && app && server ? "Up to date" : check === "failed" ? "Couldn’t check" : "Finalechat"}
+        </div>
+        {ready || different
+          ? <button className="btn small primary" type="button" onClick={() => window.location.reload()}>Reload</button>
+          : <button className="btn small" type="button" disabled={check === "checking"} onClick={checkNow}>
+              {action[check]}
+            </button>}
+      </div>
+      <VersionRow key={app || server} label={app ? "App" : "Server"} version={app || server || "dev"} />
+      {different && ready !== server && <VersionRow key={server} label="Server" version={server} />}
+      {ready && <VersionRow key={ready} label="Ready" version={ready} />}
+    </div>
+  );
+}
+
+function VersionRow({ label, version }: { label: string; version: string }) {
+  const [manual, setManual] = useState(false);
+  // CI tags are UTC. Custom version strings still display and copy verbatim.
+  const parts = version.match(/^(?:main-)?(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)-([0-9a-f]{12})$/);
+  const date = parts && new Date(`${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6]}Z`);
+  return (
+    <div className="version-row">
+      <span>{label}</span>
+      {parts && date && Number.isFinite(date.getTime()) && !manual
+        ? <span className="version-stamp" title={version}>
+            <code>{parts[7]!.slice(0, 7)}</code>
+            <time dateTime={date.toISOString()}>
+              {date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+            </time>
+          </span>
+        : <code>{version}</code>}
+      <CopyButton text={version} className="icon-btn" label={`Copy ${label.toLowerCase()} version`}
+        onResult={copied => {
+          setManual(!copied);
+          if (!copied) toast("Select the full version to copy it manually.", "error");
+        }} />
+    </div>
   );
 }
 

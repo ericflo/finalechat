@@ -13,6 +13,13 @@
 .settings-layout > nav a:hover { background: var(--surface); text-decoration: none; }
 .settings-layout > nav a[aria-current] { color: var(--accent-text); background: var(--accent); }
 .settings-layout > nav svg { width: 19px; height: 19px; }
+.update-ready { position: relative; }
+.update-ready::after {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px;
+  background: var(--accent); border-radius: 50%; box-shadow: 0 0 0 2px var(--bg);
+}
+.settings-layout > nav .update-ready::after { top: 9px; right: 10px; }
+.settings-layout > nav .update-ready[aria-current]::after { display: none; }
 .settings-content { min-width: 0; overflow-wrap: anywhere; }
 .settings-content :is(button, a, summary, input, select, textarea) {
   scroll-margin-top: calc(var(--topbar-h, var(--header-h)) + var(--settings-nav) + 8px);
@@ -28,6 +35,17 @@
 .settings-content .setting.link .chev { height: 19px; width: 19px; }
 .settings-content .device-row:first-child { border-top: 0; }
 .settings-content .btn.small { min-height: 40px; }
+.setting.app-version { gap: 0; padding-block: 10px 6px; }
+.version-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.version-row {
+  display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 6px; align-items: center;
+  font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-right: -9px;
+}
+.version-row code { font-size: 12px; font-weight: 400; user-select: all; }
+.version-stamp { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.version-stamp time { font-weight: 400; font-variant-numeric: tabular-nums; }
+.version-stamp code { font-size: 13px; color: var(--text); font-weight: 600; }
+.version-row .icon-btn svg { width: 17px; height: 17px; }
 .connections-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-strong); font-size: 14px; font-weight: 600; }
 .account-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 4px 22px; }
 .account-identity > div:not(.avatar) { flex: 1 0 120px; min-width: 0; }

@@ -60,10 +60,11 @@ function readDevice(minSide?: number): string | undefined {
   }
 }
 
-function readApp(): string | undefined {
+/** The build loaded by this tab, even when the API has already moved on. */
+export function clientVersion(): string | undefined {
   try {
     const stamp = document.querySelector<HTMLMetaElement>('meta[name="finalechat-version"]')?.content;
-    return `finalechat-web/${stamp ? decodeURIComponent(stamp) : "unknown"}`;
+    return stamp ? decodeURIComponent(stamp) : "";
   } catch {
     return undefined;
   }
@@ -76,7 +77,7 @@ function gather(): EagentClientCapsule | null {
     const locale = readLocale();
     const screen = readScreen();
     const device = readDevice(screen?.minSide);
-    const app = readApp();
+    const app = clientVersion();
     const supplies: string[] = [];
     if (timezone) supplies.push("tz");
     if (locale) supplies.push("locale");
@@ -86,7 +87,7 @@ function gather(): EagentClientCapsule | null {
     if (timezone) capsule.timezone = timezone;
     if (locale) capsule.locale = locale;
     if (device) capsule.device = device;
-    if (app) capsule.app = app;
+    if (app !== undefined) capsule.app = `finalechat-web/${app || "unknown"}`;
     if (screen) capsule.screen = screen.text;
   } catch {
     return null;
