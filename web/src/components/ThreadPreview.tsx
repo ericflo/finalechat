@@ -273,19 +273,23 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
   const summary = threadSummary(thread);
   const now = serverNow();
   const activity = useLiveActivity(thread.activity)?.text;
-  return (
+  // Closing a wide reader moves the list back into the sidebar. Focus
+  // that new copy of the row, unless the user is typing elsewhere.
+  const returning = useRef<string | undefined>(undefined);
+  const close = () => {
+    if (reader?.contains(document.activeElement)) returning.current = reading?.id;
+    read(undefined);
+  };
+  useLayoutEffect(() => {
+    if (reading || !returning.current) return;
+    const row = tail.current?.querySelector<HTMLButtonElement>(`[data-preview-id="${CSS.escape(returning.current)}"]`)
+      ?? tail.current?.querySelector("button");
+    returning.current = undefined;
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  }, [reading]);
+  const recent = (
     <>
-      {summary && pinnedRevision === undefined && <p className="preview-summary" dir="auto">{summary}</p>}
-      {reading && <PreviewReader key={reading.revision} thread={thread} initial={reading.messages} live={messages} id={reading.id}
-        beside={reading.beside} reader={reading.beside ? reader : null}
-        select={id => read({ ...reading, id })}
-        close={() => {
-          if (reader?.contains(document.activeElement)) {
-            const row = tail.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? tail.current?.querySelector<HTMLElement>("button");
-            row?.focus({ preventScroll: true });
-          }
-          read(undefined);
-        }} />}
       <div className="preview-tail" ref={tail}>
         {messages.map((m, index) => (
           <div key={m.id} style={{ order: -index }} data-sender={m.sender}>
@@ -296,11 +300,13 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
               </time>
             </div>
             {target ? <span dir="auto">{messageExcerpt(m)}</span> : (
-              <button className="preview-read" type="button" aria-haspopup={reader ? undefined : "dialog"}
+              <button className="preview-read" type="button" data-preview-id={m.id} aria-haspopup={reader ? undefined : "dialog"}
                 aria-pressed={reader ? reading?.id === m.id : undefined}
                 title={reader ? "Read beside conversation" : "Read full message"}
-                onClick={() => read(reader && reading?.id === m.id ? undefined
-                  : { messages, revision: (reading?.revision ?? 0) + 1, id: m.id, beside: !!reader })}>
+                onClick={() => {
+                  if (reader && reading?.id === m.id) close();
+                  else read({ messages, revision: (reading?.revision ?? 0) + 1, id: m.id, beside: !!reader });
+                }}>
                 <span dir="auto">{messageExcerpt(m)}</span>
               </button>
             )}
@@ -313,6 +319,17 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
           state === "failed" ? "Couldn’t load messages." : "No messages yet"}</p>}
       {!!images.length && <PreviewImages items={images} onOpen={onOpen} target={target} />}
       {(question || activity) && <p className={question ? "preview-question" : "preview-activity"} dir="auto">{question?.prompt || activity}</p>}
+    </>
+  );
+  return (
+    <>
+      {summary && pinnedRevision === undefined && <p className="preview-summary" dir="auto">{summary}</p>}
+      {reading && <PreviewReader key={reading.revision} thread={thread} initial={reading.messages} live={messages} id={reading.id}
+        beside={reading.beside} reader={reading.beside ? reader : null}
+        select={id => read({ ...reading, id })} close={close} />}
+      {reading?.beside && reader ? createPortal(
+        <section className="thread-preview pinned-preview" aria-label="Recent messages">{recent}</section>, reader,
+      ) : recent}
     </>
   );
 }

@@ -609,7 +609,16 @@ try {
         await button('Undo').click();
         assert.equal(await draft.inputValue(), before);
         await pinnedReader.getByRole('button', { name: 'Next result' }).click();
-        await pin.locator('.preview-read[aria-pressed=true]').getByText('What about the desktop layout?').waitFor();
+        const recent = page.locator('.pinned-reader').getByRole('region', { name: 'Recent messages' });
+        const selected = recent.locator('.preview-read[aria-pressed=true]');
+        await selected.getByText('What about the desktop layout?').waitFor();
+        assert.ok((await pin.boundingBox()).height < 50, 'the sidebar pin occupies a single row');
+        const bottom = (await recent.boundingBox()).y;
+        await recent.getByRole('button', { name: 'Can you run the full suite?' }).click();
+        await pinnedReader.getByText('4 / 5').waitFor();
+        assert.equal((await recent.boundingBox()).y, bottom, 'preview rows stay still as the report changes');
+        await recent.getByRole('button', { name: 'What about the desktop layout?' }).click();
+        await pinnedReader.getByText('2 / 5').waitFor();
         await page.keyboard.press('ArrowLeft');
         await pinnedReader.getByText('1 / 5').waitFor();
       }
@@ -629,6 +638,7 @@ try {
       await page.keyboard.press('Escape');
       await pinnedReader.waitFor({ state: 'detached' });
       if (name === 'desktop') {
+        await page.waitForFunction(() => document.activeElement?.dataset.previewId === 'first4');
         assert.equal(await draft.inputValue(), 'I’m comparing the tablet and desktop now.');
         await draft.fill('Can we keep the search open?');
       }

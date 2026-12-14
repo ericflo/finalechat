@@ -29,25 +29,22 @@ export function SidebarDivider({ tablet }: { tablet: boolean }) {
     let limit: number;
     let width: number;
 
+    // Let the browser size both columns in one layout. Changing the
+    // sidebar width inside ResizeObserver also changes the transcript
+    // height, invalidating the very layout we just measured.
+    const automatic = tablet ? "34vw" : "min(30vw, 354px)";
+    nav.style.maxWidth = `max(${minimum}px, 100% - ${reserved}px - var(--reader-space, 0px))`;
     function apply(value: number | null) {
-      const target = value ?? (tablet ? window.innerWidth * .34 : Math.min(354, window.innerWidth * .3));
-      const desired = Math.min(maximum, Math.max(minimum, Math.round(target)));
-      const next = Math.min(limit, desired);
-      // In the three-column view CSS constrains the preferred width as
-      // the window resizes. Don't reflow the transcript a second time
-      // with the previous viewport's narrower sidebar.
-      const style = (reader?.offsetWidth ? desired : next) + "px";
-      if (next === width && nav.style.width === style) return;
-      if (width !== undefined && nav.offsetWidth !== next) {
+      const style = value === null ? automatic : Math.min(maximum, Math.max(minimum, Math.round(value))) + "px";
+      if (nav.style.width === style && width !== undefined) return;
+      if (width !== undefined) {
         window.dispatchEvent(new CustomEvent("finalechat:chat-resize", { detail: drag }));
       }
-      width = next;
       nav.style.width = style;
-      handle.setAttribute("aria-valuenow", String(width));
-      handle.setAttribute("aria-valuetext", width + " pixels");
+      measure();
     }
     function commit(value: number | null) {
-      apply(value);
+      apply(value === null ? null : Math.min(limit, value));
       preferred = value === null ? null : width;
       try {
         if (preferred === null) localStorage.removeItem(key);
@@ -67,9 +64,11 @@ export function SidebarDivider({ tablet }: { tablet: boolean }) {
       const extra = reader?.offsetWidth ? reader.offsetWidth + 40 : 0;
       limit = Math.max(minimum, Math.min(maximum, layout.clientWidth - reserved - extra));
       handle.setAttribute("aria-valuemax", String(limit));
-      if (!drag) apply(preferred);
+      width = nav.offsetWidth;
+      handle.setAttribute("aria-valuenow", String(width));
+      handle.setAttribute("aria-valuetext", width + " pixels");
     }
-    measure();
+    apply(preferred);
     const observer = new ResizeObserver(measure);
     observer.observe(layout);
     if (reader) observer.observe(reader);
@@ -96,6 +95,7 @@ export function SidebarDivider({ tablet }: { tablet: boolean }) {
       measure();
       apply(drag.width + e.clientX - drag.x);
       if (width !== drag.width) commit(width);
+      else apply(preferred);
       drag = undefined;
       handle.removeAttribute("data-resizing");
     }, options);

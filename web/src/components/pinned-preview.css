@@ -40,24 +40,28 @@
 /* Only use a third column when the reader is actually open. The active
    conversation keeps its composer, scroll position and keyboard shortcuts. */
 .pinned-reader { display: none; }
-.thread-layout:has(> .pinned-reader[data-open]) {
-  --reader-width: clamp(320px, 25vw, 460px);
-  max-width: calc(1160px + var(--reader-width));
-  & .thread-sidebar { max-width: max(288px, 100% - var(--reader-width) - 672px); }
-  & .prompt-navigation { display: none; }
-}
-@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .thread-layout:has(> .pinned-reader[data-open]) .msg.inline-tools {
-    & .message-footer .message-action { width: 28px; }
-    & .msg-meta { margin-inline: 4px; }
-  }
-}
 .pinned-preview .preview-tail > div:has([aria-pressed=true]) {
   background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent);
 }
-.pinned-reader[data-open] {
-  display: flex; flex: none; position: sticky; top: 0; align-self: start;
-  width: var(--reader-width); max-height: 100dvh; padding: calc(8px + var(--sat)) max(12px, var(--sar)) calc(8px + var(--sab)) 8px;
+/* Match useWideLayout("beside") in the first layout after resizing.
+   A browser can measure the narrower window before React unmounts the reader. */
+@media (min-width: 1280px) and (min-height: 520px) {
+  .thread-layout:has(> .pinned-reader[data-open]) {
+    --reader-width: clamp(320px, 25vw, 460px);
+    max-width: calc(1160px + var(--reader-width));
+    --reader-space: calc(var(--reader-width) + 40px);
+    & .prompt-navigation { display: none; }
+  }
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .thread-layout:has(> .pinned-reader[data-open]) .msg.inline-tools {
+      & .message-footer .message-action { width: 28px; }
+      & .msg-meta { margin-inline: 4px; }
+    }
+  }
+  .pinned-reader[data-open] {
+    display: flex; flex: none; flex-direction: column; gap: 8px; position: sticky; top: 0; align-self: start;
+    width: var(--reader-width); height: 100dvh; padding: calc(8px + var(--sat)) max(12px, var(--sar)) calc(8px + var(--sab)) 8px;
+  }
 }
 .pinned-reader .result-reader {
   width: 100%; padding: 6px 8px 0; background: var(--surface); max-height: calc(100dvh - 16px - var(--sat) - var(--sab));
@@ -77,3 +81,16 @@
   color: var(--accent-strong); font-size: 14px; font-weight: 600; border-radius: 12px;
 }
 .pinned-reader .reader-quote:hover { background: var(--accent-soft); }
+
+/* Anchor both sets of controls, even when paging between a one-line
+   reply and a long report. Keep the pin and its link in the sidebar. */
+.pinned-reader .pinned-preview { order: 1; margin: auto 0 0; max-height: 38%; }
+.pinned-reader .pinned-preview:has(.preview-tail:only-child > div:only-child [aria-pressed=true]) { display: none; }
+.pinned-reader .preview-tail > div { align-items: center; padding-block: 5px; }
+.pinned-reader .preview-tail > div .preview-read span { -webkit-line-clamp: 2; }
+.pinned-reader .preview-read { align-items: center; }
+.pinned-reader .preview-read::after { margin-top: 0; }
+@media (max-height: 699px) and (pointer: fine) {
+  .pinned-reader .preview-tail time { display: none; }
+  .pinned-reader .preview-tail > div .preview-read span { -webkit-line-clamp: 1; }
+}
