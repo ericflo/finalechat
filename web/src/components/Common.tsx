@@ -296,6 +296,29 @@ function subscribeSheets(notify: () => void) {
 }
 export let sheetsOpen = 0;
 
+// Nested sheets can leave together on navigation, with the outer sheet
+// unmounting first. Save the original page once so an inner sheet never
+// restores a fixed body after the last overlay has gone away.
+let releasePage: (() => void) | undefined;
+function holdPage() {
+  if (sheetsOpen++ === 0) {
+    const path = location.pathname;
+    const y = window.scrollY;
+    const style = document.body.style;
+    const { overflow, position, top, width } = style;
+    Object.assign(style, { overflow: "hidden", position: "fixed", top: `-${y}px`, width: "100%" });
+    releasePage = () => {
+      Object.assign(style, { overflow, position, top, width });
+      if (location.pathname === path) window.scrollTo(0, y);
+    };
+  }
+  return () => {
+    if (--sheetsOpen) return;
+    releasePage?.();
+    releasePage = undefined;
+  };
+}
+
 /** Pointers currently down anywhere. A sheet opened while one is held (a
  * long press) waits for it to lift before it takes taps; one opened from
  * the keyboard or after a completed tap is live at once. */
@@ -371,23 +394,12 @@ export function Sheet({ onClose, children, label, className = "", fitKeyboard = 
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const scrollY = window.scrollY;
-    const { overflow, position, top, width } = document.body.style;
-    sheetsOpen++;
-    document.body.style.overflow = "hidden";
-    document.body.style.position = "fixed";
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = "100%";
+    const release = holdPage();
     const controls = ref.current ? sheetControls(ref.current) : [];
     const initial = controls.find(el => el.hasAttribute("data-sheet-focus")) ?? controls[0];
     initial?.focus({ preventScroll: true });
     return () => {
-      sheetsOpen--;
-      document.body.style.overflow = overflow;
-      document.body.style.position = position;
-      document.body.style.top = top;
-      document.body.style.width = width;
-      window.scrollTo(0, scrollY);
+      release();
       previous?.focus?.({ preventScroll: true });
     };
   }, []);

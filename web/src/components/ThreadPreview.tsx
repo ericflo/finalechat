@@ -4,13 +4,14 @@ import { besideRow } from "../lib/besideRow";
 import { dragOrigin, listenForDrag } from "../lib/drag";
 import { replySource, threadSummary, threadTitle } from "../lib/inbox";
 import { messageExcerpt } from "../lib/messageExcerpt";
-import { useStore } from "../lib/store";
+import { onMessageRemoved, useStore } from "../lib/store";
 import { compactTime, sameDay, shortTime, serverNow } from "../lib/time";
 import { useLiveActivity } from "../lib/activity";
 import { useRecentMessages } from "../lib/useRecentMessages";
-import type { Attachment, Thread } from "../lib/types";
+import type { Attachment, Message, Thread } from "../lib/types";
 import { ImageViewer } from "./Attachments";
 import { ImagePeek, peekStep } from "./FilePeek";
+import { MessageReader } from "./ResultReader";
 import { IconFile } from "./Icons";
 import "./thread-preview.css";
 
@@ -263,6 +264,7 @@ function PreviewImages({ items, onOpen, target }: { items: Attachment[]; onOpen?
 export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevision }: {
   thread: Thread; delay?: number; pinnedRevision?: number; onOpen?: OpenImage; target?: Target;
 }) {
+  const [reading, read] = useState<{ messages: Message[]; id: string }>();
   const question = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const { messages, state, retry } = useRecentMessages(thread.id, { delay, revision: pinnedRevision });
   const images = useMemo(() => messages.flatMap(m => m.attachments?.filter(a => a.kind === "image") ?? []), [messages]);
@@ -272,6 +274,7 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
   return (
     <>
       {summary && pinnedRevision === undefined && <p className="preview-summary" dir="auto">{summary}</p>}
+      {reading && <PreviewReader thread={thread} initial={reading} close={() => read(undefined)} />}
       <div className="preview-tail">
         {messages.map((m, index) => (
           <div key={m.id} style={{ order: -index }} data-sender={m.sender}>
@@ -281,7 +284,12 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
                 {sameDay(m.created_at, new Date(now).toISOString()) ? shortTime(m.created_at) : compactTime(m.created_at, now)}
               </time>
             </div>
-            <span dir="auto">{messageExcerpt(m)}</span>
+            {target ? <span dir="auto">{messageExcerpt(m)}</span> : (
+              <button className="preview-read" type="button" aria-haspopup="dialog" title="Read full message"
+                onClick={() => read({ messages, id: m.id })}>
+                <span dir="auto">{messageExcerpt(m)}</span>
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -293,4 +301,25 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
       {(question || activity) && <p className={question ? "preview-question" : "preview-activity"} dir="auto">{question?.prompt || activity}</p>}
     </>
   );
+}
+
+// Keep the five messages in place while reading. New arrivals continue
+// to update the preview underneath. A deletion still takes effect at once.
+function PreviewReader({ thread, initial, close }: {
+  thread: Thread; initial: { messages: Message[]; id: string }; close: () => void;
+}) {
+  const [messages, setMessages] = useState(initial.messages);
+  const [id, select] = useState(initial.id);
+  const index = messages.findIndex(m => m.id === id);
+  const current = messages[index];
+  useLayoutEffect(() => onMessageRemoved((owner, key) => {
+    if (thread.id !== owner) return;
+    if (id === key) close();
+    else setMessages(rows => rows.filter(m => m.id !== key));
+  }), [thread.id, id, close]);
+  const items = useMemo(() => messages.map(m => ({
+    ...m, preview: messageExcerpt(m), title: thread.title, agent: thread.agent,
+    filenames: m.attachments?.map(file => file.filename) ?? [],
+  })), [messages, thread.title, thread.agent]);
+  return current && <MessageReader source="preview" cached={current} messages={items} index={index} select={select} close={close} />;
 }

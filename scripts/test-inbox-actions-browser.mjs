@@ -79,6 +79,11 @@ try {
       if (p === '/threads') return json({ threads });
       if (p === '/threads/two') return json({ thread: threads[1] });
       if (p === '/threads/two/read') return json({ thread: threads[1] });
+      if (p === '/messages/row45') return json({ message: {
+        thread_id: 'two', id: 'row45', created_at: ago(15), meta: {}, format: 'text',
+        sender: 'agent', origin: 'token', body: threads[1].preview,
+      } });
+      assert.ok(!p.startsWith('/messages/'), 'the preview reader already has these messages');
       const recent = threads.find(t => p === '/threads/' + t.id + '/messages');
       if (recent) {
         assert.equal(req.method(), 'GET');
@@ -99,7 +104,7 @@ try {
           subject.preview,
         ] : [recent.preview];
         return json({ messages: bodies.map((body, i) => ({
-          body, thread_id: recent.id, id: recent.id + i, created_at: ago(7 - i), meta: {}, format: 'text',
+          body, thread_id: recent.id, id: recent.id === 'two' ? 'row45' : recent.id + i, created_at: ago(7 - i), meta: {}, format: 'text',
           attachments: images.filter(image => image.message_id === recent.id + i),
           sender: i % 2 ? 'user' : 'agent', origin: i % 2 ? 'session' : 'token',
         })), has_more: true });
@@ -277,6 +282,24 @@ try {
     await checkImages(inline);
     await capture('inline');
     assert.ok(imageRequests.every(([kind]) => kind === 'thumb'));
+    const reader = page.getByRole('dialog', { name: 'Read preview' });
+    const readLast = inline.getByRole('button', { name: subject.preview });
+    if (width < 960) await readLast.tap();
+    else await readLast.press('Enter');
+    await reader.getByText('5 / 5').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await reader.getByText('Can you run the full suite?').waitFor();
+    await reader.getByRole('button', { name: 'Previous result' }).click();
+    await reader.getByText('3 / 5').waitFor();
+    assert.equal(await reader.getByRole('link', { name: 'Show in thread' }).getAttribute('href'), '/t/first?m=first2');
+    await reader.locator('.original-content img').first().waitFor();
+    await capture('read-preview');
+    await page.keyboard.press('Escape');
+    await reader.waitFor({ state: 'detached' });
+    await inline.waitFor();
+    assert.equal(await page.evaluate(() => document.body.style.position), 'fixed');
+    assert.equal(previews.length, 4);
+    assert.equal(subject.unread_count, 5);
     const viewer = page.getByRole('dialog', { name: 'Image viewer' });
     const image = inline.getByRole('button', { name: 'Open Phone.png' });
     await image.press('Enter');
@@ -538,7 +561,14 @@ try {
       const update = { body: 'The deploy is live. The desktop and tablet checks passed.', id: 'finished',
         thread_id: 'first', created_at: ago(0), sender: 'agent', format: 'text', meta: {} };
       const latest = { ...subject, preview: update.body, last_activity_at: ago(0), updated_at: ago(0), unread_count: 6 };
+      // Reading the oldest reply should survive a newer arrival pushing
+      // that excerpt out of the live preview.
+      await pin.locator('.preview-read').first().press('Enter');
+      await reader.getByText('1 / 5').waitFor();
       await sendPin('message.created', { thread: latest, message: update });
+      await reader.getByText('The tablet and phone checks passed.').waitFor();
+      await page.keyboard.press('Escape');
+      await reader.waitFor({ state: 'detached' });
       await pin.getByText(update.body).waitFor();
       assert.equal(await pin.locator('.unread-count').textContent(), '6');
       await capture('pinned-live');
@@ -546,15 +576,21 @@ try {
       await viewer.locator('.viewer-title').getByText('Desktop.png').waitFor();
       await page.keyboard.press('Escape');
       await viewer.waitFor({ state: 'detached' });
+      await pin.getByRole('button', { name: update.body }).click();
+      await reader.getByText(update.body).waitFor();
       await sendPin('message.deleted', { thread: { ...subject, updated_at: ago(0) }, message_id: update.id });
+      await reader.waitFor({ state: 'detached' });
       await pin.getByText(update.body).waitFor({ state: 'detached' });
       assert.equal(await draft.inputValue(), 'Can we keep the search open?');
       assert.equal(await page.evaluate(() => scrollY), top);
       await target.press('Shift+Space');
       await pin.waitFor({ state: 'detached' });
       await target.press('Shift+Space');
-      await pin.getByText(subject.preview).waitFor();
+      // The loading placeholder has the same text. Wait for the actual
+      // reply before letting Playwright scroll a moving target into view.
+      await pin.getByRole('button', { name: subject.preview }).waitFor();
       await pin.getByRole('button', { name: 'Unpin preview' }).click();
+      assert.equal(await page.evaluate(() => scrollY), top);
       await pin.waitFor({ state: 'detached' });
       assert.ok(await target.evaluate(el => el === document.activeElement));
       await target.focus();
@@ -636,6 +672,19 @@ try {
       assert.equal(await page.evaluate(() => scrollY), top);
       assert.equal(new URL(page.url()).pathname, '/t/two');
       assert.equal(await draft.inputValue(), 'Can we keep the search open?');
+    } else {
+      // Both the actions and the reader leave on the same navigation.
+      // A stale scroll lock would leave the new conversation immovable.
+      await button('Actions for Design review').tap();
+      await action('Preview').tap();
+      await inline.locator('.preview-read').tap();
+      await reader.getByRole('link', { name: 'Show in thread' }).tap();
+      await page.locator('#message-row45').waitFor();
+      assert.equal(new URL(page.url()).search, '?m=row45');
+      await page.waitForFunction(() => !document.body.style.position && !document.body.style.overflow);
+      assert.equal(await page.locator('.sheet').count(), 0);
+      await capture('open-preview');
+      assert.equal(await page.evaluate(() => { scrollTo(0, 100); return scrollY; }), 100);
     }
     await page.close();
   }

@@ -78,3 +78,18 @@
   .inbox-preview[data-side="above"] { --from-y: 4px; }
   @keyframes preview-in { from { opacity: 0; transform: translate(var(--from-x, -5px), var(--from-y, 0)); } }
 }
+
+/* The full row is the tap target. Keep the sender column aligned with
+   the temporary, non-interactive preview shown on a press and hold. */
+.preview-tail > div:has(.preview-read) { position: relative; }
+.preview-read {
+  display: flex; align-items: flex-start; text-align: start; min-width: 0; gap: 3px;
+}
+.preview-read > span { flex: 1; min-width: 0; }
+.preview-read::before { content: ""; position: absolute; inset: 0; }
+.preview-read::after {
+  content: ""; flex: none; margin: 6px 3px 0 0; width: 6px; height: 6px;
+  border: solid var(--text-3); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+}
+.preview-read:is(:hover, :focus-visible) { color: var(--accent-strong); }
+.preview-read:focus-visible { outline-offset: -1px; }

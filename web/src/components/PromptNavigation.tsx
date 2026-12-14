@@ -1,6 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { messageExcerpt } from "../lib/messageExcerpt";
-import { reportPreview } from "../lib/reports";
 import { dayLabel, shortTime } from "../lib/time";
 import type { Message } from "../lib/types";
 import { useWideLayout } from "../lib/useWideLayout";
@@ -17,17 +16,12 @@ type Props = {
 
 export type Exchange = { prompt: Message; text: string; reply?: Message };
 
-function excerpt(m: Message) {
-  const text = messageExcerpt(m);
-  return m.format === "markdown" && m.meta.kind !== "relay_report" ? reportPreview(text).preview || text : text;
-}
-
 export function exchanges(items: ThreadItem[]) {
   const result: Exchange[] = [];
   for (const item of items) {
     if (item.kind !== "message") continue;
     const m = item.m;
-    if (m.sender === "user") result.push({ prompt: m, text: excerpt(m) });
+    if (m.sender === "user") result.push({ prompt: m, text: messageExcerpt(m) });
     else if (m.sender === "agent" && result.length) result.at(-1)!.reply ??= m;
   }
   return result;
@@ -152,7 +146,7 @@ export function ExchangeText({ shown, index, count }: { shown: Exchange; index: 
         <span>{index + 1} / {count}</span>
       </header>
       <p dir="auto">{shown.text}</p>
-      {shown.reply && <p dir="auto">{excerpt(shown.reply)}</p>}
+      {shown.reply && <p dir="auto">{messageExcerpt(shown.reply)}</p>}
     </>
   );
 }

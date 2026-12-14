@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { api, APIError } from "../lib/api";
 import { replySource } from "../lib/inbox";
 import { compactTime, fullDateTime } from "../lib/time";
-import type { Message, MessageHit, SavedMessage } from "../lib/types";
+import type { Message, MessageExcerpt, MessageHit, SavedMessage } from "../lib/types";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useWideLayout } from "../lib/useWideLayout";
 import { CopyButton, Link, Sheet, Spinner } from "./Common";
@@ -66,14 +66,28 @@ export function useResultReader(messages: Hit[]) {
 export type Reader = ReturnType<typeof useResultReader>;
 
 export function ResultReader({ reader, messages, term }: { reader: Reader; messages: Hit[]; term: string }) {
-  const { current, split, index, select, close } = reader;
+  const source = reader.current && "saved_at" in reader.current ? "saved" : "search";
+  return <MessageReader {...reader} source={source} messages={messages} term={term} />;
+}
+
+type ReaderProps = {
+  messages: MessageExcerpt[];
+  split?: boolean;
+  index: number;
+  select: (id: string) => void;
+  close: () => void;
+} & ({ source: "preview"; cached: Message; term?: never } |
+  { source: "search" | "saved"; cached?: never; term: string });
+
+export function MessageReader({ messages, split, index, select, close, source, cached, term = "" }: ReaderProps) {
+  const current = messages[index];
   const [occurrence, setOccurrence] = useState(0);
   useLayoutEffect(() => setOccurrence(0), [current?.id, term]);
   if (!current) return null;
   const heading = current.title || current.agent || "Untitled thread";
   const when = fullDateTime(current.created_at);
   const from = current.sender === "user" ? replySource(current.origin) : current.sender === "system" ? "System" : current.agent || "Agent";
-  const path = messagePath(current.thread_id, current.id) + ("saved_at" in current ? "&from=saved" : "&from=search");
+  const path = messagePath(current.thread_id, current.id) + (source === "preview" ? "" : "&from=" + source);
   const move = (by: number) => {
     const next = messages[index + by];
     if (next) select(next.id);
@@ -116,7 +130,7 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
         <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
       </header>
       {!split && <ReaderSwipe previous={messages[index - 1]} next={messages[index + 1]} select={select} />}
-      <ReaderBody key={current.id} hit={current} term={term} occurrence={occurrence} onOccurrence={setOccurrence} />
+      <ReaderBody key={current.id} hit={current} cached={cached} term={term} occurrence={occurrence} onOccurrence={setOccurrence} />
       {!split && <footer>
         {pager}
         <Link href={path} passage={term} occurrence={occurrence} aria-label="Show in thread">
@@ -126,21 +140,23 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
     </section>
   );
   return split ? panel : createPortal(
-    <Sheet className="reader-sheet" label="Read results" onClose={close}>{panel}</Sheet>, document.body,
+    <Sheet className="reader-sheet" label={source === "preview" ? "Read preview" : "Read results"} onClose={close}>{panel}</Sheet>, document.body,
   );
 }
 
 // Fetch only this message. Opening a conversation would also move its
 // unread boundary. Keying the body by hit unmounts any nested viewers.
-function ReaderBody({ hit, term, occurrence, onOccurrence }: {
-  hit: Hit; term: string; occurrence: number; onOccurrence: (index: number) => void;
+function ReaderBody({ hit, cached, term, occurrence, onOccurrence }: {
+  hit: MessageExcerpt; cached?: Message; term: string; occurrence: number; onOccurrence: (index: number) => void;
 }) {
   const slot = useRef<HTMLDivElement>(null);
-  const [message, setMessage] = useState<Message>();
+  const [fetched, setFetched] = useState<Message>();
+  const message = cached ?? fetched;
   const [failure, setFailure] = useState<"missing" | "error">();
   const [attempt, retry] = useState(0);
   const pattern = useSearchPattern(term);
   useEffect(() => {
+    if (cached) return;
     const controller = new AbortController();
     const { signal } = controller;
     setFailure(undefined);
@@ -150,13 +166,13 @@ function ReaderBody({ hit, term, occurrence, onOccurrence }: {
       void api.getMessage(hit.id, signal).then(({ message }) => {
         if (signal.aborted) return;
         if (message.deleted || hit.thread_id !== message.thread_id || hit.id !== message.id) setFailure("missing");
-        else setMessage(message);
+        else setFetched(message);
       }).catch(error => {
         if (!signal.aborted) setFailure(error instanceof APIError && error.status === 404 ? "missing" : "error");
       });
     }, 65);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [hit.id, hit.thread_id, attempt]);
+  }, [hit.id, hit.thread_id, attempt, cached]);
 
   // Leave the footer in place while fetching. Once the new body has
   // laid out, animate only its window, so a highlighted match is centered
