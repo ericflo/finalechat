@@ -10,6 +10,7 @@ import { CopyButton, Link, Sheet, Spinner } from "./Common";
 import { IconBack, IconBook, IconChevron, IconClose } from "./Icons";
 import { messagePath } from "./LinkedMessage";
 import { OriginalContent } from "./OriginalMessage";
+import { ReaderSwipe } from "./ReaderSwipe";
 import "./result-reader.css";
 
 type Hit = MessageHit | SavedMessage;
@@ -114,6 +115,7 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
         </div>
         <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
       </header>
+      {!split && <ReaderSwipe previous={messages[index - 1]} next={messages[index + 1]} select={select} />}
       <ReaderBody key={current.id} hit={current} term={term} occurrence={occurrence} onOccurrence={setOccurrence} />
       {!split && <footer>
         {pager}
@@ -133,6 +135,7 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
 function ReaderBody({ hit, term, occurrence, onOccurrence }: {
   hit: Hit; term: string; occurrence: number; onOccurrence: (index: number) => void;
 }) {
+  const slot = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState<Message>();
   const [failure, setFailure] = useState<"missing" | "error">();
   const [attempt, retry] = useState(0);
@@ -155,13 +158,34 @@ function ReaderBody({ hit, term, occurrence, onOccurrence }: {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [hit.id, hit.thread_id, attempt]);
 
-  if (message) return <>
-    <OriginalContent message={message} pattern={pattern} occurrence={occurrence} onOccurrence={onOccurrence} />
-    {message.body && <CopyButton text={message.body} label="Copy message" className="icon-btn reader-copy" />}
-  </>;
-  return <div role="status" className="reader-loading">
-    {!failure && <Spinner />}
-    {failure === "missing" && "This message is no longer available."}
-    {failure === "error" && <>Couldn’t load this message. <button type="button" className="btn" onClick={() => retry(a => a + 1)}>Retry</button></>}
-  </div>;
+  // Leave the footer in place while fetching. Once the new body has
+  // laid out, animate only its window, so a highlighted match is centered
+  // against the final height even while the sheet grows.
+  useLayoutEffect(() => {
+    const frame = slot.current!;
+    const panel = frame.parentElement!;
+    if (!message || !panel.closest(".reader-sheet")) return;
+    const from = panel.style.getPropertyValue("--reader-height");
+    const to = frame.offsetHeight + "px";
+    panel.style.setProperty("--reader-height", to);
+    if (!from || from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timing = { duration: 185, easing: "cubic-bezier(.2,.7,.2,1)" };
+    const resize = frame.animate([{ height: from }, { height: to }], timing);
+    const content = frame.querySelector(".original-content")!;
+    const hold = content.animate([{ minHeight: to }, { minHeight: to }], timing);
+    return () => { resize.cancel(); hold.cancel(); };
+  }, [message]);
+
+  return (
+    <div ref={slot} className="reader-slot">
+      {message ? <>
+        <OriginalContent message={message} pattern={pattern} occurrence={occurrence} onOccurrence={onOccurrence} />
+        {message.body && <CopyButton text={message.body} label="Copy message" className="icon-btn reader-copy" />}
+      </> : <div role="status" className="reader-loading" aria-busy={!failure}>
+        {!failure && <Spinner />}
+        {failure === "missing" && "This message is no longer available."}
+        {failure === "error" && <>Couldn’t load this message. <button type="button" className="btn" onClick={() => retry(a => a + 1)}>Retry</button></>}
+      </div>}
+    </div>
+  );
 }

@@ -228,6 +228,45 @@ try {
     assert.equal(await reader.locator('.reader-hits').count(), 0);
     await capture('reader');
     const shortNext = await button('Next result').boundingBox();
+    if (name !== 'desktop') {
+      const touch = engine === 'chromium' && await page.context().newCDPSession(page);
+      const body = reader.locator('.original-content');
+      const peek = reader.locator('.reader-neighbor');
+      const pull = async (sign, action) => {
+        await body.evaluate(el => Promise.all(el.parentElement.getAnimations().map(a => a.finished)));
+        const box = await body.boundingBox();
+        const y = box.y + box.height / 2;
+        const send = (kind, fraction) => {
+          const x = box.x + box.width * (.5 + sign * fraction);
+          return touch ? touch.send('Input.dispatchTouchEvent', {
+            type: 'touch' + kind, touchPoints: kind === 'End' ? [] : [{ x, y }],
+          }) : body.dispatchEvent({ Start: 'pointerdown', Move: 'pointermove', End: 'pointerup' }[kind], {
+            pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0,
+          });
+        };
+        await send('Start', -.32);
+        for (let i = 1; i <= 8; i++) await send('Move', -.32 + .08 * i);
+        if (action === 'limit') assert.ok(await peek.isHidden());
+        else await peek.waitFor();
+        if (action === 'reverse') {
+          await peek.getByText('App icon sketches').waitFor();
+          await capture('reader-swipe');
+          await send('Move', -.3);
+        }
+        await send('End', action === 'reverse' ? -.3 : .32);
+        await peek.waitFor({ state: 'hidden' });
+      };
+      const reads = () => readerRequests.filter(path => path.startsWith('/api/v1/messages/'));
+      const before = reads();
+      await pull(1, 'limit');
+      await pull(-1, 'reverse');
+      assert.deepEqual(reads(), before, 'peeking should only use existing results');
+      await pull(-1, 'advance');
+      await body.getByText(originals[2].body).waitFor();
+      await pull(1, 'advance');
+      await body.getByText(originals[0].body).waitFor();
+      if (touch) await touch.detach();
+    }
     await reader.getByRole('button', { name: 'Next result' }).click();
     await reader.getByText(originals[2].body).waitFor();
     await page.keyboard.press('ArrowRight');
@@ -283,9 +322,13 @@ try {
     assert.equal(await passage.textContent(), text);
     await button('Next result').click();
     await reader.getByText(originals[2].body).waitFor();
+    const heldHeight = await reader.locator('.original-content').evaluate(el => el.offsetHeight);
     const pending = page.waitForRequest(firstURL);
     await button('Previous result').click();
     await pending;
+    if (name !== 'desktop') {
+      assert.equal(await reader.locator('.reader-loading').evaluate(el => el.offsetHeight), heldHeight);
+    }
     await button('Next result').click();
     await reader.getByText(originals[2].body).waitFor();
     await delayed.fulfill({ json: { message: originals[0] } });

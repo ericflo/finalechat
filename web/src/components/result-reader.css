@@ -62,6 +62,8 @@
 .result-split .reader-copy { top: 8px; right: 56px; }
 .result-reader .original-content { padding: 14px 6px; min-height: 0; }
 .result-reader .original-content:focus-visible { outline-offset: -2px; }
+.reader-slot { display: flex; flex-direction: column; min-height: 0; overflow-y: clip; }
+.reader-sheet .reader-loading[aria-busy=true] { height: var(--reader-height, 88px); min-height: 0; }
 .reader-loading {
   display: flex; justify-content: center; align-items: center; gap: 12px;
   min-height: 88px; color: var(--text-2); font-size: 14px;
@@ -113,4 +115,39 @@
   .result-reader { --jump-width: 80px; }
   .result-reader footer a span:first-child { display: none; }
   .result-reader footer a span + span { display: inline; }
+}
+
+.reader-sheet .original-content { touch-action: pan-y pinch-zoom; }
+.reader-sheet .original-content.turning {
+  position: relative; background: var(--elevated); box-shadow: 0 0 14px rgb(0 0 0 / 12%);
+}
+.reader-neighbor {
+  position: absolute; inset-inline: -12px; overflow: hidden; pointer-events: none;
+  container-type: size; background: var(--surface-2);
+}
+.reader-neighbor.ready { background: var(--accent-soft); }
+.reader-neighbor > div {
+  width: clamp(110px, var(--room), 255px); position: absolute; padding-inline: 12px; container-type: inline-size;
+  top: clamp(50px, var(--finger), 100% - 50px); transform: translateY(-50%);
+}
+.reader-neighbor .next { right: 0; text-align: right; }
+.reader-neighbor span {
+  display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text-2);
+}
+.reader-neighbor .next span { justify-content: end; }
+.reader-neighbor.ready span { color: var(--accent-strong); }
+.reader-neighbor svg { width: 16px; height: 16px; }
+.reader-neighbor strong {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px;
+}
+.reader-neighbor p {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  color: var(--text-2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere;
+}
+@container (width < 132px) {
+  .reader-neighbor p { display: none; }
+}
+@container (height < 100px) {
+  .reader-neighbor > div { top: 50%; }
+  .reader-neighbor p { display: none; }
 }
