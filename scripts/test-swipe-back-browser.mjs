@@ -111,6 +111,17 @@ try {
     const link = page.locator('#root .inbox a.thread-row[href="/t/16"]');
     await link.evaluate(el => el.scrollIntoView({block:'center'}));
     const top = (await link.boundingBox()).y;
+    if (name === 'phone' || name === 'tablet') {
+      // Tap as soon as Back is drawn. Locator.tap would wait for the
+      // transition overlay to release pointer events, masking a lost tap.
+      await link.tap();
+      const back = page.getByRole('button', { name: 'Back', exact: true });
+      await back.waitFor();
+      const rect = await back.boundingBox();
+      await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      await link.waitFor();
+      assert.ok(Math.abs((await link.boundingBox()).y - top) < 2, 'immediate Back returns to the correct list position');
+    }
     await link.click();
     const row = page.locator('#message-m33 .body');
     await row.waitFor();

@@ -6,6 +6,12 @@
      is itself a scroll container. Leave vertical scrolling native. */
   .composer textarea { touch-action: pan-y pinch-zoom; }
 }
+/* Soften first entry without moving any tap target or compositing an
+   image of the old screen. The layout stays mounted between threads. */
+@media (width < 760px) and (prefers-reduced-motion: no-preference) {
+  .thread-layout { animation: thread-appear 130ms var(--ease); }
+  @keyframes thread-appear { from { opacity: .82; } }
+}
 .swipe-back {
   position: fixed; inset: 0; background: var(--bg); pointer-events: none;
 }

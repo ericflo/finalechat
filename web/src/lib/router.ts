@@ -243,10 +243,8 @@ window.addEventListener("popstate", () => {
   }, target?.alreadyAnimated);
 });
 
-/** Swaps screens inside a view transition where the browser has them, so a
- * tap on a thread does not replace the whole viewport in one frame. The
- * scroll hooks run on either side of the swap, inside the transition, so
- * neither the old nor the new screen is seen at the wrong position. */
+/** Keep the scroll hooks on either side of the swap so neither the old
+ * nor the new screen is seen at the wrong position. */
 function notify(before?: () => void, after?: () => void, alreadyAnimated = false) {
   const swap = () => {
     before?.();
@@ -255,11 +253,11 @@ function notify(before?: () => void, after?: () => void, alreadyAnimated = false
   };
   type Transition = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> };
   const doc = document as Document & { startViewTransition?: (fn: () => void) => Transition };
-  // The thread layout stays mounted across conversations, including
-  // history Back/Forward. A root snapshot can blank both panes after a
-  // large scroll change and intercept a quick second touch on the toolbar.
-  const withinThreads = placesItself(location.pathname) && document.querySelector(".thread-layout");
-  if (!withinThreads && !alreadyAnimated && typeof doc.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  // A root snapshot can blank both panes after a large scroll change.
+  // Even entering from the inbox it intercepts early taps on Back and
+  // clicks on the new sidebar. Keep these controls live in both directions.
+  const thread = placesItself(location.pathname) || document.querySelector(".thread-layout");
+  if (!thread && !alreadyAnimated && typeof doc.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     // A second navigation skips the first transition; that rejection is
     // routine, not an error.
     const t = doc.startViewTransition(swap);

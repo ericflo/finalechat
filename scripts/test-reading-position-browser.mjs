@@ -748,6 +748,18 @@ try {
       await a.click();
       await page.locator('.new-divider').waitFor();
       assert.equal(await earlier.count(), 0);
+
+      // A transition on first entry can eat the first sidebar click
+      // even though the new row is visible. Use real coordinates:
+      // locator.click() retries until the snapshot has gone away.
+      await sidebar.getByRole('link', { name: 'Open inbox' }).click();
+      await page.locator('a.thread-row[href="/t/a"]').click();
+      await b.waitFor();
+      const box = await b.boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.locator('#message-review').waitFor();
+      assert.equal(await page.evaluate(() => window.rootSnapshots), 0, 'the inbox and sidebar are immediately interactive');
+      await capture('first-click');
     }
     await page.close();
   }
