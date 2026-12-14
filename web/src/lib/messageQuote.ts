@@ -1,7 +1,7 @@
 /** Keep a selection inside its own message. A copy preserves whitespace
  * and line breaks, while a reply turns the passage into a short quote. */
 export function selectedPassage(button: HTMLElement) {
-  const body = button.closest(".msg")?.querySelector(".body");
+  const body = button.closest(".msg")?.querySelector(".body") ?? button.closest(".reader-slot")?.querySelector(".original-content .md");
   const selection = window.getSelection();
   if (!body || !selection || !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return "";
   const text = selection.toString();

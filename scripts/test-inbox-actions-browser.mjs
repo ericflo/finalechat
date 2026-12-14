@@ -584,13 +584,30 @@ try {
       const pinnedReader = name === 'desktop' ? page.locator('.pinned-reader .result-reader') : reader;
       await pin.locator('.preview-read').first().press('Enter');
       await pinnedReader.getByText('1 / 5').waitFor();
+      const quote = pinnedReader.getByRole('button', { name: 'Quote in draft' });
+      assert.equal(await quote.isVisible(), name === 'desktop', 'only beside a visible composer');
       if (name === 'desktop') {
         await pinnedReader.locator('.original-content img').first().waitFor();
         await capture('read-beside');
         assert.equal(await reader.count(), 0);
         const draftBox = await draft.boundingBox();
         assert.ok(draftBox.x + draftBox.width < (await pinnedReader.boundingBox()).x);
-        await draft.fill('I’m comparing the tablet and desktop now.');
+        const before = 'I’m comparing the tablet and desktop now.';
+        await draft.fill(before);
+        await pinnedReader.locator('.md').evaluate(el => {
+          const text = el.querySelector('p')?.firstChild ?? el.firstChild;
+          window.getSelection().setBaseAndExtent(text, 4, text, 20);
+        });
+        await quote.click();
+        assert.equal(await draft.inputValue(), before + '\n\n> tablet and phone\n\n');
+        assert.ok(await draft.evaluate(el => el === document.activeElement && el.selectionEnd === el.value.length));
+        await page.keyboard.press('Control+z');
+        assert.equal(await draft.inputValue(), before);
+        await quote.press('Enter');
+        assert.equal(await draft.inputValue(), before + '\n\n> The tablet and phone checks passed.\n\n');
+        await capture('quote-beside');
+        await button('Undo').click();
+        assert.equal(await draft.inputValue(), before);
         await pinnedReader.getByRole('button', { name: 'Next result' }).click();
         await pin.locator('.preview-read[aria-pressed=true]').getByText('What about the desktop layout?').waitFor();
         await page.keyboard.press('ArrowLeft');

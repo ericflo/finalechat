@@ -1,8 +1,9 @@
-import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { centerPassage, revealPassage } from "../lib/passage";
 import { passageFor } from "../lib/searchMemory";
 import { useSearchPattern } from "../lib/useSearchPattern";
+import { ActiveComposer, type ComposerHandle } from "../components/ActiveComposer";
 import { OriginalMessage } from "../components/OriginalMessage";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
@@ -192,7 +193,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   // Who runs the session and relays to that agent, by the thread's own name for it.
   const host = relayHost(thread);
   // Reply inserts a quote without losing the current draft.
-  const composer = useRef<ComposerHandle | null>(null);
+  const composer = useContext(ActiveComposer)!;
 
   useLayoutEffect(() => {
     if (loaded && focusedMessage) {
@@ -505,8 +506,8 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   }, [id, handleSending]);
   const relayTarget = relay?.target || relay?.agent || relay?.name || "";
   const retryReceipt = useCallback((m: Message) => retryRelayMessage(m, relayTarget), [relayTarget]);
-  const reuseText = useCallback((text: string) => composer.current?.reuse(text), []);
-  const quoteReply = useCallback((line: string, messageId: string) => composer.current?.quote(line, messageId), []);
+  const reuseText = useCallback((text: string) => composer.current?.reuse(text), [composer]);
+  const quoteReply = useCallback((line: string, messageId: string) => composer.current?.quote(line, messageId), [composer]);
   const openViewer = useCallback((items: Attachment[], index: number) => setViewing({ items, index }), []);
 
   const showInThread = (message: string) => {
@@ -1119,9 +1120,6 @@ function SendingStatus({ recipient }: { recipient: string }) {
   }, []);
   return slow ? <div className="reply-delivery" role="status">Sending{recipient ? ` to ${recipient}` : ""}…</div> : null;
 }
-
-/** What the thread can ask of its composer. */
-type ComposerHandle = { quote: (line: string, messageId: string) => void; reuse: (text: string) => void };
 
 type ComposerProps = {
   navigation?: ReactNode;

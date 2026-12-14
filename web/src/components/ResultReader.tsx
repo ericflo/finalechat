@@ -1,11 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { api, APIError } from "../lib/api";
 import { replySource } from "../lib/inbox";
+import { selectedPassage } from "../lib/messageQuote";
 import { compactTime, fullDateTime } from "../lib/time";
 import type { Message, MessageExcerpt, MessageHit, SavedMessage } from "../lib/types";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useWideLayout } from "../lib/useWideLayout";
+import { ActiveComposer } from "./ActiveComposer";
 import { BookmarkButton } from "./BookmarkButton";
 import { CopyButton, Link, Sheet, Spinner } from "./Common";
 import { IconBack, IconBook, IconChevron, IconClose } from "./Icons";
@@ -125,7 +127,7 @@ export function MessageReader({ messages, split, index, select, close, source, c
   const panel = (
     <section className="result-reader" aria-label="Message reader" onKeyDown={keys}>
       <header>
-        {split && pager}
+        {split && (source !== "preview" || messages.length > 1) && pager}
         <div className="result-reader-title" aria-live="polite" aria-atomic="true">
           <h2 title={heading}>{split ? (
             <Link href={path} passage={term} occurrence={occurrence} aria-label="Show in thread" title="Show in thread">
@@ -139,7 +141,8 @@ export function MessageReader({ messages, split, index, select, close, source, c
         <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
       </header>
       {!split && <ReaderSwipe previous={messages[index - 1]} next={messages[index + 1]} select={select} />}
-      <ReaderBody key={current.id} hit={current} cached={cached} term={term} occurrence={occurrence} onOccurrence={setOccurrence} />
+      <ReaderBody key={current.id} hit={current} cached={cached} term={term} occurrence={occurrence}
+        onOccurrence={setOccurrence} beside={split && source === "preview"} />
       {!split && <footer>
         {pager}
         <Link href={path} passage={term} occurrence={occurrence} aria-label="Show in thread">
@@ -155,7 +158,8 @@ export function MessageReader({ messages, split, index, select, close, source, c
 
 // Fetch only this message. Opening a conversation would also move its
 // unread boundary. Keying the body by hit unmounts any nested viewers.
-function ReaderBody({ hit, cached, term, occurrence, onOccurrence }: {
+function ReaderBody({ hit, cached, term, occurrence, onOccurrence, beside }: {
+  beside?: boolean;
   hit: MessageExcerpt; cached?: Message; term: string; occurrence: number; onOccurrence: (index: number) => void;
 }) {
   const slot = useRef<HTMLDivElement>(null);
@@ -207,11 +211,29 @@ function ReaderBody({ hit, cached, term, occurrence, onOccurrence }: {
         <OriginalContent message={message} pattern={pattern} occurrence={occurrence} onOccurrence={onOccurrence} />
         <BookmarkButton id={message.id} saved={"saved_at" in hit || message.saved} quiet={!("saved_at" in hit)} />
         {message.body && <CopyButton text={message.body} label="Copy message" className="icon-btn reader-copy" />}
+        {beside && message.body && <QuoteInDraft body={message.body} />}
       </> : <div role="status" className="reader-loading" aria-busy={!failure}>
         {!failure && <Spinner />}
         {failure === "missing" && "This message is no longer available."}
         {failure === "error" && <>Couldn’t load this message. <button type="button" className="btn" onClick={() => retry(a => a + 1)}>Retry</button></>}
       </div>}
     </div>
+  );
+}
+
+// Keep this a plain Markdown quote. The source belongs to another
+// conversation and cannot be a linked reply in the active thread.
+function QuoteInDraft({ body }: { body: string }) {
+  const composer = useContext(ActiveComposer);
+  return (
+    <button type="button" className="reader-quote" aria-label="Quote in draft"
+      title="Quote this message or selected text in the current draft"
+      onMouseDown={e => e.preventDefault()} onClick={e => {
+        const text = selectedPassage(e.currentTarget) || body;
+        window.getSelection()?.removeAllRanges();
+        composer?.current?.reuse("> " + text.trimEnd().replace(/\r\n?|\n/g, "\n> ") + "\n\n");
+      }}>
+      Quote
+    </button>
   );
 }

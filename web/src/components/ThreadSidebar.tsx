@@ -1,3 +1,4 @@
+import { ActiveComposer, type ComposerHandle } from "./ActiveComposer";
 import { createPortal } from "react-dom";
 import { useThreadRowFocus } from "./ThreadEntry";
 import { ThreadRowActions } from "./ThreadRowActions";
@@ -7,7 +8,7 @@ import { useInboxDensity } from "../lib/appearance";
 import { lastReadingEntry, previousThread, readingPosition } from "../lib/threadPlace";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createRef, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMessageSearch } from "../lib/useMessageSearch";
 import { MessageFilterBar } from "./MessageResults";
 import { SidebarMessages } from "./SidebarMessages";
@@ -43,6 +44,7 @@ export function ThreadLayout({ current, children }: {
   current: string;
   children: (showList: ReactNode) => ReactNode;
 }) {
+  const composer = useMemo(() => createRef<ComposerHandle>(), [current]);
   const wide = useWideLayout();
   const tablet = useWideLayout("tablet");
   // Narrower windows start with a full reading column. Rotating a tablet
@@ -105,11 +107,13 @@ export function ThreadLayout({ current, children }: {
     </nav>
   );
   return (
-    <div className="thread-layout">
-      {list}
-      {children(available && hidden ? button : null)}
-      {wide && !hidden && <div className="pinned-reader" ref={setReader} />}
-    </div>
+    <ActiveComposer.Provider value={composer}>
+      <div className="thread-layout">
+        {list}
+        {children(available && hidden ? button : null)}
+        {wide && !hidden && <div className="pinned-reader" ref={setReader} />}
+      </div>
+    </ActiveComposer.Provider>
   );
 }
 
