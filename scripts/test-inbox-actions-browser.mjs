@@ -527,6 +527,12 @@ try {
       await pin.getByText(subject.preview).waitFor();
       await checkImages(pin);
       await capture('pinned');
+      await target.press('Alt+ArrowDown');
+      const switcher = page.getByRole('dialog', { name: 'Switch threads' });
+      await switcher.waitFor();
+      await page.keyboard.press('Escape');
+      await switcher.waitFor({ state: 'detached' });
+      await pin.getByText(subject.preview).waitFor();
       const sendPin = (type, data) => page.evaluate(([type, data]) => window.stream.dispatchEvent(
         new MessageEvent(type, { data: JSON.stringify(data) })), [type, data]);
       const update = { body: 'The deploy is live. The desktop and tablet checks passed.', id: 'finished',

@@ -371,7 +371,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
           input.current?.focus();
           return;
         }
-        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
         e.preventDefault();
         const links = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("a, button:enabled:not(.sidebar-more)"));
         const at = links.indexOf(e.target as HTMLElement);

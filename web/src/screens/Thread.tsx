@@ -113,7 +113,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     const shortcut = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.shiftKey) return;
       if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-        if (e.repeat || sheetsOpen || document.querySelector('dialog[open], [role="dialog"], [role="menu"], .thread-preview')) return;
+        if (e.repeat || sheetsOpen || document.querySelector('dialog[open], [role="dialog"], [role="menu"], .sidebar-preview, .inbox-preview')) return;
         const target = e.target;
         if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role=textbox], [role=combobox]"))) return;
         if (e.key === "ArrowDown") {
