@@ -308,6 +308,16 @@ try {
     assert.equal(await page.locator('.result-day').count(), 1);
     await page.getByRole('link', { name: 'Show all' }).click();
     await rows.nth(4).waitFor();
+    await rows.nth(2).press('Space');
+    const reader = page.getByRole('region', { name: 'Message reader' });
+    await reader.getByText(bodies[2]).waitFor();
+    await reader.getByRole('link', { name: 'Show in thread' }).click();
+    await page.locator('#message-m2').waitFor();
+    assert.match(await button('Back').getAttribute('title'), /Saved messages/);
+    await button('Back').click();
+    await rows.nth(2).waitFor();
+    assert.equal(await reader.count(), 0);
+    assert.equal(await page.evaluate(() => document.body.style.position), '');
     await page.close();
   }
   assert.deepEqual(errors, []);

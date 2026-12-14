@@ -1,3 +1,4 @@
+import { useResultReader } from "../components/ResultReader";
 import { useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { IconClose, IconSearch } from "../components/Icons";
@@ -19,6 +20,7 @@ export function MessageSearchScreen({ thread }: { thread: string | null }) {
   const { result, busy, error, loadMore, stop } = useMessageSearch(term, filters, { key, attempt, thread: thread ?? undefined });
   const field = useRef<HTMLInputElement>(null);
   const count = result.messages.length;
+  const reader = useResultReader(result.messages);
 
   useSearchShortcut(field);
 
@@ -38,7 +40,7 @@ export function MessageSearchScreen({ thread }: { thread: string | null }) {
 
   return (
     <div className="page saved-page" data-scoped={!!thread || undefined}>
-      <TopBar title={thread ? "Search this thread" : "Search messages"}
+      <TopBar right={reader.button} title={thread ? "Search this thread" : "Search messages"}
         subtitle={thread ? title || result.messages[0]?.title || "Messages and filenames" : "All threads, including archived"}
         backTo={thread ? `/t/${encodeURIComponent(thread)}` : "/"} below={
         <form className="saved-search" role="search" onSubmit={e => {
@@ -80,7 +82,7 @@ export function MessageSearchScreen({ thread }: { thread: string | null }) {
             <p className="message-count" role="status">
               {count} {count === 1 ? "match" : "matches"} for <bdi>“{term}”</bdi>
             </p>
-            <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} singleThread={!!thread} />
+            <MessageResults reader={reader} messages={result.messages} term={term} showFiles={filters.with_files} singleThread={!!thread} />
           </>}
           {busy && (thread && result.next ? (
             <div className="search-progress">

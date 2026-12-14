@@ -55,6 +55,10 @@ try {
       const json = data => route.fulfill({ json: data });
       if (p === '/auth/status') return json({ user, authenticated: true, attachments_enabled: true });
       if (p === '/me') return json({ user, counts: { unread_threads: 3 }, attachments_enabled: true });
+      if (p === '/messages/m0') return json({ message: {
+        ...messages[0], format: 'markdown', body: '**The new inbox** keeps replies visible under each thread summary.\n\n' +
+          'The phone version keeps the last reply in view and the tablet adds a second column. Both use the same shortcuts.',
+      } });
       if (p === '/saved-messages' || p === '/messages/search') {
         const saved = p === '/saved-messages';
         const files = saved ? url.searchParams.get('with_files') === '1' : req.postDataJSON().with_files;
@@ -82,6 +86,22 @@ try {
     await page.goto(base + '/saved');
     await page.locator('.saved-files').first().waitFor();
     assert.deepEqual(fetched, []);
+    const reader = page.getByRole('region', { name: 'Message reader' });
+    await button('Read results').click();
+    await reader.getByText('The new inbox', { exact: true }).waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('.result-reader .att-image img')].filter(el => el.naturalWidth).length === 2);
+    await reader.locator('.att-image img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
+    await capture('reader');
+    await reader.locator('.att-image').nth(1).click();
+    await viewer.locator('.viewer-title').getByText('Inbox on tablet.png').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await viewer.locator('.viewer-title').getByText('Inbox on phone.png').waitFor();
+    await page.keyboard.press('Escape');
+    await viewer.waitFor({ state: 'detached' });
+    assert.ok(await reader.isVisible());
+    await button('Close reader').click();
+    await reader.waitFor({ state: 'detached' });
+    fetched.length = 0;
     await button('With files').click();
     await images.nth(3).waitFor();
     await page.waitForFunction(() => [...document.querySelectorAll('.result-image img')].slice(0,2).every(img => img.naturalWidth));

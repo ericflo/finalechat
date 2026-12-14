@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, APIError } from "../lib/api";
 import { renderMarkdown, renderText } from "../lib/markdown";
+import { scrollToPassage } from "../lib/passage";
 import type { LinkedQuote } from "../lib/reply";
 import { getState, onMessageRemoved } from "../lib/store";
 import { fullDateTime } from "../lib/time";
@@ -75,7 +76,9 @@ export function OriginalMessage({ thread, source, onClose, onJump }: Props) {
   );
 }
 
-function OriginalContent({ message, quote }: { message: Message; quote: string }) {
+export function OriginalContent({ message, quote, pattern }: {
+  message: Message; quote?: string; pattern?: RegExp | null;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const markdown = useMarkdownActions();
   const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
@@ -84,17 +87,26 @@ function OriginalContent({ message, quote }: { message: Message; quote: string }
   }), [message]);
   useLayoutEffect(() => {
     const el = ref.current!;
-    const marks = markPassage(el, quote);
+    const needle = pattern ?? quote;
+    if (!needle) return;
+    const marks = markPassage(el, needle);
     if (!marks.length) return;
-    const rect = marks[0]!.getBoundingClientRect();
-    const bounds = el.getBoundingClientRect();
-    if (rect.bottom > bounds.bottom) el.scrollTop += rect.top - bounds.top - bounds.height / 3;
+    const first = marks[0]!;
+    if (pattern) {
+      const range = document.createRange();
+      range.selectNodeContents(first);
+      scrollToPassage(range, el);
+    } else {
+      const rect = first.getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      if (rect.bottom > bounds.bottom) el.scrollTop += rect.top - bounds.top - bounds.height / 3;
+    }
     return () => { for (const mark of marks) mark.replaceWith(...mark.childNodes); };
-  }, [quote, html]);
+  }, [quote, pattern, html]);
 
   return (
     <>
-      <div ref={ref} className="original-content" onClick={markdown.onClick}>
+      <div ref={ref} className="original-content" tabIndex={0} onClick={markdown.onClick}>
         <div className="md" dir={message.format === "text" ? "auto" : undefined} dangerouslySetInnerHTML={html} />
         {!!message.attachments?.length && <AttachmentList items={message.attachments} onOpen={(items, index) => setViewing({ items, index })} />}
       </div>
@@ -107,10 +119,8 @@ function OriginalContent({ message, quote }: { message: Message; quote: string }
 // Match across inline formatting. Use one mark per text node so links,
 // emphasis and the reader controls keep their structure. Never parse the
 // selected text as HTML or change the transcript's cached markup.
-function markPassage(el: HTMLElement, quote: string) {
-  const text = (quote.endsWith("…") ? quote.slice(0, -1) : quote).replace(/\s+/g, " ").trim();
+function markPassage(el: HTMLElement, needle: string | RegExp) {
   const marks: HTMLElement[] = [];
-  if (!text) return marks;
   // Reply collapses whitespace, including selections spanning paragraphs.
   // Treat a plain-text <br> as a line break, then translate the normalized
   // match back to the original text offsets without rewriting any markup.
@@ -121,7 +131,12 @@ function markPassage(el: HTMLElement, quote: string) {
         !node.parentElement?.closest(".code-head, .table-head")) parts.push(node);
   }
   const body = parts.map(node => node instanceof Text ? node.data : "\n").join("");
-  let match = body.replace(/\s+/g, " ").indexOf(text);
+  const normalized = body.replace(/\s+/g, " ");
+  const hit = needle instanceof RegExp ? needle.exec(normalized) : null;
+  const text = typeof needle === "string" ?
+    (needle.endsWith("…") ? needle.slice(0, -1) : needle).replace(/\s+/g, " ").trim() : hit?.[0];
+  if (!text) return marks;
+  let match = hit?.index ?? normalized.indexOf(text);
   if (match < 0) return marks;
   let end = match + text.length;
   for (const space of body.matchAll(/\s{2,}/g)) {

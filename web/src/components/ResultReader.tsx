@@ -1,0 +1,148 @@
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { api, APIError } from "../lib/api";
+import { replySource } from "../lib/inbox";
+import { fullDateTime } from "../lib/time";
+import type { Message, MessageHit, SavedMessage } from "../lib/types";
+import { useSearchPattern } from "../lib/useSearchPattern";
+import { useWideLayout } from "../lib/useWideLayout";
+import { CopyButton, Link, Sheet, Spinner } from "./Common";
+import { IconBack, IconBook, IconChevron, IconClose } from "./Icons";
+import { messagePath } from "./LinkedMessage";
+import { OriginalContent } from "./OriginalMessage";
+import "./result-reader.css";
+
+type Hit = MessageHit | SavedMessage;
+
+// Keep selection by ID while a new save can move every row. A filtered
+// or removed result must close the reader, even during a pending fetch.
+export function useResultReader(messages: Hit[]) {
+  const [id, select] = useState<string>();
+  const list = useRef<HTMLUListElement>(null);
+  const wide = useWideLayout("reader");
+  const index = id ? messages.findIndex(m => m.id === id) : -1;
+  const current = messages[index];
+  const split = !!current && wide;
+  const links = () => list.current?.querySelectorAll<HTMLElement>(".saved-entry");
+  const returning = useRef<HTMLElement | null>(null);
+  const close = () => {
+    returning.current = links()?.[index] ?? null;
+    select(undefined);
+  };
+  useEffect(() => {
+    // After the sheet unlocks the page, restore the exact link in this
+    // commit. A later frame could steal focus from a new key press.
+    const row = returning.current;
+    returning.current = null;
+    if (!id && row?.isConnected) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
+    }
+  }, [id]);
+  useLayoutEffect(() => {
+    if (id && index < 0) select(undefined);
+    if (split) links()?.[index]?.scrollIntoView({ block: "nearest" });
+  }, [id, index, split]);
+  const open = () => {
+    if (current) return close();
+    const rows = links();
+    if (!rows) return;
+    const top = list.current?.closest(".page")?.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+    const first = Array.from(rows).findIndex(row => row.getBoundingClientRect().bottom > top + 8);
+    const start = first < 0 ? messages.length - 1 : first;
+    if (wide) rows[start]?.focus({ preventScroll: true });
+    select(messages[start]?.id);
+  };
+  const button = messages.length > 0 && (
+    <button className="result-read" type="button" title="Read messages here (Space)" aria-label="Read results"
+      aria-pressed={wide ? split : undefined} aria-haspopup={wide ? undefined : "dialog"} onClick={open}>
+      <IconBook aria-hidden /><span>Read</span>
+    </button>
+  );
+  return { button, list, split, current, index, select, close };
+}
+
+export type Reader = ReturnType<typeof useResultReader>;
+
+export function ResultReader({ reader, messages, term }: { reader: Reader; messages: Hit[]; term: string }) {
+  const { current, split, index, select, close } = reader;
+  if (!current) return null;
+  const heading = current.title || current.agent || "Untitled thread";
+  const from = current.sender === "user" ? replySource(current.origin) : current.sender === "system" ? "System" : current.agent || "Agent";
+  const path = messagePath(current.thread_id, current.id) + ("saved_at" in current ? "&from=saved" : "&from=search");
+  const move = (by: number) => {
+    const next = messages[index + by];
+    if (next) select(next.id);
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+    const target = e.target as HTMLElement;
+    if (!e.currentTarget.contains(target) || target.closest("dialog, pre, .table-scroll, [data-peek]")) return;
+    if (e.key === "Escape" && split) close();
+    else if (e.key === "ArrowLeft") move(-1);
+    else if (e.key === "ArrowRight") move(1);
+    else return;
+    e.preventDefault();
+  };
+  const panel = (
+    <section className="result-reader" aria-label="Message reader" onKeyDown={keys}>
+      <header>
+        <div aria-live="polite" aria-atomic="true">
+          <h2 dir="auto" title={heading}>{heading}</h2>
+          <p><bdi>{from}</bdi> · <time dateTime={current.created_at}>{fullDateTime(current.created_at)}</time></p>
+        </div>
+        <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
+      </header>
+      <ReaderBody key={current.id} hit={current} term={term} />
+      <footer>
+        <button type="button" className="icon-btn" aria-label="Previous result" aria-disabled={!index} onClick={() => move(-1)}>
+          <IconBack aria-hidden />
+        </button>
+        <span role="status">{index + 1} / {messages.length}</span>
+        <button type="button" className="icon-btn" aria-label="Next result" aria-disabled={index === messages.length - 1} onClick={() => move(1)}>
+          <IconChevron aria-hidden />
+        </button>
+        <Link href={path} passage={term}>Show in thread <IconChevron aria-hidden /></Link>
+      </footer>
+    </section>
+  );
+  return split ? panel : createPortal(
+    <Sheet className="reader-sheet" label="Read results" onClose={close}>{panel}</Sheet>, document.body,
+  );
+}
+
+// Fetch only this message. Opening a conversation would also move its
+// unread boundary. Keying the body by hit unmounts any nested viewers.
+function ReaderBody({ hit, term }: { hit: Hit; term: string }) {
+  const [message, setMessage] = useState<Message>();
+  const [failure, setFailure] = useState<"missing" | "error">();
+  const [attempt, retry] = useState(0);
+  const pattern = useSearchPattern(term);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailure(undefined);
+    // Moving through the list with the arrow keys should skip lookups
+    // for rows that only briefly receive focus.
+    const timer = setTimeout(() => {
+      void api.getMessage(hit.id, signal).then(({ message }) => {
+        if (signal.aborted) return;
+        if (message.deleted || hit.thread_id !== message.thread_id || hit.id !== message.id) setFailure("missing");
+        else setMessage(message);
+      }).catch(error => {
+        if (!signal.aborted) setFailure(error instanceof APIError && error.status === 404 ? "missing" : "error");
+      });
+    }, 65);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [hit.id, hit.thread_id, attempt]);
+
+  if (message) return <>
+    <OriginalContent message={message} pattern={pattern} />
+    {message.body && <CopyButton text={message.body} label="Copy message" className="icon-btn reader-copy" />}
+  </>;
+  return <div role="status" className="reader-loading">
+    {!failure && <Spinner />}
+    {failure === "missing" && "This message is no longer available."}
+    {failure === "error" && <>Couldn’t load this message. <button type="button" className="btn" onClick={() => retry(a => a + 1)}>Retry</button></>}
+  </div>;
+}

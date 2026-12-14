@@ -14,6 +14,7 @@
 .saved-page .topbar { background: var(--bg); }
 .saved-search { padding: 2px 14px 12px; }
 .saved-list {
+  container: results / inline-size;
   padding: 0; margin: 0 0 14px; list-style: none; background: var(--surface); border-radius: var(--radius-lg);
   border: 1px solid var(--border); box-shadow: var(--shadow); overflow: clip;
 }
@@ -69,6 +70,8 @@
 @media (max-width: 659px) {
   .saved-page .page-body { padding-inline: 10px; }
   .saved-search { padding-inline: 10px; }
+}
+@container results (width < 630px) {
   .saved-list:not(.thread-results) .saved-entry { flex-direction: column; align-items: stretch; padding: 9px 0 10px 11px; gap: 3px; }
   .saved-heading { width: 100%; flex-direction: row; align-items: baseline; gap: 7px; }
   .saved-heading strong { flex: 1; }
@@ -125,7 +128,7 @@
 
 /* Inside a single thread the title appears once in the header. Keep
    times and authors aligned so the results read like a transcript. */
-.thread-results { container: results / inline-size; font-size: var(--chat-size); }
+.thread-results { font-size: var(--chat-size); }
 .thread-results .result-day {
   flex: 0 0 100%; padding: 4px 10px; font-size: 12px; font-weight: 650;
   background: var(--surface-2); color: var(--text-2);

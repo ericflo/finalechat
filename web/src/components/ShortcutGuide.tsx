@@ -79,6 +79,7 @@ function Keyboard() {
       ["Preview an inbox or sidebar thread", "Hold Space"],
       ["Browse threads in preview", "↑", "↓"],
       ["Browse images in preview", "←", "→"],
+      ["Read a saved message or search result", "Space"],
       ["Resize the focused divider", "←", "→"],
       ["Reset the focused divider", "Enter"],
       ["Close a dialog", "Esc"],

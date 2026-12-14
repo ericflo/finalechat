@@ -33,6 +33,11 @@ export function revealPassage(card: HTMLElement, pattern: RegExp, name: "thread-
   }
   if (!range || !range.getClientRects().length) return;
   if (typeof Highlight !== "undefined" && CSS.highlights) CSS.highlights.set(name, new Highlight(range));
+  scrollToPassage(range);
+  return { range, clear: () => { CSS.highlights?.delete(name); } };
+}
+
+export function scrollToPassage(range: Range, within?: HTMLElement) {
   const match = range.startContainer.parentElement;
   const scroller = match?.closest("pre, .screen-text, .table-scroll");
   if (scroller) {
@@ -48,8 +53,11 @@ export function revealPassage(card: HTMLElement, pattern: RegExp, name: "thread-
     }
     scroller.scrollTop += rect.top - bounds.top - bounds.height / 2;
   }
-  centerPassage(range.getBoundingClientRect());
-  return { range, clear: () => { CSS.highlights?.delete(name); } };
+  const rect = range.getBoundingClientRect();
+  if (within) {
+    const bounds = within.getBoundingClientRect();
+    within.scrollTop += rect.top + rect.height / 2 - (bounds.top + bounds.bottom) / 2;
+  } else centerPassage(rect);
 }
 
 export function centerPassage(rect: DOMRect) {

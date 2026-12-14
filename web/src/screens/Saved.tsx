@@ -1,3 +1,4 @@
+import { useResultReader } from "../components/ResultReader";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { MessageFilterBar, MessageResults } from "../components/MessageResults";
@@ -24,6 +25,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
   const term = query.trim();
   const [page, setPage] = useState<Results>(empty);
   const result = page.term === term && page.thread === thread && page.filters === filters ? page : empty;
+  const reader = useResultReader(result.messages);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -121,7 +123,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
     <div className="page saved-page" data-scoped={!!thread || undefined}>
       <TopBar title="Saved messages" backTo={thread ? `/t/${encodeURIComponent(thread)}` : "/"}
         subtitle={thread ? title || result.messages[0]?.title || "This thread" : "All threads · Newest saves first"}
-        right={thread && <Link href="/saved" className="btn small">Show all</Link>}
+        right={<>{reader.button}{thread && <Link href="/saved" className="btn small">Show all</Link>}</>}
         below={
           <div className="saved-search">
             <div className="search">
@@ -142,7 +144,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
       <main className="page-body" aria-label="Saved messages" aria-busy={loading}
         data-scroll-pending={loading && !result.messages.length ? "" : undefined}>
         {result.messages.length > 0 && (
-          <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} singleThread={!!thread} />
+          <MessageResults reader={reader} messages={result.messages} term={term} showFiles={filters.with_files} singleThread={!!thread} />
         )}
         {loading && <div className="saved-status" role="status">Loading saved messages…</div>}
         {error && <p role="alert" className="saved-status">Couldn’t load saved messages.</p>}

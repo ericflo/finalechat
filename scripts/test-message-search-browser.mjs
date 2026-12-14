@@ -218,6 +218,64 @@ try {
     assert.equal(await rows.locator('.saved-files bdi').textContent(), 'mobile-installation steps.png');
     await page.getByText('Searched back to', { exact: false }).waitFor();
     await capture('results');
+    const reader = page.getByRole('region', { name: 'Message reader' });
+    const read = button('Read results');
+    const readerRequests = [];
+    const record = req => readerRequests.push(new URL(req.url()).pathname);
+    page.on('request', record);
+    await read.click();
+    await reader.getByText(originals[0].body).waitFor();
+    await capture('reader');
+    await reader.getByRole('button', { name: 'Next result' }).click();
+    await reader.getByText(originals[2].body).waitFor();
+    await page.keyboard.press('ArrowRight');
+    await reader.getByText(originals[3].body).waitFor();
+    await page.keyboard.press('Escape');
+    await reader.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement === document.querySelectorAll('.saved-entry')[2]);
+    const firstURL = '**/api/v1/messages/m0';
+    let delayed;
+    let attempts = 0;
+    const readerReport = ['## Deployment notes', ...Array.from({ length: 32 }, (_, i) =>
+      i === 16 ? 'The **installation steps** work on all three platforms.' : 'Check ' + (i+1) + ' passed. The updated build is ready for review.')].join('\n\n');
+    await page.route(firstURL, route => {
+      attempts++;
+      if (attempts === 1) return route.fulfill({ status: 503, json: { error: { message: 'Offline.' } } });
+      if (attempts === 2) return route.fulfill({ json: { message: { ...originals[0], body: readerReport, format: 'markdown' } } });
+      delayed = route;
+    });
+    await rows.first().press('Space');
+    await reader.getByRole('button', { name: 'Retry' }).click();
+    await reader.getByText('Deployment notes').waitFor();
+    await page.waitForFunction(() => {
+      const body = document.querySelector('.original-content');
+      const rect = body.querySelector('strong mark').getBoundingClientRect();
+      const box = body.getBoundingClientRect();
+      return body.scrollTop > 0 && rect.top >= box.top && rect.bottom <= box.bottom &&
+        document.querySelector('.result-reader footer').getBoundingClientRect().bottom <= innerHeight;
+    });
+    await capture('reader-long');
+    await button('Next result').click();
+    await reader.getByText(originals[2].body).waitFor();
+    const pending = page.waitForRequest(firstURL);
+    await button('Previous result').click();
+    await pending;
+    await button('Next result').click();
+    await reader.getByText(originals[2].body).waitFor();
+    await delayed.fulfill({ json: { message: originals[0] } });
+    await page.unroute(firstURL);
+    assert.ok(await reader.getByText(originals[2].body).isVisible());
+    if (name === 'desktop') {
+      await rows.first().focus();
+      await page.keyboard.press('ArrowDown');
+      await reader.getByText(originals[2].body).waitFor();
+      await rows.first().click();
+      await reader.getByText(originals[0].body).waitFor();
+    }
+    await reader.getByRole('button', { name: 'Close reader' }).click();
+    await reader.waitFor({ state: 'detached' });
+    page.off('request', record);
+    assert.ok(!readerRequests.some(path => path.startsWith('/api/v1/threads/')), 'reading a result must not open or mark the thread read');
     await field.press('ArrowDown');
     await page.keyboard.press('End');
     assert.ok(await rows.last().evaluate(el => el === document.activeElement));
@@ -277,7 +335,10 @@ try {
     await page.locator('#message-m4').waitFor();
     await button('Back').click();
     await rows.nth(3).waitFor();
+    await rows.nth(3).press('Space');
+    await reader.getByText(originals[4].body).waitFor();
     await event('message.deleted', { thread: entries[4], message_id: 'm4' });
+    await reader.waitFor({ state: 'detached' });
     await rows.nth(3).waitFor({ state: 'detached' });
     assert.equal(await rows.count(), 3);
 
