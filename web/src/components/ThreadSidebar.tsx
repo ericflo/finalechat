@@ -13,6 +13,7 @@ import { MessageFilterBar } from "./MessageResults";
 import { SidebarMessages } from "./SidebarMessages";
 import { ThreadStar } from "./ThreadStar";
 import { SidebarDivider } from "./SidebarDivider";
+import { PinnedPreview } from "./PinnedPreview";
 import { ThreadPreview } from "./ThreadPreview";
 import { ShortcutButton } from "./ShortcutGuide";
 import { SessionMatch } from "./SessionMatch";
@@ -47,9 +48,14 @@ export function ThreadLayout({ current, children }: {
   // Narrower windows start with a full reading column. Rotating a tablet
   // must not overwrite the user's desktop width or visibility choice.
   const [collapsed, setCollapsed] = useState(() => readPreference(hiddenKey));
-  const [pinned, setPinned] = useState(() => readPreference(tabletKey));
-  const hidden = tablet ? !pinned : collapsed;
+  const [tabletPinned, setTabletPinned] = useState(() => readPreference(tabletKey));
+  const hidden = tablet ? !tabletPinned : collapsed;
   const [query, setQuery] = useState("");
+  const [pin, setPin] = useState<string>();
+  const pinned = useStore(s => pin ? s.threads[pin] : undefined);
+  useLayoutEffect(() => {
+    if (pin && (!pinned || pinned.archived_at)) setPin(undefined);
+  }, [pin, pinned]);
   const toggle = useRef<HTMLButtonElement>(null);
   const available = wide || tablet;
   const label = hidden ? "Show thread list" : "Hide thread list";
@@ -63,10 +69,10 @@ export function ThreadLayout({ current, children }: {
       className="icon-btn panel-toggle"
       onClick={() => {
         window.dispatchEvent(new Event("finalechat:chat-resize"));
-        if (tablet) setPinned(!pinned);
+        if (tablet) setTabletPinned(!tabletPinned);
         else setCollapsed(!collapsed);
         try {
-          localStorage.setItem(tablet ? tabletKey : hiddenKey, (tablet ? pinned : collapsed) ? "0" : "1");
+          localStorage.setItem(tablet ? tabletKey : hiddenKey, (tablet ? tabletPinned : collapsed) ? "0" : "1");
         } catch { /* The in-memory choice still applies. */ }
         requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
       }}
@@ -82,7 +88,14 @@ export function ThreadLayout({ current, children }: {
         </Link>
         {button}
       </div>
-      <RecentThreads current={current} query={query} onQuery={setQuery} />
+      <RecentThreads current={current} query={query} onQuery={setQuery} pin={pin} onPin={setPin} />
+      {pinned && <PinnedPreview key={pinned.id} thread={pinned} current={pinned.id === current}
+        onClose={() => {
+          setPin(undefined);
+          const row = toggle.current?.closest("nav")?.querySelector<HTMLElement>(`[data-preview-thread="${CSS.escape(pinned.id)}"]`);
+          (row ?? toggle.current)?.focus({ preventScroll: true });
+          row?.scrollIntoView({ block: "nearest" });
+        }} />}
       <div className="sidebar-footer">
         <Link href="/" className="sidebar-inbox"><IconInbox aria-hidden="true" /> Open inbox <IconChevron aria-hidden="true" /></Link>
         <ShortcutButton compact />
@@ -156,7 +169,9 @@ const filters = [
 ] as const;
 type Filter = typeof filters[number][0];
 
-function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
+function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }: {
+  pin?: string;
+  onPin?: (id?: string) => void;
   keyboard?: boolean;
   current: string;
   query: string;
@@ -343,6 +358,13 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
         ))}
       </div>}
       <div ref={list} className="sidebar-list" data-compact={compact || undefined} onPointerEnter={touch} onPointerDown={touch} onFocus={touch} onScroll={touch} onKeyDown={e => {
+        if (onPin && e.key === " " && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.target instanceof HTMLAnchorElement) {
+          const id = e.target.dataset.previewThread;
+          if (!id || threads[id]?.archived_at) return;
+          e.preventDefault();
+          if (!e.repeat) onPin(id === pin ? undefined : id);
+          return;
+        }
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
@@ -397,6 +419,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard }: {
       {!inSheet && <ThreadPreview key={current} list={list} />}
       {actions && actionThread && createPortal(
         <ThreadRowActions thread={actionThread} anchor={actions.anchor} current={current === actionThread.id}
+          pinned={pin === actionThread.id} onPin={!actionThread.archived_at ? onPin : undefined}
           onClose={closeActions} onOpen={closeActions} />, document.body,
       )}
     </>
@@ -439,8 +462,8 @@ function SidebarRow({ thread, current, state, now, onPick, onActions, pattern, r
   const row = (
     <Link href={path} resumeFrom={from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
       data-brief={brief || undefined}
-      data-preview-thread={onPick ? undefined : thread.id} aria-keyshortcuts={onPick ? undefined : "Space ArrowRight"}
-      aria-description={onPick ? undefined : "Hold or press Space to preview without marking read. Right arrow opens actions."}
+      data-preview-thread={onPick ? undefined : thread.id} aria-keyshortcuts={onPick ? undefined : "Space Shift+Space ArrowRight"}
+      aria-description={onPick ? undefined : "Hold or press Space to preview without marking read. Shift Space pins the preview. Right arrow opens actions."}
       onKeyDown={onActions && ((e: React.KeyboardEvent<HTMLElement>) => {
         if (e.key !== "ArrowRight" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
         e.preventDefault();

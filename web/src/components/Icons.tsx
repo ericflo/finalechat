@@ -203,3 +203,9 @@ export const IconQR = (p: P) => (
     <path d="M14 14h3v3m4-3v1m-7 3v3m4 0h3v-2" />
   </svg>
 );
+
+export const IconPin = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="m14 3 7 7-2 1-5 4-1 5-9-9 5-1 4-5zM8.5 15.5 3 21" />
+  </svg>
+);

@@ -77,6 +77,7 @@ function Keyboard() {
       ["Switch threads outside a text field", "Alt", "↓"],
       ["Resume previous thread", "Alt", "↓", "Enter"],
       ["Preview an inbox or sidebar thread", "Hold Space"],
+      ["Pin a sidebar preview", "Shift", "Space"],
       ["Browse threads in preview", "↑", "↓"],
       ["Browse images in preview", "←", "→"],
       ["Read a saved message or search result", "Space"],

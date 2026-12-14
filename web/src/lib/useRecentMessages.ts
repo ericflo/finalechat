@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { onMessageAdded, onMessageRemoved } from "./store";
+import { onMessageAdded, onMessageRemoved, useStore } from "./store";
 import { compareTimestamps } from "./time";
 import type { Message } from "./types";
 
@@ -57,4 +57,21 @@ export function useRecentMessages(thread: string, { revision = 0, delay = 0 }: {
     return () => { clearTimeout(timer); controller.abort(); add(); drop(); };
   }, [thread, revision, delay, attempt]);
   return { messages, state, retry: () => setAttempt(n => n + 1) };
+}
+
+// A preview that stays open across a reconnect can miss events.
+export function usePreviewRevision() {
+  const [revision, setRevision] = useState(0);
+  const connected = useStore(s => s.connection === "online");
+  useEffect(() => {
+    const resume = () => { if (!document.hidden) setRevision(n => n + 1); };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, []);
+  const wasOnline = useRef(connected);
+  useEffect(() => {
+    if (connected && !wasOnline.current) setRevision(n => n + 1);
+    wasOnline.current = connected;
+  }, [connected]);
+  return [revision, setRevision] as const;
 }

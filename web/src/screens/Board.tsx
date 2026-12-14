@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, Sheet, Spinner } from "../components/Common";
 import { IconActivity, IconAttach, IconCheck, IconChevron, IconClose, IconRefresh, IconSearch } from "../components/Icons";
 import { QuestionCard } from "../components/QuestionCard";
@@ -12,7 +12,7 @@ import { historyEntryKey } from "../lib/router";
 import { loadInbox, refreshLive, restoreBoardThreads, toast, useStore } from "../lib/store";
 import { compactTime, compareTimestamps, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
-import { useRecentMessages } from "../lib/useRecentMessages";
+import { usePreviewRevision, useRecentMessages } from "../lib/useRecentMessages";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import "./board.css";
 
@@ -38,12 +38,11 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
   const [selection, setSelection] = useState(() => readSelection(storageKey));
   const [expanded, setExpanded] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [revision, setRevision] = usePreviewRevision();
   const [restore, setRestore] = useState<"ready" | "loading" | "failed">("ready");
   const now = useNow(15000);
   const threads = useStore(s => s.threads);
   const live = useStore(s => s.live);
-  const connected = useStore(s => s.connection === "online");
   const loaded = useStore(s => s.inboxLoaded && !s.fromSnapshot);
   const problem = useStore(s => s.inboxProblem);
   const ready = useStore(s => s.liveCheckedAt !== null || s.liveProblem);
@@ -59,17 +58,6 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
     }).catch(() => { if (!controller.signal.aborted) setRestore("failed"); });
     return () => controller.abort();
   }, [loaded, selection, revision]);
-
-  useEffect(() => {
-    const resume = () => { if (!document.hidden) setRevision(n => n + 1); };
-    document.addEventListener("visibilitychange", resume);
-    return () => document.removeEventListener("visibilitychange", resume);
-  }, []);
-  const wasOnline = useRef(connected);
-  useEffect(() => {
-    if (connected && !wasOnline.current) setRevision(n => n + 1);
-    wasOnline.current = connected;
-  }, [connected]);
 
   const ranked = useMemo(() => {
     const score = (t: Thread) => needsUser(t, now, live) ? 0 : isWorking(t, now) ? 1 :

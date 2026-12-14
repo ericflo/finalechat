@@ -376,6 +376,8 @@ try {
     assert.equal(await page.locator('.toast').count(), 1, 'the old read confirmation returned');
     assert.equal(await page.locator('.unread-count').textContent(), '1');
     const notice = page.locator('.toast');
+    // Measure after the fractional translate of the entrance has settled.
+    await notice.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
     assert.ok((await notice.boundingBox()).height <= 36);
     assert.ok((await notice.locator('.toast-close').boundingBox()).height >= 44);
     await capture('unread');
@@ -507,13 +509,48 @@ try {
       await page.locator('#message-row47').waitFor();
       if (name === 'tablet') await button('Show thread list').tap();
       const sidebar = page.locator('.thread-sidebar');
-      const target = sidebar.getByRole('link', { name: /Release checks/ });
+      const target = sidebar.locator('[data-preview-thread="first"]');
       const current = sidebar.locator('[aria-current]');
       const draft = page.locator('.composer textarea');
       await draft.fill('Can we keep the search open?');
       await page.evaluate(() => scrollTo(0, 480));
       const top = await page.evaluate(() => scrollY);
       const first = await current.boundingBox();
+      const pin = sidebar.getByRole('region', { name: 'Pinned preview' });
+      const more = sidebar.getByRole('button', { name: 'Actions for Release checks' });
+      if (name === 'tablet') await more.tap();
+      else await target.press('ArrowRight');
+      await action('Pin preview in sidebar').waitFor();
+      await capture('pin-menu');
+      await action('Pin preview in sidebar').click();
+      await sheet.waitFor({ state: 'detached' });
+      await pin.getByText(subject.preview).waitFor();
+      await checkImages(pin);
+      await capture('pinned');
+      const sendPin = (type, data) => page.evaluate(([type, data]) => window.stream.dispatchEvent(
+        new MessageEvent(type, { data: JSON.stringify(data) })), [type, data]);
+      const update = { body: 'The deploy is live. The desktop and tablet checks passed.', id: 'finished',
+        thread_id: 'first', created_at: ago(0), sender: 'agent', format: 'text', meta: {} };
+      const latest = { ...subject, preview: update.body, last_activity_at: ago(0), updated_at: ago(0), unread_count: 6 };
+      await sendPin('message.created', { thread: latest, message: update });
+      await pin.getByText(update.body).waitFor();
+      assert.equal(await pin.locator('.unread-count').textContent(), '6');
+      await capture('pinned-live');
+      await pin.getByRole('button', { name: 'Open Desktop.png' }).click();
+      await viewer.locator('.viewer-title').getByText('Desktop.png').waitFor();
+      await page.keyboard.press('Escape');
+      await viewer.waitFor({ state: 'detached' });
+      await sendPin('message.deleted', { thread: { ...subject, updated_at: ago(0) }, message_id: update.id });
+      await pin.getByText(update.body).waitFor({ state: 'detached' });
+      assert.equal(await draft.inputValue(), 'Can we keep the search open?');
+      assert.equal(await page.evaluate(() => scrollY), top);
+      await target.press('Shift+Space');
+      await pin.waitFor({ state: 'detached' });
+      await target.press('Shift+Space');
+      await pin.getByText(subject.preview).waitFor();
+      await pin.getByRole('button', { name: 'Unpin preview' }).click();
+      await pin.waitFor({ state: 'detached' });
+      assert.ok(await target.evaluate(el => el === document.activeElement));
       await target.focus();
       await page.keyboard.down('Space');
       await checkImages(peek);
@@ -543,6 +580,7 @@ try {
         await showing('Phone.png');
         await page.mouse.up();
         await peek.waitFor({ state: 'detached' });
+        await target.hover(); // The image skim ended over the neighboring thread.
         await button('Actions for Release checks').click();
       } else await target.press('ArrowRight');
       await sheet.waitFor();
@@ -582,8 +620,11 @@ try {
       await action('Star thread').click();
       await target.locator('.thread-star').waitFor();
       await page.waitForFunction(() => document.activeElement?.dataset.previewThread === 'first');
+      await target.press('Shift+Space');
+      await pin.waitFor();
       await target.press('ArrowRight');
       await action('Archive').click();
+      await pin.waitFor({ state: 'detached' });
       await target.waitFor({ state: 'detached' });
       await page.waitForFunction(() => document.activeElement?.classList.contains('sidebar-row'));
       assert.equal(await page.evaluate(() => scrollY), top);

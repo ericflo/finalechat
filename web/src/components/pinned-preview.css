@@ -1,0 +1,38 @@
+.pinned-preview {
+  display: flex; flex-direction: column; flex: none; max-height: clamp(46px, 100% - 300px, min(42%, 380px)); min-width: 0;
+  background: var(--surface); border-radius: 12px; margin: 6px 0; border: 1px solid var(--border);
+  box-shadow: var(--shadow); font-size: 13px; line-height: 1.38; overflow: clip;
+}
+.pinned-preview header {
+  flex: none; gap: 6px; padding: 0 1px 0 10px; color: var(--accent-strong);
+  background: var(--accent-soft); font-size: 14px;
+}
+.pinned-preview header a { align-self: stretch; flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; color: inherit; }
+.thread-preview.pinned-preview header strong { -webkit-line-clamp: 1; }
+.pinned-preview header svg { flex: none; width: 16px; height: 16px; }
+.pinned-preview header .icon-btn { height: 36px; width: 36px; }
+.pinned-preview .preview-tail {
+  flex-wrap: nowrap; overflow-y: auto; overscroll-behavior: contain; justify-content: flex-start;
+  scrollbar-width: thin; margin: 0; border: 0;
+}
+.pinned-preview .preview-tail > div {
+  grid-template-columns: 50px 1fr; gap: 6px; padding: 6px 8px; line-height: 17px;
+}
+.pinned-preview .preview-tail > div + div { border-top: 1px solid var(--border); }
+.pinned-preview .preview-images { grid-template-columns: 52px 1fr; gap: 3px; padding: 6px 4px; border-top: 1px solid var(--border); }
+.pinned-preview .preview-images > div { min-width: 0; }
+.pinned-preview .preview-images button { flex: 1; }
+.pinned-preview .preview-images > div > button { min-width: 0; height: 56px; }
+.pinned-preview > p, .pinned-preview .preview-retry { margin: 6px; }
+.pinned-preview > p:is(.preview-activity, .preview-question) { flex: none; margin: 4px; font-weight: 550; }
+.pinned-preview .preview-retry { color: var(--accent-strong); font-size: 13px; min-height: 32px; }
+@media (max-height: 610px) {
+  .pinned-preview .preview-images { display: none; }
+}
+@media (any-pointer: coarse) {
+  .pinned-preview header .icon-btn { width: 44px; height: 44px; }
+  .pinned-preview .preview-images > div { gap: 2px; }
+}
+@media (max-height: 410px) {
+  .pinned-preview > :not(header) { display: none; }
+}

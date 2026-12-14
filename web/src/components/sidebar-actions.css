@@ -24,3 +24,11 @@
 .sheet-backdrop[data-anchored] .thread-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sheet-backdrop[data-anchored] .sheet .item { min-height: 38px; gap: 7px; padding: 6px 8px; font-size: 13.5px; }
 @keyframes sidebar-open { from { opacity: 0; transform: translateX(-4px) scale(.98); } }
+@media (any-pointer: coarse) {
+  .sidebar-entry .sidebar-more { visibility: visible; width: 44px; height: 46px; padding-top: 16px; }
+  .sidebar-entry .sidebar-row { padding-right: 44px; }
+  .sidebar-entry .sidebar-row .sidebar-line time {
+    position: absolute; right: 4px; top: 4px; width: 36px; text-align: center;
+    visibility: visible; font-size: 11px; pointer-events: none;
+  }
+}

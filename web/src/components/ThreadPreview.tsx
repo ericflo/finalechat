@@ -6,6 +6,7 @@ import { replySource, threadSummary, threadTitle } from "../lib/inbox";
 import { messageExcerpt } from "../lib/messageExcerpt";
 import { useStore } from "../lib/store";
 import { compactTime, sameDay, shortTime, serverNow } from "../lib/time";
+import { useLiveActivity } from "../lib/activity";
 import { useRecentMessages } from "../lib/useRecentMessages";
 import type { Attachment, Thread } from "../lib/types";
 import { ImageViewer } from "./Attachments";
@@ -259,18 +260,18 @@ function PreviewImages({ items, onOpen, target }: { items: Attachment[]; onOpen?
   );
 }
 
-export function PreviewContent({ thread, delay = 0, onOpen, target }: {
-  thread: Thread; delay?: number; onOpen?: OpenImage; target?: Target;
+export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevision }: {
+  thread: Thread; delay?: number; pinnedRevision?: number; onOpen?: OpenImage; target?: Target;
 }) {
   const question = useStore(s => s.pending.find(q => q.thread_id === thread.id));
-  const { messages, state } = useRecentMessages(thread.id, { delay });
+  const { messages, state, retry } = useRecentMessages(thread.id, { delay, revision: pinnedRevision });
   const images = useMemo(() => messages.flatMap(m => m.attachments?.filter(a => a.kind === "image") ?? []), [messages]);
   const summary = threadSummary(thread);
   const now = serverNow();
-  const activity = thread.activity && Date.parse(thread.activity.expires_at) > now ? thread.activity.text : "";
+  const activity = useLiveActivity(thread.activity)?.text;
   return (
     <>
-      {summary && <p className="preview-summary" dir="auto">{summary}</p>}
+      {summary && pinnedRevision === undefined && <p className="preview-summary" dir="auto">{summary}</p>}
       <div className="preview-tail">
         {messages.map((m, index) => (
           <div key={m.id} style={{ order: -index }} data-sender={m.sender}>
@@ -284,8 +285,10 @@ export function PreviewContent({ thread, delay = 0, onOpen, target }: {
           </div>
         ))}
       </div>
-      {!messages.length && <p>{state === "loading" ? thread.preview || "Loading messages…" :
-        state === "failed" ? "Couldn’t load messages." : "No messages yet"}</p>}
+      {state === "failed" && pinnedRevision !== undefined
+        ? <button className="preview-retry" type="button" onClick={retry}>Couldn’t refresh. Retry</button>
+        : !messages.length && <p>{state === "loading" ? thread.preview || "Loading messages…" :
+          state === "failed" ? "Couldn’t load messages." : "No messages yet"}</p>}
       {!!images.length && <PreviewImages items={images} onOpen={onOpen} target={target} />}
       {(question || activity) && <p className={question ? "preview-question" : "preview-activity"} dir="auto">{question?.prompt || activity}</p>}
     </>
