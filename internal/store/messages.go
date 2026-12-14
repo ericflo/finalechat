@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -121,15 +122,31 @@ func (retry RelayRetry) Allowed(thread *Thread) bool {
 // MaxBodyBytes bounds a message body.
 const MaxBodyBytes = 256 * 1024
 
-// Preview renders the inbox preview of a body.
+var (
+	previewBlock = regexp.MustCompile(`(?m)^[ \t]*(?:#{1,6}|>)[ \t]+`)
+	previewMarks = strings.NewReplacer("**", "", "__", "", "`", "")
+	replySource  = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+	quotePrefix  = regexp.MustCompile(`^> [^\n]+(?:\n\n|$)`)
+)
+
+// Preview renders a Markdown excerpt. Only strip block markers at the
+// beginning of a line: comparisons, arrows and names like C# are content.
 func Preview(body string) string {
-	body = strings.TrimSpace(body)
-	// Collapse whitespace and strip the most common markdown decorations.
-	replacer := strings.NewReplacer("\r", " ", "\n", " ", "\t", " ", "**", "", "__", "", "`", "", "# ", "", "## ", "", "### ", "", "> ", "")
-	body = replacer.Replace(body)
-	for strings.Contains(body, "  ") {
-		body = strings.ReplaceAll(body, "  ", " ")
+	return compactPreview(previewMarks.Replace(previewBlock.ReplaceAllString(body, "")))
+}
+
+func compactPreview(body string) string {
+	var b strings.Builder
+	for word := range strings.FieldsSeq(body) {
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(word)
+		if b.Len() > 160*utf8.UTFMax {
+			break
+		}
 	}
+	body = b.String()
 	if utf8.RuneCountInString(body) > 160 {
 		runes := []rune(body)
 		body = strings.TrimSpace(string(runes[:157])) + "…"
@@ -227,7 +244,7 @@ func createMessageTx(ctx context.Context, tx pgx.Tx, userID, threadID uuid.UUID,
 	// status goes with it unless the post carries the next one; the user's
 	// reply leaves it alone.
 	var activity string
-	args := []any{threadID, userID, msg.CreatedAt, previewFor(in.Body, len(in.AttachmentIDs)), in.Sender, in.Origin}
+	args := []any{threadID, userID, msg.CreatedAt, previewFor(msg, len(in.AttachmentIDs)), in.Sender, in.Origin}
 	switch {
 	case in.Activity != nil:
 		args = append(args, in.Activity.Text, in.Activity.Kind, in.Activity.TTL, in.Activity.Seq)
@@ -249,9 +266,33 @@ func createMessageTx(ctx context.Context, tx pgx.Tx, userID, threadID uuid.UUID,
 	return msg, thread, true, nil
 }
 
+// Match linkedQuote in the web client. A hand-written blockquote
+// or mirrored terminal prompt is part of the message, not a reply.
+func (m *Message) previewBody(hasFiles bool) string {
+	if m.Sender != SenderUser || m.Origin != OriginSession || m.Format != "markdown" {
+		return m.Body
+	}
+	id, _ := m.Meta["finalechat.reply_to"].(string)
+	if !replySource.MatchString(id) || id == m.ID.String() {
+		return m.Body
+	}
+	prefix := quotePrefix.FindString(m.Body)
+	reply := strings.TrimSpace(m.Body[len(prefix):])
+	if reply == "" && !hasFiles {
+		return m.Body
+	}
+	return reply
+}
+
 // previewFor renders the inbox preview, noting attachments when present.
-func previewFor(body string, attachments int) string {
-	p := Preview(body)
+func previewFor(m *Message, attachments int) string {
+	body := m.previewBody(attachments > 0)
+	var p string
+	if m.Format == "text" {
+		p = compactPreview(body)
+	} else {
+		p = Preview(body)
+	}
 	if attachments == 0 {
 		return p
 	}
@@ -325,23 +366,28 @@ func (s *Store) DeleteMessage(ctx context.Context, userID, id uuid.UUID) (msg *M
 			return err
 		}
 		// The preview follows the newest remaining message or question.
-		var text, sender, origin string
+		var latest Message
+		var meta []byte
 		var attachmentCount int
-		err = tx.QueryRow(ctx, `SELECT text, sender, origin, n FROM (
-				SELECT m.body AS text, m.sender, m.origin, m.created_at, (SELECT count(*) FROM attachments a WHERE a.message_id = m.id)::int AS n
-					FROM messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL
+		err = tx.QueryRow(ctx, `SELECT id, body, sender, origin, format, meta, n FROM (
+				(SELECT m.id, m.body, m.sender, m.origin, m.format, m.meta, m.created_at,
+					(SELECT count(*) FROM attachments a WHERE a.message_id = m.id)::int AS n
+				 FROM messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at DESC, m.id DESC LIMIT 1)
 				UNION ALL
-				SELECT q.prompt, 'question', '', q.created_at, 0 FROM questions q WHERE q.thread_id = $1
-			) latest ORDER BY created_at DESC LIMIT 1`, msg.ThreadID).Scan(&text, &sender, &origin, &attachmentCount)
+				(SELECT q.id, q.prompt, 'question', '', 'markdown', '{}'::jsonb, q.created_at, 0
+				 FROM questions q WHERE q.thread_id = $1 ORDER BY q.created_at DESC, q.id DESC LIMIT 1)
+			) latest ORDER BY created_at DESC, id DESC LIMIT 1`, msg.ThreadID).
+			Scan(&latest.ID, &latest.Body, &latest.Sender, &latest.Origin, &latest.Format, &meta, &attachmentCount)
 		if err != nil && err != pgx.ErrNoRows {
 			return err
 		}
 		preview := ""
 		if err == nil {
-			preview = previewFor(text, attachmentCount)
+			scanJSON(meta, &latest.Meta)
+			preview = previewFor(&latest, attachmentCount)
 		}
 		thread, err = scanThread(tx.QueryRow(ctx, `UPDATE threads t SET preview = $3, preview_sender = $4, preview_origin = $5, updated_at = now()
-			WHERE t.id = $1 AND t.user_id = $2 RETURNING `+threadColumns, msg.ThreadID, userID, preview, sender, origin))
+			WHERE t.id = $1 AND t.user_id = $2 RETURNING `+threadColumns, msg.ThreadID, userID, preview, latest.Sender, latest.Origin))
 		return err
 	})
 	if err != nil {

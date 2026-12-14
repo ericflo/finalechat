@@ -161,6 +161,24 @@ try {
     await panel.locator('mark.quoted-passage').first().waitFor();
     assert.equal((await panel.locator('mark.quoted-passage').allTextContents()).join(' ').replace(/\s+/g, ' '), passage);
     await close.click();
+
+    // Only a linked excerpt belongs to the original author. Hand-written
+    // blockquotes stay visible, and a file-only reply shows its filename.
+    recent.push({ ...reply, id: 'file-reply', body: '> ' + quote, created_at: ago(1),
+      attachments: [{ id: 'file2', kind: 'file', filename: 'timings.csv' }] });
+    await page.goto(base + '/');
+    await page.getByRole('button', { name: 'Actions for Search ranking' }).click();
+    await page.getByRole('dialog', { name: 'Thread actions' }).getByRole('button', { name: 'Preview', exact: true }).click();
+    const inline = page.getByRole('region', { name: 'Thread preview' });
+    const read = inline.getByRole('button', { name: 'What about the slowest 5%?', exact: true });
+    await read.waitFor();
+    await inline.getByRole('button', { name: 'timings.csv', exact: true }).waitFor();
+    await inline.getByRole('button', { name: /Can we keep the latency below 50 ms/ }).waitFor();
+    await capture('preview');
+    await read.click();
+    const full = page.getByRole('dialog', { name: 'Read preview' });
+    await full.locator('blockquote').getByText(quote).waitFor();
+    await full.getByText('What about the slowest 5%?').waitFor();
     await page.close();
   }
   assert.deepEqual(errors, []);

@@ -1695,6 +1695,34 @@ func TestRoutesMatchDocs(t *testing.T) {
 	}
 }
 
+func TestQuotedReplyPreview(t *testing.T) {
+	b, a := setup(t)
+	path := "/api/v1/threads/ext:reply-preview"
+	source := strings.Repeat("The last run was faster. ", 9) + "Try again?"
+	first := sub(a.must(201, "POST", path+"/messages", map[string]string{"body": source}), "message")
+	t.Cleanup(func() { b.must(200, "DELETE", path, nil) })
+	reply := "Warn if **p95** > 300 ms."
+	body := "> " + source + "\n\n" + reply
+	result := b.must(201, "POST", path+"/messages", map[string]any{
+		"body": body, "meta": map[string]any{"finalechat.reply_to": first["id"]},
+	})
+	check := func(out map[string]any) {
+		t.Helper()
+		thread := sub(out, "thread")
+		if thread["preview"] != "Warn if p95 > 300 ms." || thread["preview_sender"] != "user" || thread["preview_origin"] != "session" {
+			t.Fatalf("unexpected reply preview: %v", thread)
+		}
+	}
+	check(result)
+	last := sub(a.must(201, "POST", path+"/messages", map[string]string{"body": "later"}), "message")
+	check(a.must(200, "DELETE", "/api/v1/messages/"+str(last, "id"), nil))
+	check(b.must(200, "GET", path, nil))
+	sent := sub(a.must(200, "GET", "/api/v1/messages/"+str(sub(result, "message"), "id"), nil), "message")
+	if sent["body"] != body || sub(sent, "meta")["finalechat.reply_to"] != first["id"] {
+		t.Fatal("the agent must receive the original quote and its source")
+	}
+}
+
 func TestDeleteMessage(t *testing.T) {
 	b, a := setup(t)
 	thread := str(sub(a.must(http.StatusCreated, "POST", "/api/v1/threads", map[string]any{"external_id": "del:1", "title": "delete"}), "thread"), "id")
