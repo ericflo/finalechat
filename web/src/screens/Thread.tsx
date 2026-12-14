@@ -69,6 +69,16 @@ function groupedWith(a: Item | undefined, b: Item | undefined): boolean {
   return Math.abs(new Date(b.at).getTime() - new Date(a.at).getTime()) < 3 * 60 * 1000;
 }
 
+// Only plain updates from the same agent can share a byline. Keep the
+// boundaries for completed turns, files, multipart and important reports.
+function progressAuthor(item: Item): string | undefined {
+  if (item.kind !== "message") return;
+  const m = item.m;
+  if (relayKind(m) !== "report" || !reportMidTurn(m.meta) || reportPart(m.meta) ||
+      m.meta.interrupted || m.importance === "important" || m.attachments?.length) return;
+  return metaText(m.meta.agent) || metaText(m.meta.relay) || undefined;
+}
+
 export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage = null, settingsOpen = false, backTo = "/" }: { id: string; showList: ReactNode; backTo?: "/" | "/saved" | "/search" | "/board"; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
   const thread = useStore((s) => s.threads[id]);
   const messages = useStore((s) => s.messages[id]);
@@ -679,9 +689,11 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
             const next = items[i + 1];
             const showDay = !prev || !sameDay(prev.at, it.at);
             const grouped = !showDay && i !== newIndex && groupedWith(prev, it);
+            const author = grouped && !transcriptAgent && progressAuthor(it);
             const showMeta = i + 1 === newIndex || !groupedWith(it, next);
             return (
               <div key={itemKey(it)} style={{ display: "contents" }}
+                data-continued={author && prev && author === progressAuthor(prev) ? "" : undefined}
                 data-linked={it.kind === "message" && it.m.id === focusedMessage?.id ? "" : undefined}>
                 {showDay && (canJump ? (
                   <button type="button" className="day-divider" data-thread-day={it.at} aria-haspopup="dialog"

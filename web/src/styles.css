@@ -1339,6 +1339,47 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
     .msg .report-card:not(.open, :has(.message-more)) .message-actions { background: transparent; box-shadow: none; }
   }
 }
+/* Consecutive progress updates share an edge and one visible byline.
+   Keep the identity for assistive technology and restore the full header
+   on expansion. The time and actions stay with each individual message. */
+.messages > div:has(+ [data-continued]) > .relay-report .report-card {
+  border-bottom-right-radius: 0; border-bottom-left-radius: 0;
+}
+.messages > [data-continued] > .relay-report {
+  margin-top: -4px;
+  & .report-card { border-top-left-radius: 0; border-top-right-radius: 0; border-top: 0; }
+  & .report-card:not(.open):has(.report-line) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    & .report-content {
+      display: flex; grid-column: 1; grid-row: 1;
+      flex-direction: row; align-items: center; gap: 4px;
+      padding: 5px 5px 5px 10px;
+    }
+    & .report-line { flex: 1; min-width: 0; order: -1; }
+    & .report-head { display: contents; }
+    & .report-head .relay-chevron { color: var(--accent-strong); order: 0; }
+    & :is(.report-title, .report-stats) {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    & .message-footer { grid-column: 2; grid-row: 1; margin-top: 0; align-self: center; }
+  }
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  @container (min-width: 536px) {
+    .messages > [data-continued] .report-card:not(.open):has(.report-line) {
+      & .report-content { min-height: 34px; }
+      & .message-action { width: 28px; }
+      & .msg-meta { margin-inline: 4px; }
+      & .report-line:not(.body) { -webkit-line-clamp: 3; }
+    }
+  }
+  @container (width < 536px) {
+    .messages > [data-continued] .report-card:not(.open):has(.report-line) {
+      grid-template-columns: minmax(0, 1fr);
+      & .message-footer { grid-column: 1; grid-row: 2; }
+    }
+  }
+}
 .report-compare {
   color: var(--accent-strong); font-size: 13px; font-weight: 600; display: inline-flex;
   align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 4px 8px; border-radius: 10px;

@@ -63,13 +63,23 @@ try {
       'Will this work in dark mode too?',
       'Yes. The colors follow your system settings, and you can choose a different accent in Appearance.',
     ];
-    const messages = Array.from({length: 40}, (_, i) => ({
+    // Leave enough history below m33 to test Forward while reading, even
+    // on a tablet when the following progress updates fit in a few rows.
+    const messages = Array.from({length: 52}, (_, i) => ({
       id: 'm'+i, thread_id: id, sender: i % 2 ? 'agent' : 'user', origin: i % 2 ? 'token' : 'session',
       format: 'markdown', body: words[i % words.length], created_at: ago(55-i), meta: {}, attachments: [],
     }));
-    messages[35].meta = { kind: 'relay_report', agent: 'codex', mid_turn: true };
+    const progress = { kind: 'relay_report', agent: 'codex', mid_turn: true };
+    for (const i of [34, 35, 36, 37, 38, 39]) {
+      Object.assign(messages[i], { sender: 'agent', origin: 'token', meta: progress });
+    }
+    messages[34].body = 'I’m checking portrait and landscape.';
     messages[35].body = 'At **820 pixels** the list shows 19 sessions. I moved the latest update next to the [title](/settings).';
-    messages[39].meta = { kind: 'relay_report', agent: 'codex', duration_ms: 128000, tools: 5 };
+    messages[36].meta = { ...progress, agent: 'claude' };
+    messages[36].body = 'The list fits on a smaller tablet too.';
+    messages[37].meta = { kind: 'relay_report', agent: 'codex', duration_ms: 128000, tools: 5 };
+    messages[37].body = 'The tablet pass is complete.';
+    messages[38].body = 'I’ll check the other color themes.';
     messages[39].body = '**Dark mode is ready.**\n\nThe colors follow your system settings.\n\n- Choose a different accent in Appearance.\n- Try the new night theme.';
     let questions = [];
     const requests = [];
@@ -165,6 +175,15 @@ try {
     // Short reports are ordinary selectable text. Links, Reply and
     // Back each retain their own surface, in either conversation layout.
     const report = page.locator('#message-m35');
+    const joined = page.locator('.messages > [data-continued] .relay-report');
+    assert.deepEqual(await joined.evaluateAll(rows => rows.map(el => el.id)),
+      name === 'transcript' ? [] : ['message-m35', 'message-m39']);
+    if (name !== 'transcript') {
+      const first = await page.locator('#message-m34').boundingBox();
+      assert.ok(Math.abs(first.y + first.height - (await report.boundingBox()).y) < 1);
+      assert.ok((await report.locator('.report-title').boundingBox()).width <= 1);
+      if (name !== 'desktop') assert.ok((await report.locator('.message-more').boundingBox()).height >= 44);
+    }
     const prose = report.locator('.body p');
     await prose.evaluate(el => el.scrollIntoView({ block: 'center' }));
     assert.equal(await report.locator('.report-toggle').count(), 0);
@@ -237,6 +256,7 @@ try {
       }
     }
     await row.evaluate(el => el.scrollIntoView({block:'center'}));
+    await page.locator('[data-reading-thread]').waitFor();
     const reading = await page.evaluate(() => scrollY);
     if (name !== 'desktop') {
       // A deliberate short drag springs back, without losing reading position.
