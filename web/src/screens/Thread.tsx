@@ -9,6 +9,7 @@ import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageM
 import { useMarkdownActions } from "../components/MarkdownActions";
 import { FindButton } from "../components/FindButton";
 import { PromptNavigation } from "../components/PromptNavigation";
+import { useReadingWidth } from "../components/useReadingWidth";
 import { ReadingControls } from "../components/ReadingControls";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
@@ -337,37 +338,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
-  // Preferences can change from another tab. Capture the visible row
-  // before the text reflows. At the live end, keep the latest reply visible.
-  useEffect(() => {
-    let frame: number | undefined;
-    let gesture: unknown;
-    let latest: boolean;
-    let place: ReturnType<typeof capturePlace>;
-    const changing = (event: Event) => {
-      const list = listRef.current;
-      if (!list || sheetsOpen || frame !== undefined) return;
-      // Keep one measurement throughout a divider drag. Remeasuring after
-      // each rounded scroll would accumulate subpixel drift in long threads.
-      const drag = event instanceof CustomEvent && event.detail;
-      if (!drag || gesture !== drag) {
-        gesture = drag;
-        latest = atBottomRef.current;
-        place = latest ? null : capturePlace(list);
-      }
-      frame = requestAnimationFrame(() => {
-        frame = undefined;
-        if (sheetsOpen || list !== listRef.current) return;
-        if (latest) scrollToBottom();
-        else if (place) restorePlace(list, place);
-      });
-    };
-    window.addEventListener("finalechat:chat-resize", changing);
-    return () => {
-      window.removeEventListener("finalechat:chat-resize", changing);
-      if (frame !== undefined) cancelAnimationFrame(frame);
-    };
-  }, [scrollToBottom]);
+  useReadingWidth(listRef, !!loaded, atBottomRef, scrollToBottom);
 
   const onScroll = useCallback(() => {
     const el = document.scrollingElement;

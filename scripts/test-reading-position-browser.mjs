@@ -253,6 +253,36 @@ try {
       await divider.press('Enter');
       await settle();
       assert.ok(Math.abs(offset - await position()) < 2, 'resetting the divider also keeps the same message');
+
+      // A real window resize reflows earlier messages before it notifies
+      // the app. Exercise that path with and without the right-hand reader.
+      const resize = async w => {
+        await page.setViewportSize({ width: w, height });
+        await settle();
+        assert.ok(Math.abs(offset - await position()) < 2, 'kept the first visible row at ' + w);
+      };
+      await resize(960);
+      await resize(width);
+      const other = page.locator('[data-preview-thread="b"]');
+      await other.press('Shift+Space');
+      await page.locator('.pinned-preview .preview-read').click();
+      const reader = page.locator('.pinned-reader .result-reader');
+      await reader.getByText(review.preview).waitFor();
+      const draft = page.locator('.composer textarea');
+      await draft.fill('Compare both versions.');
+      for (const w of [1280, 1140, 1440, 1680, width]) {
+        await resize(w);
+        assert.equal(await page.getByRole('dialog').count(), 0, 'no surprise modal on resize');
+        assert.equal(await reader.isVisible(), w >= 1280);
+        assert.ok(await draft.evaluate(el => document.activeElement === el), 'typing keeps focus');
+        if (w === 1440) await capture('beside');
+      }
+      await reader.getByRole('button', { name: 'Close reader' }).click();
+      await other.press('Shift+Space');
+      await settle();
+      assert.equal(await draft.inputValue(), 'Compare both versions.');
+      await draft.fill('');
+      assert.ok(Math.abs(offset - await position()) < 2);
     }
     // The keyboard shortcut works without finding the Back button first.
     // Editor navigation and an open sheet keep their normal behavior.
