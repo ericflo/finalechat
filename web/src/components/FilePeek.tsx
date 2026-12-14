@@ -5,22 +5,22 @@ import type { Attachment } from "../lib/types";
 import { FileName } from "./FileName";
 import "./file-peek.css";
 
-const step = 54;
+export const peekStep = 54;
 const holdMs = 350;
 type Preview = { index: number; start: number; x: number; y: number; width: number; height: number; keyboard?: boolean };
 
 // Skimming past a tile should only cost its thumbnail. Upgrade once the
 // reader pauses, keeping that thumbnail if the display copy is offline.
 function PreviewImage({ file }: { file: Attachment }) {
-  const [src, setSrc] = useState(file.thumb_url ?? file.url);
+  const [src, setSrc] = useState(file.thumb_url);
   useLayoutEffect(() => {
     const full = file.display_url ?? file.url;
-    if (!file.thumb_url || file.thumb_url === full) return;
+    if (file.thumb_url === full) return;
     const timer = setTimeout(() => setSrc(full), 120);
     return () => clearTimeout(timer);
   }, [file]);
-  return <img className="peek-image" alt="" src={src}
-    onError={() => { if (file.thumb_url) setSrc(file.thumb_url); }} />;
+  return src ? <img className="peek-image" alt="" src={src}
+    onError={() => { if (file.thumb_url) setSrc(file.thumb_url); }} /> : null;
 }
 
 export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElement | null>; images: Attachment[] }) {
@@ -63,7 +63,7 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
           if (Math.hypot(dx, move.clientY - e.clientY) > 8) cancel();
           return;
         }
-        const index = Math.max(0, Math.min(images.length - 1, start + Math.round(dx / step)));
+        const index = Math.max(0, Math.min(images.length - 1, start + Math.round(dx / peekStep)));
         setPeek(old => old && old.index !== index ? { ...old, index } : old);
       }, cancel, cancel);
       // A pointer press doesn't always focus the tile (e.g. Safari).
@@ -151,11 +151,20 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
     return () => { controller.abort(); cancel(); };
   }, [gallery, images]);
 
-  const file = peek && images[peek.index];
-  if (!peek || !file) return null;
+  if (!peek) return null;
+  const preview = <ImagePeek images={images} peek={peek} />;
+  // Keep the overlay above the sticky header, outside any message with
+  // clipping or transforms. The files dialog already owns its top layer.
+  return gallery.current?.closest("dialog") ? preview : createPortal(preview, document.body);
+}
+
+export function ImagePeek({ images, peek }: { images: Attachment[]; peek: Preview }) {
+  const file = images[peek.index];
+  if (!file) return null;
+  const step = peekStep;
   const { start, index, x, y, width, height } = peek;
   const first = Math.max(0, start - Math.ceil(x / step));
-  const preview = (
+  return (
     <div className="file-peek" aria-hidden={!peek.keyboard}>
       <div className="peek-frame" style={y > height / 2 ? { bottom: height - y + 42 } : { top: y + 42 }}>
         <PreviewImage key={file.id} file={file} />
@@ -168,13 +177,10 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
       {images.length > 1 && <div className="peek-strip" style={{ top: y, left: x + (first - start - .5) * step }}>
         {images.slice(first, start + 1 + Math.ceil((width - x) / step)).map((item, i) =>
           <span key={item.id} className={i + first === index ? "selected" : ""} style={{ width: step }}>
-            <img src={item.thumb_url ?? item.url} alt="" />
+            {item.thumb_url ? <img src={item.thumb_url} alt="" /> : i + first + 1}
           </span>
         )}
       </div>}
     </div>
   );
-  // Keep the overlay above the sticky header, outside any message with
-  // clipping or transforms. The files dialog already owns its top layer.
-  return gallery.current?.closest("dialog") ? preview : createPortal(preview, document.body);
 }

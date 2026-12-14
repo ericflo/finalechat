@@ -77,7 +77,8 @@ function Keyboard() {
       ["Switch threads outside a text field", "Alt", "↓"],
       ["Resume previous thread", "Alt", "↓", "Enter"],
       ["Preview an inbox or sidebar thread", "Hold Space"],
-      ["Browse while previewing", "↑", "↓"],
+      ["Browse threads in preview", "↑", "↓"],
+      ["Browse images in preview", "←", "→"],
       ["Resize the focused divider", "←", "→"],
       ["Reset the focused divider", "Enter"],
       ["Close a dialog", "Esc"],
@@ -132,7 +133,7 @@ function Keyboard() {
 const tips = [
   { Icon: IconBack, title: "Return to the list", detail: "Swipe right on the background or empty reply box. Pull back before lifting to stay in the conversation." },
   { Icon: IconInbox, title: "Switch threads", detail: "Pull down from Back and release on a thread. Hold Back for the full list." },
-  { Icon: IconInbox, title: "Preview without marking read", detail: "Hold the three dots in the inbox or a thread title in the sidebar. Lift to close." },
+  { Icon: IconInbox, title: "Preview without marking read", detail: "Hold the three dots in the inbox or a thread title in the sidebar. Slide sideways to see images. Lift to close." },
   { Icon: IconCheck, title: "Act on a thread", detail: "Swipe left on an inbox row, then tap to mark it read or unread, star it, or archive it." },
   { Icon: IconChevron, title: "Close a sheet", detail: "Pull down on the handle at the top. Slide back up to keep it open." },
   { Icon: IconSelect, title: "Select several threads", detail: "Hold an inbox row, then tap more rows." },
@@ -140,7 +141,7 @@ const tips = [
   { Icon: IconBookmark, title: "Save a message", detail: "Tap the time and choose Save message. A bookmark appears beside the time." },
   { Icon: IconSend, title: "Choose when to send", detail: "In a live agent chat, hold Send for delivery options." },
   { Icon: IconMaximize, title: "Skim screenshots", detail: "Hold an image in a message or in Files, then slide sideways. Lift to return." },
-  { Icon: IconCompare, title: "Compare screenshots", detail: "Choose two images in Files. Drag either zoomed image to move both. Hold A or B to see one alone." },
+  { Icon: IconCompare, title: "Compare screenshots", detail: "Tap Compare on a report or choose two images in Files. Drag either zoomed image to move both. Hold A or B to see one alone." },
   { Icon: IconMaximize, title: "Inspect a screenshot", detail: "Double-tap to zoom. Choose Read to scroll through tall images. Swipe down to close when zoomed out." },
 ];
 

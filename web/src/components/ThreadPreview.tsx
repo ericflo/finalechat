@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { besideRow } from "../lib/besideRow";
 import { dragOrigin, listenForDrag } from "../lib/drag";
@@ -8,15 +8,20 @@ import { useStore } from "../lib/store";
 import { compactTime, sameDay, shortTime, serverNow } from "../lib/time";
 import { useRecentMessages } from "../lib/useRecentMessages";
 import type { Attachment, Thread } from "../lib/types";
+import { ImageViewer } from "./Attachments";
+import { ImagePeek, peekStep } from "./FilePeek";
 import { IconFile } from "./Icons";
 import "./thread-preview.css";
 
-type Target = { row: HTMLElement; id: string; keyboard: boolean };
+type OpenImage = (items: Attachment[], index: number) => void;
+type Slide = { x: number; y: number; offset: number };
+type Target = { row: HTMLElement; id: string; slide?: Slide; open: OpenImage };
 
 // The link still owns a click, Enter, modified clicks and native drag.
 // After a deliberate hold the preview owns release, even on another row.
 export function ThreadPreview({ list, inbox = false }: { list: RefObject<HTMLDivElement | null>; inbox?: boolean }) {
   const [target, setTarget] = useState<Target>();
+  const [viewing, setViewing] = useState<{ items: Attachment[]; index: number }>();
   useLayoutEffect(() => {
     const root = list.current!;
     const controller = new AbortController();
@@ -35,9 +40,13 @@ export function ThreadPreview({ list, inbox = false }: { list: RefObject<HTMLDiv
       return row && root.contains(row) ? row : null;
     };
     const link = (el: EventTarget | null) => el instanceof HTMLAnchorElement ? find(el) : null;
-    const show = (row: HTMLElement) => {
-      const next = { row, id: row.dataset.previewThread!, keyboard };
-      setTarget(previous => previous?.row === row ? previous : next);
+    const open: OpenImage = (items, index) => {
+      cancel();
+      setViewing({ items, index });
+    };
+    const show = (row: HTMLElement, slide?: Slide) => {
+      const next = { row, id: row.dataset.previewThread!, slide, open };
+      setTarget(previous => previous?.row === row && previous.slide?.offset === slide?.offset ? previous : next);
     };
     root.addEventListener("pointerdown", down => {
       if (!down.isPrimary) return;
@@ -49,21 +58,46 @@ export function ThreadPreview({ list, inbox = false }: { list: RefObject<HTMLDiv
       if (!row) return;
       // In the inbox, holding the rest of the row selects multiple threads.
       if (inbox && (!origin?.closest(".thread-actions") || row.parentElement?.scrollLeft)) return;
+      let current = row;
+      let x = down.clientX;
+      let y = down.clientY;
+      let offset = 0;
       const timer = window.setTimeout(() => {
         if (!root.contains(row)) return cancel();
         held = true;
         if (down.isTrusted) row.setPointerCapture(down.pointerId);
-        show(row);
+        show(row, { x, y, offset });
       }, 420);
       const detach = listenForDrag(down, move => {
         if (!held) {
           if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) > 8) cancel();
           return;
         }
+        // Move between rows until a deliberate horizontal slide locks
+        // the current thread. Slide back to the origin to resume browsing.
+        const dx = move.clientX - x;
+        if (offset || (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(move.clientY - y))) {
+          const step = Math.round(dx / peekStep);
+          if (step === offset) return;
+          offset = step;
+          show(current, { x, y, offset });
+          return;
+        }
         const next = find(document.elementFromPoint(move.clientX, move.clientY));
-        if (next) show(next);
+        if (!next || next === current) return;
+        current = next;
+        x = move.clientX;
+        y = move.clientY;
+        show(current, { x, y, offset });
       }, cancel, cancel);
-      stop = () => { clearTimeout(timer); detach(); };
+      // Before the hold, leave scrolling and the inbox action swipe native.
+      const touch = (e: TouchEvent) => { if (held && e.cancelable) e.preventDefault(); };
+      if (down.pointerType === "touch") root.addEventListener("touchmove", touch, { passive: false });
+      stop = () => {
+        clearTimeout(timer);
+        root.removeEventListener("touchmove", touch);
+        detach();
+      };
     }, options);
     root.addEventListener("contextmenu", e => { if (stop) e.preventDefault(); }, options);
     root.addEventListener("dragstart", e => { if (held) e.preventDefault(); }, options);
@@ -103,10 +137,12 @@ export function ThreadPreview({ list, inbox = false }: { list: RefObject<HTMLDiv
     return () => { controller.abort(); stop?.(); };
   }, [list, inbox]);
 
+  if (viewing) return createPortal(<ImageViewer {...viewing} onClose={() => setViewing(undefined)} />, document.body);
   return target ? createPortal(<Preview key={target.id} target={target} inbox={inbox} />, document.body) : null;
 }
 
-function Preview({ target: { row, id, keyboard }, inbox }: { target: Target; inbox: boolean }) {
+function Preview({ target, inbox }: { target: Target; inbox: boolean }) {
+  const { row, id } = target;
   const panel = useRef<HTMLDivElement>(null);
   const thread = useStore(s => s.threads[id]);
   useLayoutEffect(() => {
@@ -146,13 +182,11 @@ function Preview({ target: { row, id, keyboard }, inbox }: { target: Target; inb
         <strong dir="auto">{threadTitle(thread)}</strong>
         {thread.unread_count > 0 && <span className="unread-count">{thread.unread_count} unread</span>}
       </header>
-      <PreviewContent thread={thread} delay={90} />
-      {keyboard && <footer>↑ ↓ Browse · Enter to open · Release Space to close</footer>}
+      <PreviewContent thread={thread} delay={90} target={target} />
+      {!target.slide && <footer>↑ ↓ Browse · Enter to open · Release Space to close</footer>}
     </div>
   );
 }
-
-type OpenImage = (items: Attachment[], index: number) => void;
 
 // Skimming past a conversation should never fetch original screenshots.
 // Leave a file icon in place for a missing or unavailable thumbnail.
@@ -163,7 +197,41 @@ function PreviewImage({ file }: { file: Attachment }) {
   ) : <IconFile role="img" aria-label={file.filename} />;
 }
 
-function PreviewImages({ items, onOpen }: { items: Attachment[]; onOpen?: OpenImage }) {
+// Moving left from the inbox menu starts at the newest image. Moving
+// right from the sidebar starts at the first, in the same order as Files.
+function HeldImages({ items, target }: { items: Attachment[]; target: Target }) {
+  const { slide, open } = target;
+  const [selected, setSelected] = useState<string>();
+  const last = items.length - 1;
+  const index = items.findIndex(item => item.id === selected);
+  useLayoutEffect(() => {
+    if (slide) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.shiftKey || e.metaKey || e.altKey || e.ctrlKey) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const next = e.key === "ArrowLeft" ? (index < 0 ? last : Math.max(0, index - 1)) : Math.min(last, index + 1);
+        setSelected(items[next]?.id);
+      } else if (e.key === "Enter" && index >= 0) {
+        open(items, index);
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [items, index, last, open, slide]);
+
+  if (slide ? !slide.offset : index < 0) return null;
+  const width = innerWidth, height = innerHeight;
+  const start = slide ? (slide.offset < 0 ? last : 0) : index;
+  const peek = slide ? {
+    start, width, height, y: slide.y, x: slide.x + Math.sign(slide.offset) * peekStep,
+    index: Math.max(0, Math.min(last, start + slide.offset - Math.sign(slide.offset))),
+  } : { index, start, width, height, x: width / 2, y: height - 42, keyboard: true };
+  return createPortal(<ImagePeek images={items} peek={peek} />, document.body);
+}
+
+function PreviewImages({ items, onOpen, target }: { items: Attachment[]; onOpen?: OpenImage; target?: Target }) {
   const start = Math.max(0, items.length - 4);
   const count = <b>{items.length === 1 ? "1 image" : items.length + " images"}</b>;
   return (
@@ -171,7 +239,11 @@ function PreviewImages({ items, onOpen }: { items: Attachment[]; onOpen?: OpenIm
       {start && onOpen ? (
         <button type="button" className="preview-all" aria-haspopup="dialog" aria-label={`View all ${items.length} images`}
           onClick={() => onOpen(items, 0)}>{count}<span>View all</span></button>
+      ) : target ? (
+        <span className="preview-all">{count}<span>{!target.slide ? "← → View" :
+          target.slide.x > innerWidth / 2 ? "← Slide" : "Slide →"}</span></span>
       ) : count}
+      {target && <HeldImages items={items} target={target} />}
       <div>
         {items.slice(start).map((file, i) => {
           const ratio = (file.thumb_width || file.width || 1) / (file.thumb_height || file.height || 1);
@@ -187,10 +259,12 @@ function PreviewImages({ items, onOpen }: { items: Attachment[]; onOpen?: OpenIm
   );
 }
 
-export function PreviewContent({ thread, delay = 0, onOpen }: { thread: Thread; delay?: number; onOpen?: OpenImage }) {
+export function PreviewContent({ thread, delay = 0, onOpen, target }: {
+  thread: Thread; delay?: number; onOpen?: OpenImage; target?: Target;
+}) {
   const question = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const { messages, state } = useRecentMessages(thread.id, { delay });
-  const images = messages.flatMap(m => m.attachments?.filter(a => a.kind === "image") ?? []);
+  const images = useMemo(() => messages.flatMap(m => m.attachments?.filter(a => a.kind === "image") ?? []), [messages]);
   const summary = threadSummary(thread);
   const now = serverNow();
   const activity = thread.activity && Date.parse(thread.activity.expires_at) > now ? thread.activity.text : "";
@@ -212,7 +286,7 @@ export function PreviewContent({ thread, delay = 0, onOpen }: { thread: Thread; 
       </div>
       {!messages.length && <p>{state === "loading" ? thread.preview || "Loading messages…" :
         state === "failed" ? "Couldn’t load messages." : "No messages yet"}</p>}
-      {!!images.length && <PreviewImages items={images} onOpen={onOpen} />}
+      {!!images.length && <PreviewImages items={images} onOpen={onOpen} target={target} />}
       {(question || activity) && <p className={question ? "preview-question" : "preview-activity"} dir="auto">{question?.prompt || activity}</p>}
     </>
   );

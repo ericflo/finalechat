@@ -176,27 +176,57 @@ try {
     await capture('preview');
     const bounds = await peek.boundingBox();
     assert.ok(bounds.y > frame.y + frame.height && bounds.y + bounds.height < height);
+    const slidePreview = async dx => {
+      const position = { x: point.x + dx, y: point.y };
+      if (held) await held.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [position] });
+      else await page.mouse.move(position.x, position.y);
+    };
+    const overlay = page.locator('.file-peek');
+    const showing = file => overlay.locator('.peek-caption').getByText(file).waitFor();
+    await slidePreview(-54);
+    await showing('After.png');
+    await slidePreview(-108);
+    await showing('Desktop.png');
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.peek-image');
+      return el?.src.endsWith('display=3') && el.complete && el.naturalWidth;
+    });
+    await capture('slide');
+    await slidePreview(0);
+    await overlay.waitFor({ state: 'detached' });
+    assert.ok(await peek.isVisible());
+    await slidePreview(-54);
+    await showing('After.png');
     if (held) {
       await held.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await held.detach();
     } else await page.mouse.up();
     await peek.waitFor({state:'detached'});
+    assert.equal(await overlay.count(), 0);
+    assert.equal(await entry.evaluate(el => el.scrollLeft), 0);
     assert.equal(await sheet.count(), 0);
     assert.equal(subject.unread_count, 5);
     assert.deepEqual(previews, ['first']);
     await link.focus();
     await page.keyboard.down('Space');
     await peek.locator('.preview-tail > div').last().waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await showing('After.png');
+    await page.keyboard.press('ArrowLeft');
+    await showing('Desktop.png');
+    await page.keyboard.press('ArrowRight');
+    await showing('After.png');
     await page.keyboard.press('ArrowDown');
     await peek.locator('.preview-tail').getByText(threads[1].preview).waitFor();
+    assert.equal(await overlay.count(), 0);
     assert.equal(await peek.locator('img').count(), 0, 'moving to a text-only thread clears the strip');
     await page.keyboard.up('Space');
     await peek.waitFor({state:'detached'});
     assert.deepEqual(previews, ['first', 'first', 'two']);
     if (engine === 'chromium' && width < 960) {
       const session = await page.context().newCDPSession(page);
-      const slide = async (dx) => {
-        const point = (offset) => ({ x: frame.x + frame.width - 64 + offset, y: frame.y + 24 });
+      const slide = async (dx, origin = { x: frame.x + frame.width - 64, y: frame.y + 24 }) => {
+        const point = (offset) => ({ x: origin.x + offset, y: origin.y });
         const touch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
         await touch('touchStart', [point(0)]);
         for (let i = 1; i <= 10; i++) await touch('touchMove', [point(dx * i / 10)]);
@@ -206,7 +236,8 @@ try {
       };
       await slide(-58);
       assert.equal(await entry.evaluate(el => el.scrollLeft), 0, 'a short drag cancels');
-      await slide(-170);
+      // A quick swipe from the same dots still exposes the row actions.
+      await slide(-170, name === 'phone' ? point : undefined);
       await revealed();
       await capture('swipe');
       assert.equal(await quick.getByRole('button').count(), 3);
@@ -236,6 +267,8 @@ try {
     assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     await capture('actions');
     assert.equal(previews.length, 3, 'opening actions alone never requests messages');
+    assert.ok(!imageRequests.some(([kind]) => kind === 'original'));
+    imageRequests.length = 0;
     await action('Preview').click();
     const inline = sheet.getByRole('region', { name: 'Thread preview' });
     await inline.locator('.preview-tail').getByText(subject.preview).waitFor();
@@ -481,12 +514,33 @@ try {
       await page.evaluate(() => scrollTo(0, 480));
       const top = await page.evaluate(() => scrollY);
       const first = await current.boundingBox();
+      await target.focus();
+      await page.keyboard.down('Space');
+      await checkImages(peek);
+      await page.keyboard.press('ArrowRight');
+      await showing('Before.png');
+      await page.keyboard.press('ArrowRight');
+      await showing('Phone.png');
+      await capture('sidebar-skim');
+      await page.keyboard.press('Enter');
+      await viewer.locator('.viewer-title').getByText('Phone.png').waitFor();
+      await page.keyboard.up('Space');
+      await page.keyboard.press('Escape');
+      await viewer.waitFor({ state: 'detached' });
+      assert.ok(await target.evaluate(el => document.activeElement === el));
+      assert.equal(await draft.inputValue(), 'Can we keep the search open?');
+      assert.equal(await page.evaluate(() => scrollY), top);
       if (name === 'desktop') {
         await target.hover();
         await capture('sidebar-hover');
         await page.mouse.down();
         await checkImages(peek);
         await capture('sidebar-preview');
+        const rect = await target.boundingBox();
+        await page.mouse.move(rect.x + rect.width / 2 + 54, rect.y + rect.height / 2);
+        await showing('Before.png');
+        await page.mouse.move(rect.x + rect.width / 2 + 108, first.y + first.height / 2);
+        await showing('Phone.png');
         await page.mouse.up();
         await peek.waitFor({ state: 'detached' });
         await button('Actions for Release checks').click();
