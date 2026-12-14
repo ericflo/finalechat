@@ -61,6 +61,13 @@ export function listenForDrag(
   window.addEventListener("pointerdown", cancel, { ...options, capture: true });
   window.addEventListener("blur", cancel, options);
   window.addEventListener("resize", cancel, options);
-  if (!allowScroll) window.addEventListener("scroll", cancel, options);
+  if (!allowScroll) {
+    // An earlier scrollIntoView can deliver its scroll event after the
+    // next touch starts. Only motion since pointerdown cancels this drag.
+    const { scrollX, scrollY } = window;
+    window.addEventListener("scroll", () => {
+      if (window.scrollX !== scrollX || window.scrollY !== scrollY) cancel();
+    }, options);
+  }
   return stop;
 }

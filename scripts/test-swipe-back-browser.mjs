@@ -67,6 +67,8 @@ try {
       id: 'm'+i, thread_id: id, sender: i % 2 ? 'agent' : 'user', origin: i % 2 ? 'token' : 'session',
       format: 'markdown', body: words[i % words.length], created_at: ago(55-i), meta: {}, attachments: [],
     }));
+    messages[35].meta = { kind: 'relay_report', agent: 'codex', mid_turn: true };
+    messages[35].body = 'At **820 pixels** the list shows 19 sessions. I moved the latest update next to the [title](/settings).';
     let questions = [];
     const requests = [];
     await page.route('**/*', route => {
@@ -158,15 +160,48 @@ try {
       await row.evaluate(el => el.scrollIntoView({block:'center'}));
       await page.waitForTimeout(150);
     }
+    // Short reports are ordinary selectable text. Links, Reply and
+    // Back each retain their own surface, in either conversation layout.
+    const report = page.locator('#message-m35');
+    const prose = report.locator('.body p');
+    await prose.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    assert.equal(await report.locator('.report-toggle').count(), 0);
+    assert.equal(await prose.getByRole('link').getAttribute('href'), '/settings');
+    assert.equal(await prose.locator('strong').textContent(), '820 pixels');
+    assert.ok(await prose.evaluate(el => el.clientHeight <= el.parentElement.clientHeight + 1));
+    await capture('brief');
+    if (name !== 'desktop') {
+      const rect = await prose.boundingBox();
+      const start = Math.round(rect.x + 54), at = Math.round(rect.y + 12);
+      await drag(84, start, at, prose);
+      await page.locator('.swipe-reply.ready').waitFor();
+      assert.ok(await preview.isHidden());
+      await send('pointerup', start + 84, at, prose);
+      assert.equal(await page.locator('#quoted-text').innerText(), await prose.innerText());
+      await page.getByRole('button', { name: 'Remove quote' }).click();
+      await field.blur();
+    }
+    await row.evaluate(el => el.scrollIntoView({block:'center'}));
     const reading = await page.evaluate(() => scrollY);
     if (name !== 'desktop') {
       // A deliberate short drag springs back, without losing reading position.
       await drag(68);
+      // WebKit and Firefox can dispatch the preceding scrollIntoView's
+      // event after touch-down. The document has not actually moved.
+      await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
       await preview.waitFor();
       await page.waitForTimeout(140);
       await send('pointerup', x+68);
       await preview.waitFor({state:'hidden'});
       assert.equal(await page.evaluate(() => scrollY), reading);
+      await pointer('pointerdown', x);
+      await pointer('pointermove', x+40);
+      await preview.waitFor();
+      await page.evaluate(() => scrollBy(0, -20));
+      await preview.waitFor({state:'hidden'});
+      await pointer('pointerup', x+dist);
+      assert.equal(page.url(), base+'/t/16');
+      await page.evaluate(y => scrollTo(0, y), reading);
       for (const action of ['edge', 'vertical', 'selection', 'pinch', 'cancel']) {
         if (action === 'selection') await row.evaluate(el => window.getSelection().selectAllChildren(el));
         await pointer('pointerdown', action === 'edge' ? width-6 : x);

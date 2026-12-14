@@ -26,7 +26,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { ThreadLoading, ThreadRecovery, ThreadRefresh } from "../components/ThreadLoading";
 import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
-import { reportMidTurn, reportPart, reportPreview, reportText } from "../lib/reports";
+import { isBriefReport, reportMidTurn, reportPart, reportPreview, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { focusVisibleMessage, moveMessageAction } from "../lib/messageNavigation";
 import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
@@ -929,20 +929,21 @@ function reportStats(meta: Record<string, unknown>): string {
   return parts.join(" · ");
 }
 
-/** The relayed agent's own final message for one turn, verbatim: folded to
- * a line until tapped, and quotable into the composer with Reply. */
+/** Keep short reports readable and selectable. Only longer or structured
+ * reports need a separate preview and expansion control. */
 function RelayReportBubble({ m, transcriptAgent, grouped, showMeta, inspectThread, onReply, onOpen, searchHit }: BubbleProps) {
-  const [open, setOpen] = useState(false);
-  useLayoutEffect(() => { if (searchHit) setOpen(true); }, [searchHit]);
   const ref = useRef<HTMLDivElement>(null);
-  // A report too long for one post comes as several; each card says which
-  // part it is, so the body's own closing marker is not shown again.
   const part = reportPart(m.meta);
   const text = reportText(m.body, part);
-  const html = useMemo(() => (open ? renderMarkdown(text) : ""), [open, text]);
+  const whole = !part;
+  const brief = useMemo(() => whole && isBriefReport(text), [text, whole]);
+  const [expanded, setOpen] = useState(false);
+  const open = expanded && !brief;
+  useLayoutEffect(() => { if (searchHit && !brief) setOpen(true); }, [searchHit, brief]);
+  const html = useMemo(() => (open || brief ? renderMarkdown(text) : ""), [open, brief, text]);
   const who = agentName(metaText(m.meta.agent) || metaText(m.meta.relay));
   const stats = reportStats(m.meta);
-  const { lead, preview } = useMemo(() => reportPreview(text), [text]);
+  const { lead, preview } = useMemo(() => brief ? { lead: text, preview: "" } : reportPreview(text), [brief, text]);
   const toggle = useRef<HTMLButtonElement>(null);
   const change = (expanded: boolean) => {
     // Only manual changes move the viewport. Search owns its own position.
@@ -951,19 +952,29 @@ function RelayReportBubble({ m, transcriptAgent, grouped, showMeta, inspectThrea
     ref.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
   };
   const important = m.importance === "important";
+  const header = (
+    <span className="report-head">
+      {important && <span className="important-chip"><IconBolt aria-hidden /><span>Important</span></span>}
+      <span className="report-title">{who}<span>&rsquo;s report</span></span>
+      {part && <span className="report-part">part {part.part} of {part.parts}</span>}
+      {stats && <span title={stats} className={`report-stats${m.meta.interrupted === true ? " interrupted" : ""}`}>{stats}</span>}
+      {!brief && <IconChevron className="relay-chevron" aria-hidden="true" />}
+    </span>
+  );
   return (
     <div ref={ref} id={`message-${m.id}`} className={`msg agent relay-report ${important ? "important" : ""} ${grouped ? "grouped" : ""}`}>
       <div className={`report-card ${open ? "open" : ""}`}>
-        <button ref={toggle} type="button" className="report-toggle" aria-expanded={open} onClick={() => change(!open)}>
-          <span className="report-head">
-            {important && <span className="important-chip"><IconBolt aria-hidden /><span>Important</span></span>}
-            <span className="report-title">{who}<span>&rsquo;s report</span></span>
-            {part && <span className="report-part">part {part.part} of {part.parts}</span>}
-            {stats && <span title={stats} className={`report-stats${m.meta.interrupted === true ? " interrupted" : ""}`}>{stats}</span>}
-            <IconChevron className="relay-chevron" aria-hidden="true" />
-          </span>
-          {!open && preview && <span dir="auto" className="report-line">{preview}</span>}
-        </button>
+        {brief ? (
+          <div className="report-content">
+            {header}
+            <div className="report-line md body" dangerouslySetInnerHTML={{ __html: html }} />
+          </div>
+        ) : (
+          <button ref={toggle} type="button" className="report-content report-toggle" aria-expanded={open} onClick={() => change(!open)}>
+            {header}
+            {!open && preview && <span dir="auto" className="report-line">{preview}</span>}
+          </button>
+        )}
         <MessageFooter m={m} author={transcriptAgent && who} showMeta={showMeta} inspectThread={inspectThread}
           copy={{ text, label: part ? `Copy part ${part.part} of ${part.parts}` : "Copy report" }}
           reply={onReply && lead ? { onReply, fallback: lead, label: `Reply to ${who}'s report` } : undefined} />

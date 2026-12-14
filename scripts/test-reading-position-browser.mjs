@@ -64,6 +64,7 @@ try {
     ].forEach((body, i) => { messages[77+i].body = body; });
     messages[79].body = '> Try short queries.\n\nWhat happens with short queries?';
     messages[81].origin = 'token';
+    if (name === 'tablet') messages[80].body += '\n\nThe cache is rebuilt when you reopen the app.';
     if (name === 'desktop') {
       messages[50].body = 'Search the archive and narrow the results by project, author or thread status. '.repeat(10);
     }
@@ -346,7 +347,11 @@ try {
     await page.keyboard.press('Enter');
     const report = page.locator('#message-m80:focus');
     await report.waitFor();
-    await report.locator('.report-body').waitFor();
+    // The index expands a longer report, and takes us straight to a
+    // complete short one without toggling or duplicating the paragraph.
+    if (name === 'tablet') await report.locator('.report-body').getByText('The cache is rebuilt').waitFor();
+    else assert.equal(await report.locator('.report-toggle').count(), 0);
+    assert.equal(await report.locator('.body strong').innerText(), '30 ms');
     assert.ok(Math.abs(12 - await position(report)) < 2);
     await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
     await picker();

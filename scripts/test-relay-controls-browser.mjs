@@ -330,7 +330,13 @@ try {
       await first.getByRole('button', { name: 'Copy report' }).click();
       assert.equal(await page.evaluate(() => window.copied), january);
       await first.getByRole('button', { name: /^Reply to/ }).click();
-      assert.equal(await page.locator('#quoted-text').innerText(), january);
+      // Copy preserves the Markdown. Reply quotes the visible passage, so
+      // opening its source can highlight across the link and surrounding text.
+      assert.equal(await page.locator('#quoted-text').innerText(), 'Exported January. Moving on to February.');
+      await page.getByRole('button', { name: /^View original message/ }).click();
+      const source = page.getByRole('dialog', { name: 'Original message' });
+      assert.equal(await source.locator('a:has(.quoted-passage)').getAttribute('href'), 'https://example.org/exports/January.pdf');
+      await source.getByRole('button', { name: 'Close' }).click();
       await page.getByRole('button', { name: 'Remove quote' }).click();
     }
     assert.match(await reports.nth(1).locator('.report-line').innerText(), /totals match the ledger/);

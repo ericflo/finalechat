@@ -34,6 +34,13 @@ export function reportText(body: string, p: ReportPart | null): string {
   return trimmed.slice(0, cut).replace(/\s+$/, "");
 }
 
+// A single short paragraph can be read and quoted in place. Keep block
+// content and embedded resources behind the normal expansion control.
+export function isBriefReport(text: string) {
+  if (!text || text.length > 120 || /[\r\n<]|!\[/.test(text.trimEnd())) return false;
+  return Lexer.lex(text)[0]?.type === "paragraph";
+}
+
 // Fold Markdown links down to their labels. Use the same parser as the
 // expanded report so parentheses in URLs and literal examples in code
 // don't eat the words that follow. This stays plain text, never HTML.

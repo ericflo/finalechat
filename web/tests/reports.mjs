@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { reportMidTurn, reportPart, reportPreview, reportText } = await import("../src/lib/reports.ts");
+const { isBriefReport, reportMidTurn, reportPart, reportPreview, reportText } = await import("../src/lib/reports.ts");
 
 describe("a report part", () => {
   it("is read from meta part and parts", () => {
@@ -63,6 +63,14 @@ describe("words an agent wrote while it was still working", () => {
 });
 
 describe("report previews", () => {
+  it("shows short prose and links in place, keeping resources and structured content folded", () => {
+    assert.ok(isBriefReport("**Done**. [Preview](/results) took 85 ms.\n"));
+    assert.ok(isBriefReport("A".repeat(120)));
+    for (const text of ["", " ", "A".repeat(121), "Part one\nPart two", "# Heading", "> Quote",
+      "    code", "- First", "![Graph](plot.png)", '<img src="/plot.png">']) {
+      assert.equal(isBriefReport(text), false, text);
+    }
+  });
   it("fits a follow-up fact without changing the quote", () => {
     assert.deepEqual(reportPreview("**Shipped.**\n\nAll 42 tests pass.\n\nDetails"), {
       lead: "Shipped.", preview: "Shipped. All 42 tests pass.",
