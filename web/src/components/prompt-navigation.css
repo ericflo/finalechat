@@ -33,12 +33,22 @@
 .prompt-preview strong { color: var(--accent-strong); }
 .prompt-preview header svg { color: var(--amber-text); fill: currentColor; width: 13px; height: 13px; align-self: center; }
 .prompt-preview header span { margin-left: auto; font-variant-numeric: tabular-nums; }
-.prompt-preview p {
+.prompt-preview p, .prompt-preview button span {
   overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
   overflow-wrap: anywhere; font-weight: 550; margin: 0;
 }
-.prompt-preview p + p {
-  -webkit-line-clamp: 3; font-weight: 400; margin-top: 6px; color: var(--text-2);
+.prompt-preview p + p { margin-top: 6px; }
+.prompt-preview p + p, .prompt-preview button + button span {
+  font-weight: 400; color: var(--text-2);
   border-inline-start: 2px solid var(--border-strong); padding-inline-start: 9px;
 }
-.prompt-preview p bdi { font-size: 12px; font-weight: 650; color: var(--text); margin-inline-end: 6px; }
+.prompt-preview bdi { font-size: 12px; font-weight: 650; color: var(--text); margin-inline-end: 6px; }
+.prompt-navigation .prompt-preview { pointer-events: auto; padding: 10px 6px 6px; }
+.prompt-navigation .prompt-preview header { margin: 0 7px 2px; }
+.prompt-preview button {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 4px;
+  padding: 6px 7px; border-radius: 9px; align-items: center; text-align: start;
+}
+.prompt-preview button svg { color: var(--text-3); width: 16px; height: 16px; }
+.prompt-preview button:hover { background: var(--accent-soft); }
+.prompt-preview button:hover svg { color: var(--accent-strong); }

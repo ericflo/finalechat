@@ -87,6 +87,7 @@ function Keyboard() {
     ] },
     { title: "In a conversation", Icon: IconReply, rows: [
       ["Focus visible message actions outside a text field", "Alt", "↑"],
+      ["Jump to the reply from a timeline marker", "Shift", "Enter"],
       ["Previous or next message", "↑", "↓"],
       ["Move between message actions", "←", "→"],
       ["First or last loaded message", "Home / End"],
