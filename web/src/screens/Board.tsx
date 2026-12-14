@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Link, Sheet, Spinner } from "../components/Common";
-import { IconActivity, IconAttach, IconCheck, IconChevron, IconClose, IconRefresh, IconSelect, IconSearch } from "../components/Icons";
+import { IconActivity, IconAttach, IconBook, IconCheck, IconChevron, IconClose, IconRefresh, IconSelect, IconSearch } from "../components/Icons";
+import { PreviewReader } from "../components/ThreadPreview";
+import { messageExcerpt } from "../lib/messageExcerpt";
 import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
 import { relayAgent, threadRelay } from "../components/Relay";
@@ -248,7 +250,7 @@ function WatchRow({ thread: t, revision, now, expanded, fresh, toggle }: {
         <div id={"watch-" + t.id} className="watch-preview">
           {pending && <QuestionCard key={pending.id} q={pending} />}
           {!pending && summary && summary !== update && <p dir="auto">{summary}</p>}
-          <RecentMessages thread={t.id} path={path} now={now} revision={revision} />
+          <RecentMessages thread={t} path={path} now={now} revision={revision} />
         </div>
       )}
     </article>
@@ -258,12 +260,16 @@ function WatchRow({ thread: t, revision, now, expanded, fresh, toggle }: {
 // The folded list runs entirely on inbox updates. A preview owns a single
 // small request and live subscription, released as soon as it closes.
 function RecentMessages({ thread, path, now, revision }: {
-  thread: string; path: string; now: number; revision: number;
+  thread: Thread; path: string; now: number; revision: number;
 }) {
-  const { messages, state, retry } = useRecentMessages(thread, { revision });
+  const { messages, state, retry } = useRecentMessages(thread.id, { revision });
+  const [reading, read] = useState<{ id: string; initial: Message[] }>();
   return (
     <div className="board-lines">
-      {messages.map(m => <MessageLine key={m.id} m={m} path={path} now={now} />)}
+      {messages.map(m => <MessageLine key={m.id} m={m} path={path} now={now}
+        open={() => read({ id: m.id, initial: messages })} />)}
+      {reading && <PreviewReader thread={thread} initial={reading.initial} live={messages} id={reading.id}
+        source="board" select={id => read({ ...reading, id })} close={() => read(undefined)} />}
       {!messages.length && state === "loading" && <span role="status"><Spinner /></span>}
       {!messages.length && state === "ready" && <p>No messages yet</p>}
       {state === "failed" && <button type="button" className="board-retry" onClick={retry}>
@@ -273,17 +279,30 @@ function RecentMessages({ thread, path, now, revision }: {
   );
 }
 
-function MessageLine({ m, path, now }: { m: Message; path: string; now: number }) {
+function MessageLine({ m, path, now, open }: { m: Message; path: string; now: number; open: () => void }) {
   const who = m.sender === "user" ? replySource(m.origin) : m.sender === "system" ? "System" : "Agent";
   const files = m.attachments ?? [];
-  const body = stripANSI(m.body.length > 600 ? m.body.slice(0, 600) + "…" : m.body).replace(/^(?:#{1,6}\s+|\*\*)|\*\*/g, "").trim();
+  const body = useMemo(() => messageExcerpt(m), [m]);
+  const time = sameDay(m.created_at, new Date(now).toISOString()) ? shortTime(m.created_at) : compactTime(m.created_at, now);
+  const detail = files.length > 0 || body !== m.body || body.includes("\n") || body.length > 56;
   return (
-    <Link className="board-line" href={path + "&m=" + encodeURIComponent(m.id)} data-sender={m.sender}>
-      <time title={fullDateTime(m.created_at)}>{sameDay(m.created_at, new Date(now).toISOString()) ? shortTime(m.created_at) : compactTime(m.created_at, now)}</time>
-      <span><strong>{who}</strong> <bdi>{body}</bdi>
-        {files.length > 0 && <small><IconAttach aria-hidden /> {files.length > 1 ? files.length + " files" : files[0]?.filename}</small>}
-      </span>
-    </Link>
+    <div className="watch-message">
+      <Link className="board-line" href={path + "&m=" + encodeURIComponent(m.id)} data-sender={m.sender}
+        aria-keyshortcuts="Space" onKeyDown={(e: React.KeyboardEvent<HTMLAnchorElement>) => {
+          if (e.key !== " " || e.shiftKey || e.metaKey || e.altKey || e.ctrlKey) return;
+          e.preventDefault();
+          if (!e.repeat) open();
+        }}>
+        <time title={fullDateTime(m.created_at)}>{time}</time>
+        <span><strong>{who}</strong> <bdi>{body}</bdi>
+          {files.length > 0 && <small><IconAttach aria-hidden /> {files.length > 1 ? files.length + " files" : m.body.trim() ? files[0]?.filename : null}</small>}
+        </span>
+      </Link>
+      {detail && <button type="button" className="watch-read" aria-haspopup="dialog" title="Read full message without marking read"
+        aria-label={`Read full message from ${who} at ${time}`} onClick={open}>
+        <IconBook aria-hidden />
+      </button>}
+    </div>
   );
 }
 

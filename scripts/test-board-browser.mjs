@@ -159,7 +159,9 @@ try {
     assert.ok(complete >= (name === 'phone' ? 12 : 16));
     await button('Preview Search ranking').click();
     await search.locator('.spinner').waitFor();
-    const update = { ...messages[1][4], id: 'fresh', created_at: ago(0), body: 'Title matches now come first.' };
+    const report = 'Title matches now come first.\n\n' + 'I repeated the title search with three queries.\n'.repeat(32) +
+      '\n**All three passed.**';
+    const update = { ...messages[1][4], id: 'fresh', created_at: ago(0), body: report };
     await emit('message.created', { message: update, thread: threads[1] });
     await emit('message.created', { message: update, thread: threads[1] });
     await emit('message.deleted', { message_id: 'm1-2', thread: threads[1] });
@@ -170,6 +172,22 @@ try {
     assert.equal(await search.getByText(/most recent title/).count(), 0);
     assert.deepEqual(reads, [1]);
     await capture('expanded');
+    assert.ok((await search.locator('.watch-preview').boundingBox()).height < 360);
+    const reader = page.getByRole('dialog', { name: 'Read preview' });
+    const book = search.locator('.watch-read').last();
+    await book.click();
+    await reader.getByText('All three passed.', {exact:true}).waitFor();
+    assert.equal(await reader.getByRole('link', {name:'Show in thread'}).getAttribute('href'), '/t/t1?m=fresh&from=board');
+    await page.keyboard.press('ArrowLeft');
+    await reader.getByText(/finish in 30 ms/).waitFor();
+    await page.keyboard.press('Escape');
+    await reader.waitFor({ state: 'detached' });
+    await search.locator('.board-line').first().press('Space');
+    await reader.waitFor();
+    await button('Close reader').click();
+    await reader.waitFor({ state: 'detached' });
+    assert.deepEqual(reads, [1], 'the reader uses the five messages already loaded');
+    assert.deepEqual(writes, []);
     const arrivals = page.locator('.watch-arrivals');
     assert.equal(await arrivals.count(), 0, 'the expanded thread already shows new output');
     const arrival = (i, body) => {
@@ -207,7 +225,10 @@ try {
     assert.deepEqual(writes, []);
     await capture('arrived');
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await book.click();
+    await reader.getByText('All three passed.', {exact:true}).waitFor();
     await emit('message.deleted', { message_id: 'fresh', thread: threads[1] });
+    await reader.waitFor({ state:'detached' });
     await search.getByText(/Title matches now/).waitFor({ state: 'detached' });
     mode = 'failed';
     await button('Preview iOS notifications').click();
@@ -241,7 +262,16 @@ try {
     }
     assert.deepEqual(writes, []);
     await rows.nth(1).locator('.watch-toggle').click();
-    await rows.nth(1).locator('.board-line').click();
+    const latest = rows.nth(1).locator('.board-line');
+    await latest.press('Space');
+    await reader.waitFor();
+    await reader.getByRole('link', {name:'Show in thread'}).click();
+    await page.locator('#message-m6-0').waitFor();
+    assert.ok(page.url().endsWith('/t/t6?m=m6-0&from=board'));
+    await button('Back').click();
+    await rows.nth(1).waitFor();
+    if (!await latest.count()) await rows.nth(1).locator('.watch-toggle').click();
+    await latest.click();
     await page.locator('#message-m6-0').waitFor();
     assert.ok(page.url().endsWith('/t/t6?from=board&m=m6-0'));
     await button('Back').click();

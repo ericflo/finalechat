@@ -336,9 +336,9 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
 
 // Keep the five messages in place while reading. New arrivals continue
 // to update the preview underneath. A deletion still takes effect at once.
-function PreviewReader({ thread, initial, live, id, select, close, reader, beside }: {
+export function PreviewReader({ thread, initial, live, id, select, close, reader, beside = false, source = "preview" }: {
   thread: Thread; initial: Message[]; live: Message[]; id: string; select: (id: string) => void; close: () => void;
-  reader?: HTMLElement | null; beside: boolean;
+  reader?: HTMLElement | null; beside?: boolean; source?: "preview" | "board";
 }) {
   const [messages, setMessages] = usePreviewRows(thread.id, initial);
   const index = messages.findIndex(m => m.id === id);
@@ -375,7 +375,7 @@ function PreviewReader({ thread, initial, live, id, select, close, reader, besid
   // A resize must never open a modal over a live conversation. Keep the
   // selection while the third column is temporarily too narrow to show.
   if (!current || (beside && !reader)) return null;
-  const panel = <MessageReader source="preview" split={!!reader} cached={current} messages={items} index={index}
+  const panel = <MessageReader source={source} split={!!reader} cached={current} messages={items} index={index}
     newer={newer} close={close} select={next => {
       if (next === newer?.message.id) setMessages(live);
       select(next);

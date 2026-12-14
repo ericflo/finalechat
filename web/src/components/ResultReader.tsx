@@ -79,7 +79,7 @@ type ReaderProps = {
   index: number;
   select: (id: string) => void;
   close: () => void;
-} & ({ source: "preview"; cached: Message; newer?: { message: MessageExcerpt; jump: boolean }; term?: never } |
+} & ({ source: "preview" | "board"; cached: Message; newer?: { message: MessageExcerpt; jump: boolean }; term?: never } |
   { source: "search" | "saved"; cached?: never; newer?: never; term: string });
 
 export function MessageReader({ messages, split, index, select, close, source, cached, newer, term = "" }: ReaderProps) {
@@ -156,7 +156,7 @@ export function MessageReader({ messages, split, index, select, close, source, c
     </section>
   );
   return split ? panel : createPortal(
-    <Sheet className="reader-sheet" label={source === "preview" ? "Read preview" : "Read results"} onClose={close}>{panel}</Sheet>, document.body,
+    <Sheet className="reader-sheet" label={cached ? "Read preview" : "Read results"} onClose={close}>{panel}</Sheet>, document.body,
   );
 }
 
