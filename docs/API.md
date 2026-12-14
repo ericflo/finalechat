@@ -910,6 +910,11 @@ bodies and attachment filenames across all threads, including archived ones.
 Search is literal and case-insensitive. The trimmed query must be 1 to 200
 characters long. Searching leaves unread counts unchanged.
 
+Set `thread_id` to a thread UUID to search only that conversation. Each
+batch then covers up to 1,000 messages from that thread. The response
+includes the same `thread_id`, even for an empty page. An unknown or
+inaccessible thread returns no matches. Keep the filter on every page.
+
 Set `from` to `me` for replies sent in the app, `terminal` for prompts mirrored
 by a token or `agent` for agent messages. Omit it to include all senders.
 Add `"with_files":true` to require an attachment. For example,

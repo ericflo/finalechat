@@ -47,10 +47,9 @@ type SavedMessage struct {
 
 type SavedFilter struct {
 	MessageSearchFilter
-	Cursor   *Cursor
-	ThreadID *uuid.UUID
-	Query    string
-	Limit    int
+	Cursor *Cursor
+	Query  string
+	Limit  int
 }
 
 // SavedMessages includes archived threads. Keep previews bounded even for

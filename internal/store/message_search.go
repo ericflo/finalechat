@@ -12,8 +12,9 @@ type MessageHit struct {
 }
 
 type MessageSearchFilter struct {
-	From      string `json:"from"`
-	WithFiles bool   `json:"with_files"`
+	ThreadID  *uuid.UUID `json:"thread_id,omitempty"`
+	From      string     `json:"from"`
+	WithFiles bool       `json:"with_files"`
 }
 
 // Both search queries alias the message row as m. Only these fixed
@@ -46,10 +47,16 @@ func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query stri
 		limit = 40
 	}
 	args := []any{userID, query, batch, limit + 1, filter.WithFiles}
-	before := ""
+	scope := ""
 	if cursor != nil {
-		before = " AND (created_at, id) < ($6, $7)"
+		scope = " AND (created_at, id) < ($6, $7)"
 		args = append(args, cursor.At, cursor.ID)
+	}
+	// Restrict the scan before applying the batch limit. Other conversations
+	// must not consume a thread's search budget or advance its cursor.
+	if filter.ThreadID != nil {
+		args = append(args, *filter.ThreadID)
+		scope += " AND thread_id=$" + itoa(len(args))
 	}
 	// Apply sender and file filters inside the batch so even an excluded
 	// final row can mark the continuation. A filename hit already proves
@@ -58,7 +65,7 @@ func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query stri
 		WITH recent AS (
 			SELECT id, thread_id, sender, origin, body, created_at, saved_at
 			FROM messages
-			WHERE user_id=$1 AND deleted_at IS NULL`+before+`
+			WHERE user_id=$1 AND deleted_at IS NULL`+scope+`
 			ORDER BY created_at DESC, id DESC LIMIT ($3::int + 1)
 		), numbered AS (
 			SELECT *, row_number() OVER (ORDER BY created_at DESC, id DESC) AS n,

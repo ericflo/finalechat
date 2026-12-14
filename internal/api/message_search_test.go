@@ -83,6 +83,14 @@ func TestMessageSearch(t *testing.T) {
 	}
 
 	before := sub(b.must(200, "GET", base, nil), "thread")
+	b.must(400, "POST", path, map[string]any{"q": q, "thread_id": "bad-id"})
+	agent.must(403, "POST", path, map[string]any{"q": q, "thread_id": first})
+	for _, thread := range []string{foreign.ID.String(), uuid.NewString()} {
+		page := b.must(200, "POST", path, map[string]any{"q": q, "thread_id": thread})
+		if str(page, "thread_id") != thread || len(page["messages"].([]any)) != 0 || page["next_cursor"] != nil {
+			t.Errorf("unexpected results for inaccessible thread: %v", page)
+		}
+	}
 	hits, next := search(" STARLIGHT%_π ", "", 1)
 	if len(hits) != 1 || next == "" || hits[0].(map[string]any)["id"] != file {
 		t.Fatalf("expected filename match and continuation: %v, %s", hits, next)
@@ -159,6 +167,28 @@ func TestMessageSearch(t *testing.T) {
 		FROM threads t CROSS JOIN generate_series(1,1000) WHERE t.id=$1`, second); err != nil {
 		t.Fatal(err)
 	}
+	// None of the thousand newer messages belong to the first (archived)
+	// thread. Its match must be in the very first page.
+	scoped := b.must(200, "POST", path, map[string]any{"q": q, "thread_id": first})
+	if got := scoped["messages"].([]any); str(scoped, "thread_id") != first || len(got) != 1 ||
+		got[0].(map[string]any)["id"] != id || scoped["next_cursor"] != nil {
+		t.Fatalf("another thread consumed the search batch: %v", scoped)
+	}
+	// Inside the second thread, keep the same scope across empty pages
+	// and find the older file by name, excluding deleted messages.
+	params := map[string]any{"q": q, "thread_id": second, "from": "agent", "with_files": true}
+	scoped = b.must(200, "POST", path, params)
+	if len(scoped["messages"].([]any)) != 0 || str(scoped, "thread_id") != second ||
+		str(scoped, "next_cursor") == "" || str(scoped, "searched_through") == "" {
+		t.Fatalf("missing thread continuation: %v", scoped)
+	}
+	params["cursor"] = scoped["next_cursor"]
+	scoped = b.must(200, "POST", path, params)
+	got := scoped["messages"].([]any)
+	if str(scoped, "thread_id") != second || len(got) != 1 || got[0].(map[string]any)["id"] != file || scoped["next_cursor"] != nil {
+		t.Fatalf("lost thread filter on continuation: %v", scoped)
+	}
+	assertSearchAttachment(t, got[0].(map[string]any), q+".txt")
 	hits, next = search(q, "", 10)
 	if len(hits) != 0 || next == "" {
 		t.Fatal("missing continuation across a batch with no matches")

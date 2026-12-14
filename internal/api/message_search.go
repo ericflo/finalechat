@@ -66,6 +66,11 @@ func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := map[string]any{"messages": hits}
+	// This also lets a newer web client distinguish an empty thread search
+	// from a server that ignored the new filter during a rolling update.
+	if req.ThreadID != nil {
+		resp["thread_id"] = *req.ThreadID
+	}
 	if next != nil {
 		resp["next_cursor"] = next.Encode()
 		resp["searched_through"] = next.At

@@ -2996,7 +2996,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Search messages across threads",
+        "summary": "Search messages in one thread or across all threads",
         "description": "Literal, case-insensitive search of message text and filenames, newest first, including archived threads. Each request checks up to 1,000 messages. A next_cursor and searched_through timestamp can accompany an empty page when older history remains.",
         "requestBody": {
           "required": true,
@@ -3009,6 +3009,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "thread_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Restrict the search to one conversation before applying the 1,000-message batch limit. Keep this filter when continuing with a cursor."
                   },
                   "from": {
                     "type": "string",
@@ -3050,6 +3055,11 @@
                       "items": {
                         "$ref": "#/components/schemas/MessageHit"
                       }
+                    },
+                    "thread_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Present when the request specified a thread. Unknown or inaccessible threads return an empty page."
                     },
                     "next_cursor": {
                       "type": "string"
