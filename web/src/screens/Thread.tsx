@@ -79,7 +79,7 @@ function progressAuthor(item: Item): string | undefined {
   return metaText(m.meta.agent) || metaText(m.meta.relay) || undefined;
 }
 
-export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage = null, settingsOpen = false, backTo = "/" }: { id: string; showList: ReactNode; backTo?: "/" | "/saved" | "/search" | "/board"; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
+export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage = null, settingsOpen = false, backTo = "/" }: { id: string; showList?: ReactNode; backTo?: "/" | "/saved" | "/search" | "/board"; highlightQuestion: string | null; highlightMessage?: string | null; settingsOpen?: boolean }) {
   const thread = useStore((s) => s.threads[id]);
   const messages = useStore((s) => s.messages[id]);
   const recentQuestions = useStore((s) => s.threadQuestions[id]);
@@ -203,7 +203,9 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   // Who runs the session and relays to that agent, by the thread's own name for it.
   const host = relayHost(thread);
   // Reply inserts a quote without losing the current draft.
-  const composer = useContext(ActiveComposer)!;
+  // A standalone thread has no sidebar or pinned reader to share with.
+  const localComposer = useRef<ComposerHandle | null>(null);
+  const composer = useContext(ActiveComposer) ?? localComposer;
 
   useLayoutEffect(() => {
     if (loaded && focusedMessage) {
