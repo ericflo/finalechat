@@ -40,6 +40,7 @@
   font-family: var(--mono); line-height: 1.65; color: #e8e8ef; background: transparent;
 }
 .code-reader pre.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+.terminal-reader pre { tab-size: 8; line-height: 1.4; }
 .code-reader code { display: block; width: max-content; min-width: 100%; font: inherit; }
 .code-reader .wrapped code { width: auto; }
 .code-reader .numbered { padding-left: 5ch; }

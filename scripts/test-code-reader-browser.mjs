@@ -29,11 +29,20 @@ const literal = '<img src="/unrequested"> & 3 < 4\n\n\t  indentation\n' + 'x'.re
 const wrap = s => ['```typescript', s, '```'].join('\n');
 const message = ['**Search ranking**', 'Exact matches now appear before partial matches. Here’s the change.', wrap(example),
   'The benchmark now takes 30 ms.'].join('\n\n');
+const snapshot = [
+  'Running viewport checks for <img src="/unrequested">',
+  '   Width     Navigation   Search   History',
+  ...Array.from({ length: 50 }, (_, i) => '   ' + String(320 + 20 * i).padStart(4) + ' px        pass      pass      pass'),
+  '', 'All 50 checks passed.', 'Choose a preview to open on the connected display before closing this session.',
+  '', '  ›  1. Phone (390 × 844)', '     2. Tablet (820 × 1180)', '     3. Desktop (1366 × 900)',
+  '', 'Press Enter to open the selected preview.',
+].join('\n');
 try {
   for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['desktop', 1366, 900], ['small', 320, 568]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', colorScheme: name === 'tablet' ? 'dark' : 'light' });
     page.setDefaultTimeout(5500);
     page.on('pageerror', error => errors.push(error.message));
+    let terminal = false;
     await page.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -46,7 +55,8 @@ try {
       const now = new Date().toISOString();
       if (url.pathname.endsWith('/threads/thread')) return json({ thread: { id: 'thread', title: 'Search ranking', agent: 'Codex', meta: {}, last_activity_at: now } });
       if (url.pathname.endsWith('/messages') && url.searchParams.has('after')) return json({ messages: [{ id: 'm', thread_id: 'thread', deleted: true }], has_more: false });
-      if (url.pathname.endsWith('/messages')) return json({ messages: [{ id: 'm', thread_id: 'thread', sender: 'agent', format: 'markdown', body: message, meta: {}, created_at: now }], has_more: false });
+      if (url.pathname.endsWith('/messages')) return json({ messages: [{ id: 'm', thread_id: 'thread', sender: 'agent', format: 'markdown',
+        body: terminal ? wrap(snapshot) : message, meta: terminal ? { kind: 'relay_screen', agent: 'codex' } : {}, created_at: now }], has_more: false });
       return json({ questions: [], artifacts: [], resources: [] });
     });
     const capture = async state => {
@@ -173,6 +183,42 @@ try {
     await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshThread('thread'));
     await viewer.waitFor({ state: 'detached' });
     assert.equal(await inline.count(), 0, 'deleted message was left visible');
+    terminal = true;
+    await page.reload();
+    const panel = page.locator('.screen-card');
+    const show = button(panel, 'Expand terminal snapshot');
+    const reader = page.getByRole('dialog', { name: 'Terminal snapshot' });
+    const output = reader.locator('pre');
+    await show.waitFor();
+    assert.equal(await panel.locator('pre').textContent(), snapshot.split('\n').slice(-12).join('\n'));
+    await capture('screen');
+    await press(button(panel, 'Copy screen'));
+    assert.equal(await page.evaluate(() => window.copied), snapshot);
+    await press(show);
+    await reader.waitFor();
+    assert.equal(await output.textContent(), snapshot);
+    assert.equal(await reader.locator('img, [data-line]').count(), 0);
+    const atPrompt = () => output.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 2);
+    assert.ok(await atPrompt(), 'the prompt should be visible when the snapshot opens');
+    await capture('prompt');
+    await press(button(reader, 'Larger text'));
+    assert.ok(await atPrompt());
+    await press(button(reader, 'Find text'));
+    await reader.getByRole('textbox').fill('viewport');
+    await output.locator('mark[aria-current]').waitFor();
+    assert.ok(await output.evaluate(el => el.scrollTop < 10));
+    await capture('terminal-find');
+    await press(button(reader, 'Close terminal snapshot'));
+    await reader.waitFor({ state: 'detached' });
+    assert.ok(await show.evaluate(el => el === document.activeElement));
+    await press(button(page, 'Find in thread'));
+    await page.getByRole('searchbox', { name: 'Find in thread' }).fill('viewport');
+    await panel.locator('pre').filter({ hasText: 'viewport' }).waitFor();
+    assert.equal(await panel.locator('pre').textContent(), snapshot);
+    await press(show);
+    await reader.waitFor();
+    await page.evaluate(async () => (await import('/src/lib/store.ts')).refreshThread('thread'));
+    await reader.waitFor({ state: 'detached' });
     await page.close();
   }
   assert.deepEqual(errors, []);

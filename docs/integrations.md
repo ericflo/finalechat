@@ -254,8 +254,11 @@ each card "part 2 of 3" and leaves out a closing `_(part 2 of 3)_` line.
 Something long the agent wrote while it was still working comes the same
 way with meta `mid_turn` true and none of the turn's figures; the app marks
 that card "while working".
-A `relay_screen` is a snapshot of its terminal as a fenced block, shown
-unwrapped. The `/screen` command requests a snapshot in the thread. While
+A `relay_screen` is a snapshot of its terminal as a fenced block. The
+thread keeps the columns aligned and previews the last 12 lines for
+snapshots longer than 16 lines. Expand to search, wrap or enlarge the
+full text. Copy includes the entire snapshot.
+The `/screen` command requests a snapshot in the thread. While
 a live agent is blocked on a prompt, **Show screen** beside its waiting
 status sends the same command and leaves your draft intact.
 `/notify-done` arms the buzz (the bell beside the badge sends it). In relay

@@ -9,7 +9,7 @@ type Hits = { offsets: number[]; length: number; current: number };
 
 // Number original lines with pseudo-elements so numbers stay out of
 // selections. Even a one-letter search in a large log has bounded DOM cost.
-const Lines = memo(function Lines({ text, count, offsets, length, current }: { text: string; count: number } & Hits) {
+const Lines = memo(function Lines({ text, count, numbered, offsets, length, current }: { text: string; count: number; numbered: boolean } & Hits) {
   let hit = Math.max(0, current - 100);
   const limit = Math.min(offsets.length, hit + 201);
   function content(start: number, end: number) {
@@ -24,7 +24,7 @@ const Lines = memo(function Lines({ text, count, offsets, length, current }: { t
     parts.push(text.slice(start, end));
     return parts;
   }
-  if (count > 2000) return <code>{content(0, text.length)}</code>;
+  if (!numbered || count > 2000) return <code>{content(0, text.length)}</code>;
   let start = 0;
   return <code className="numbered">{Array.from({ length: count }, (_, index) => {
     const end = index === count - 1 ? text.length : text.indexOf("\n", start) + 1;
@@ -51,14 +51,22 @@ function reveal(pre: HTMLElement) {
     pre.scrollLeft += rect.left - bounds.left - Math.max(8, (pre.clientWidth - rect.width) / 2);
 }
 
-export function ReaderText({ text, count, label }: { text: string; count: number; label: string }) {
-  const [size, setSize] = useState(15);
+export function ReaderText({ text, count, label, terminal = false }: { text: string; count: number; label: string; terminal?: boolean }) {
+  const defaultSize = terminal ? 13 : 15;
+  const [size, setSize] = useState(defaultSize);
   const [wrap, setWrap] = useState(true);
   const [query, setQuery] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
   const pre = useRef<HTMLPreElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  // Keep the prompt in view when changing wrap or zoom, unless the
+  // reader has scrolled back through earlier output.
+  const atEnd = useRef(true);
+  useLayoutEffect(() => {
+    const el = pre.current;
+    if (terminal && el && atEnd.current && !query) el.scrollTop = el.scrollHeight;
+  }, [terminal, wrap, size, query]);
   const open = query !== null;
   const pattern = useSearchPattern(query ?? "");
   const offsets = useMemo(() => {
@@ -126,8 +134,11 @@ export function ReaderText({ text, count, label }: { text: string; count: number
         <button type="button" aria-label="Next match" title="Next match (Enter)" onClick={() => step(1)} disabled={offsets.length < 2}><IconDown aria-hidden /></button>
         <button type="button" aria-label="Close find" onClick={close}><IconClose aria-hidden /></button>
       </div>}
-      <pre ref={pre} dir="ltr" tabIndex={0} aria-label={label} className={wrap ? "wrapped" : ""} style={{ fontSize: size }}>
-        <Lines text={text} count={count} offsets={offsets} length={query?.length ?? 0} current={current} />
+      <pre ref={pre} dir="ltr" tabIndex={0} aria-label={label} className={wrap ? "wrapped" : ""} style={{ fontSize: size }}
+        onScroll={terminal ? ({ currentTarget: el }) => {
+          atEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 2;
+        } : undefined}>
+        <Lines text={text} count={count} numbered={!terminal} offsets={offsets} length={query?.length ?? 0} current={current} />
       </pre>
       <div className="reader-tools">
         <button type="button" ref={toggle} className="reader-search" aria-label="Find text" title="Find text" aria-keyshortcuts="Control+F Meta+F" aria-expanded={open}
@@ -140,7 +151,7 @@ export function ReaderText({ text, count, label }: { text: string; count: number
         </button>
         <div role="group" aria-label="Text size">
           <button type="button" aria-label="Smaller text" disabled={size <= 12} onClick={() => setSize(size - 1)}><IconMinus aria-hidden /></button>
-          <button type="button" aria-label="Reset text size" title="Reset text size" onClick={() => setSize(15)}>{size}px</button>
+          <button type="button" aria-label="Reset text size" title="Reset text size" onClick={() => setSize(defaultSize)}>{size}px</button>
           <button type="button" aria-label="Larger text" disabled={size >= 22} onClick={() => setSize(size + 1)}><IconPlus aria-hidden /></button>
         </div>
       </div>
@@ -148,12 +159,13 @@ export function ReaderText({ text, count, label }: { text: string; count: number
   );
 }
 
-export function CodeReader({ snippet, onClose }: { snippet: Snippet; onClose: () => void }) {
+export function CodeReader({ snippet, onClose, terminal = false }: { snippet: Snippet; onClose: () => void; terminal?: boolean }) {
   const { language, text } = snippet;
   const count = useMemo(() => countLines(text), [text]);
 
   return (
-    <Sheet fitKeyboard label="Code viewer" className="code-reader" onClose={onClose}>
+    <Sheet fitKeyboard label={terminal ? "Terminal snapshot" : "Code viewer"}
+      className={terminal ? "code-reader terminal-reader" : "code-reader"} onClose={onClose}>
       <div className="reader-heading">
         <IconTerminal aria-hidden />
         <div>
@@ -161,9 +173,9 @@ export function CodeReader({ snippet, onClose }: { snippet: Snippet; onClose: ()
           <span>{count.toLocaleString()} {count === 1 ? "line" : "lines"}</span>
         </div>
         <CopyButton text={text} className="reader-copy" showLabel />
-        <button type="button" aria-label="Close code viewer" onClick={onClose}><IconClose aria-hidden /></button>
+        <button type="button" aria-label={terminal ? "Close terminal snapshot" : "Close code viewer"} onClick={onClose}><IconClose aria-hidden /></button>
       </div>
-      <ReaderText text={text} count={count} label="Code" />
+      <ReaderText text={text} count={count} label={terminal ? language : "Code"} terminal={terminal} />
     </Sheet>
   );
 }

@@ -1,5 +1,5 @@
 import { type ReactNode, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { centerPassage, revealPassage } from "../lib/passage";
 import { passageFor } from "../lib/searchMemory";
 import { useSearchPattern } from "../lib/useSearchPattern";
@@ -8,6 +8,7 @@ import { OriginalMessage } from "../components/OriginalMessage";
 import { MessageBody } from "../components/MessageBody";
 import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageMenu } from "../components/MessageActions";
 import { useMarkdownActions } from "../components/MarkdownActions";
+import { CodeReader, countLines } from "../components/CodeReader";
 import { FindButton } from "../components/FindButton";
 import { PromptNavigation } from "../components/PromptNavigation";
 import { useReadingLayout } from "../components/useReadingLayout";
@@ -1040,10 +1041,24 @@ function screenText(body: string): string {
   return text.replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
 }
 
-/** A snapshot of the relayed agent's terminal, as it looked: no wrapping. */
-function RelayScreenBubble({ m, grouped, showMeta, inspectThread }: BubbleProps) {
+/** Keep the terminal columns intact in chat. Long snapshots show the
+ * latest lines, unless search needs the whole text to locate a passage. */
+function RelayScreenBubble({ m, grouped, showMeta, inspectThread, searchHit }: BubbleProps) {
   const text = useMemo(() => screenText(m.body), [m.body]);
+  const count = useMemo(() => countLines(text), [text]);
+  const [showAll, setShowAll] = useState(false);
+  const [reading, setReading] = useState(false);
+  useLayoutEffect(() => { if (searchHit) setShowAll(true); }, [searchHit]);
+  const folded = !showAll && count > 16;
+  const preview = useMemo(() => {
+    if (!folded) return text;
+    // Scan only the tail instead of allocating an array of every line.
+    let start = text.length;
+    for (let line = 0; line < 12; line++) start = text.lastIndexOf("\n", start - 1);
+    return text.slice(start + 1);
+  }, [text, folded]);
   const who = agentName(metaText(m.meta.agent) || metaText(m.meta.relay));
+  const label = `${who}'s screen`;
   return (
     <div id={`message-${m.id}`} className={`msg agent relay-screen ${grouped ? "grouped" : ""}`}>
       <div className="screen-card">
@@ -1051,12 +1066,20 @@ function RelayScreenBubble({ m, grouped, showMeta, inspectThread }: BubbleProps)
           <IconTerminal aria-hidden="true" />
           <span className="screen-label">Screen</span>
           <span className="screen-who">{who}</span>
+          <button type="button" className="message-action screen-expand" title="Expand terminal snapshot"
+            aria-label="Expand terminal snapshot" aria-haspopup="dialog"
+            onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              setReading(true);
+            }}>
+            {folded ? `All ${count.toLocaleString()} lines` : "Expand"}
+            <IconMaximize aria-hidden />
+          </button>
           <CopyButton text={text} className="message-action" label="Copy screen" />
         </div>
-        <pre className="screen-text" tabIndex={0} aria-label={`${who}'s screen`}>
-          {text}
-        </pre>
+        <pre className="screen-text" tabIndex={0} aria-label={folded ? `${label}, last 12 lines` : label}>{preview}</pre>
       </div>
+      {reading && createPortal(<CodeReader terminal snippet={{ text, language: label }} onClose={() => setReading(false)} />, document.body)}
       <MessageFooter m={m} showMeta={showMeta} inspectThread={inspectThread} />
     </div>
   );
