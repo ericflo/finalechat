@@ -21,6 +21,7 @@ export function SidebarDivider({ tablet }: { tablet: boolean }) {
     const handle = divider.current!;
     const nav = handle.parentElement!;
     const layout = nav.parentElement!;
+    const reader = layout.querySelector<HTMLElement>(".pinned-reader");
     const controller = new AbortController();
     const options = { signal: controller.signal };
     let preferred = savedWidth(sizes);
@@ -30,11 +31,18 @@ export function SidebarDivider({ tablet }: { tablet: boolean }) {
 
     function apply(value: number | null) {
       const target = value ?? (tablet ? window.innerWidth * .34 : Math.min(354, window.innerWidth * .3));
-      const next = Math.min(limit, Math.max(minimum, Math.round(target)));
-      if (next === width) return;
-      if (width !== undefined) window.dispatchEvent(new CustomEvent("finalechat:chat-resize", { detail: drag }));
+      const desired = Math.min(maximum, Math.max(minimum, Math.round(target)));
+      const next = Math.min(limit, desired);
+      // In the three-column view CSS constrains the preferred width as
+      // the window resizes. Don't reflow the transcript a second time
+      // with the previous viewport's narrower sidebar.
+      const style = (reader?.offsetWidth ? desired : next) + "px";
+      if (next === width && nav.style.width === style) return;
+      if (width !== undefined && nav.offsetWidth !== next) {
+        window.dispatchEvent(new CustomEvent("finalechat:chat-resize", { detail: drag }));
+      }
       width = next;
-      nav.style.width = width + "px";
+      nav.style.width = style;
       handle.setAttribute("aria-valuenow", String(width));
       handle.setAttribute("aria-valuetext", width + " pixels");
     }
@@ -56,13 +64,15 @@ export function SidebarDivider({ tablet }: { tablet: boolean }) {
     function measure() {
       // Reserve the reading column and the gutter before applying a saved
       // size. Only a deliberate resize changes the saved width.
-      limit = Math.max(minimum, Math.min(maximum, layout.clientWidth - reserved));
+      const extra = reader?.offsetWidth ? reader.offsetWidth + 40 : 0;
+      limit = Math.max(minimum, Math.min(maximum, layout.clientWidth - reserved - extra));
       handle.setAttribute("aria-valuemax", String(limit));
       if (!drag) apply(preferred);
     }
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(layout);
+    if (reader) observer.observe(reader);
 
     handle.addEventListener("pointerdown", e => {
       if (!e.isPrimary || e.button !== 0 || drag) return;

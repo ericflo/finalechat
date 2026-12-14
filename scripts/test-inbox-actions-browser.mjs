@@ -581,12 +581,29 @@ try {
       const latest = { ...subject, preview: update.body, last_activity_at: ago(0), updated_at: ago(0), unread_count: 6 };
       // Reading the oldest reply should survive a newer arrival pushing
       // that excerpt out of the live preview.
+      const pinnedReader = name === 'desktop' ? page.locator('.pinned-reader .result-reader') : reader;
       await pin.locator('.preview-read').first().press('Enter');
-      await reader.getByText('1 / 5').waitFor();
+      await pinnedReader.getByText('1 / 5').waitFor();
+      if (name === 'desktop') {
+        await pinnedReader.locator('.original-content img').first().waitFor();
+        await capture('read-beside');
+        assert.equal(await reader.count(), 0);
+        const draftBox = await draft.boundingBox();
+        assert.ok(draftBox.x + draftBox.width < (await pinnedReader.boundingBox()).x);
+        await draft.fill('I’m comparing the tablet and desktop now.');
+        await pinnedReader.getByRole('button', { name: 'Next result' }).click();
+        await pin.locator('.preview-read[aria-pressed=true]').getByText('What about the desktop layout?').waitFor();
+        await page.keyboard.press('ArrowLeft');
+        await pinnedReader.getByText('1 / 5').waitFor();
+      }
       await sendPin('message.created', { thread: latest, message: update });
-      await reader.getByText('The tablet and phone checks passed.').waitFor();
+      await pinnedReader.getByText('The tablet and phone checks passed.').waitFor();
       await page.keyboard.press('Escape');
-      await reader.waitFor({ state: 'detached' });
+      await pinnedReader.waitFor({ state: 'detached' });
+      if (name === 'desktop') {
+        assert.equal(await draft.inputValue(), 'I’m comparing the tablet and desktop now.');
+        await draft.fill('Can we keep the search open?');
+      }
       await pin.getByText(update.body).waitFor();
       assert.equal(await pin.locator('.unread-count').textContent(), '6');
       await capture('pinned-live');
@@ -595,9 +612,9 @@ try {
       await page.keyboard.press('Escape');
       await viewer.waitFor({ state: 'detached' });
       await pin.getByRole('button', { name: update.body }).click();
-      await reader.getByText(update.body).waitFor();
+      await pinnedReader.getByText(update.body).waitFor();
       await sendPin('message.deleted', { thread: { ...subject, updated_at: ago(0) }, message_id: update.id });
-      await reader.waitFor({ state: 'detached' });
+      await pinnedReader.waitFor({ state: 'detached' });
       await pin.getByText(update.body).waitFor({ state: 'detached' });
       assert.equal(await draft.inputValue(), 'Can we keep the search open?');
       assert.equal(await page.evaluate(() => scrollY), top);

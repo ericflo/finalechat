@@ -36,3 +36,39 @@
 @media (max-height: 410px) {
   .pinned-preview > :not(header) { display: none; }
 }
+
+/* Only use a third column when the reader is actually open. The active
+   conversation keeps its composer, scroll position and keyboard shortcuts. */
+.pinned-reader { display: none; }
+.thread-layout:has(> .pinned-reader[data-open]) {
+  --reader-width: clamp(320px, 25vw, 460px);
+  max-width: calc(1160px + var(--reader-width));
+  & .thread-sidebar { max-width: max(288px, 100% - var(--reader-width) - 672px); }
+  & .prompt-navigation { display: none; }
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .thread-layout:has(> .pinned-reader[data-open]) .msg.inline-tools {
+    & .message-footer .message-action { width: 28px; }
+    & .msg-meta { margin-inline: 4px; }
+  }
+}
+.pinned-preview .preview-tail > div:has([aria-pressed=true]) {
+  background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent);
+}
+.pinned-reader[data-open] {
+  display: flex; flex: none; position: sticky; top: 0; align-self: start;
+  width: var(--reader-width); max-height: 100dvh; padding: calc(8px + var(--sat)) max(12px, var(--sar)) calc(8px + var(--sab)) 8px;
+}
+.pinned-reader .result-reader {
+  width: 100%; padding: 6px 8px 0; background: var(--surface); max-height: calc(100dvh - 16px - var(--sat) - var(--sab));
+  border-radius: var(--radius); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.pinned-reader .result-reader header { border: 0; padding-bottom: 0; }
+.pinned-reader .reader-pager { position: absolute; right: 6px; top: 51px; }
+.pinned-reader .result-reader-title { margin-right: 0; }
+.pinned-reader .result-reader-title p { margin-top: 3px; }
+.pinned-reader .result-reader-title a::after { content: ""; position: absolute; inset: 4px 54px auto 6px; height: 44px; }
+.pinned-reader .result-reader .bookmark { top: 51px; left: 2px; }
+.pinned-reader .result-reader .reader-copy { top: 51px; left: 46px; }
+.pinned-reader .original-content:focus-visible { border-radius: 6px; }
+.pinned-reader .reader-slot { border-top: 1px solid var(--border); margin-top: 44px; }

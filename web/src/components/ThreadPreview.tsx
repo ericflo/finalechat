@@ -261,10 +261,12 @@ function PreviewImages({ items, onOpen, target }: { items: Attachment[]; onOpen?
   );
 }
 
-export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevision }: {
+export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevision, reader }: {
   thread: Thread; delay?: number; pinnedRevision?: number; onOpen?: OpenImage; target?: Target;
+  reader?: HTMLElement | null;
 }) {
-  const [reading, read] = useState<{ messages: Message[]; id: string }>();
+  const [reading, read] = useState<{ messages: Message[]; start: string; id: string }>();
+  const tail = useRef<HTMLDivElement>(null);
   const question = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const { messages, state, retry } = useRecentMessages(thread.id, { delay, revision: pinnedRevision });
   const images = useMemo(() => messages.flatMap(m => m.attachments?.filter(a => a.kind === "image") ?? []), [messages]);
@@ -274,8 +276,16 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
   return (
     <>
       {summary && pinnedRevision === undefined && <p className="preview-summary" dir="auto">{summary}</p>}
-      {reading && <PreviewReader thread={thread} initial={reading} close={() => read(undefined)} />}
-      <div className="preview-tail">
+      {reading && <PreviewReader key={reading.start} thread={thread} initial={reading.messages} id={reading.id} reader={reader}
+        select={id => read({ ...reading, id })}
+        close={() => {
+          if (reader?.contains(document.activeElement)) {
+            const row = tail.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? tail.current?.querySelector<HTMLElement>("button");
+            row?.focus({ preventScroll: true });
+          }
+          read(undefined);
+        }} />}
+      <div className="preview-tail" ref={tail}>
         {messages.map((m, index) => (
           <div key={m.id} style={{ order: -index }} data-sender={m.sender}>
             <div>
@@ -285,8 +295,10 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
               </time>
             </div>
             {target ? <span dir="auto">{messageExcerpt(m)}</span> : (
-              <button className="preview-read" type="button" aria-haspopup="dialog" title="Read full message"
-                onClick={() => read({ messages, id: m.id })}>
+              <button className="preview-read" type="button" aria-haspopup={reader ? undefined : "dialog"}
+                aria-pressed={reader ? reading?.id === m.id : undefined}
+                title={reader ? "Read beside conversation" : "Read full message"}
+                onClick={() => read(reader && reading?.id === m.id ? undefined : { messages, start: m.id, id: m.id })}>
                 <span dir="auto">{messageExcerpt(m)}</span>
               </button>
             )}
@@ -305,13 +317,24 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
 
 // Keep the five messages in place while reading. New arrivals continue
 // to update the preview underneath. A deletion still takes effect at once.
-function PreviewReader({ thread, initial, close }: {
-  thread: Thread; initial: { messages: Message[]; id: string }; close: () => void;
+function PreviewReader({ thread, initial, id, select, close, reader }: {
+  thread: Thread; initial: Message[]; id: string; select: (id: string) => void; close: () => void;
+  reader?: HTMLElement | null;
 }) {
-  const [messages, setMessages] = usePreviewRows(thread.id, initial.messages);
-  const [id, select] = useState(initial.id);
+  const [messages, setMessages] = usePreviewRows(thread.id, initial);
   const index = messages.findIndex(m => m.id === id);
   const current = messages[index];
+  useLayoutEffect(() => {
+    if (!reader) return;
+    // Capture the visible message before changing the reading column.
+    window.dispatchEvent(new Event("finalechat:chat-resize"));
+    reader.dataset.open = "";
+    reader.querySelector<HTMLElement>(".original-content")?.focus({ preventScroll: true });
+    return () => {
+      window.dispatchEvent(new Event("finalechat:chat-resize"));
+      delete reader.dataset.open;
+    };
+  }, [reader]);
   useLayoutEffect(() => onMessageRemoved((owner, key) => {
     if (thread.id !== owner) return;
     if (id === key) close();
@@ -321,5 +344,7 @@ function PreviewReader({ thread, initial, close }: {
     ...m, preview: messageExcerpt(m), title: thread.title, agent: thread.agent,
     filenames: m.attachments?.map(file => file.filename) ?? [],
   })), [messages, thread.title, thread.agent]);
-  return current && <MessageReader source="preview" cached={current} messages={items} index={index} select={select} close={close} />;
+  if (!current) return null;
+  const panel = <MessageReader source="preview" split={!!reader} cached={current} messages={items} index={index} select={select} close={close} />;
+  return reader ? createPortal(panel, reader) : panel;
 }

@@ -52,6 +52,7 @@ export function ThreadLayout({ current, children }: {
   const hidden = tablet ? !tabletPinned : collapsed;
   const [query, setQuery] = useState("");
   const [pin, setPin] = useState<string>();
+  const [reader, setReader] = useState<HTMLDivElement | null>(null);
   const pinned = useStore(s => pin ? s.threads[pin] : undefined);
   useLayoutEffect(() => {
     if (pin && (!pinned || pinned.archived_at)) setPin(undefined);
@@ -89,7 +90,7 @@ export function ThreadLayout({ current, children }: {
         {button}
       </div>
       <RecentThreads current={current} query={query} onQuery={setQuery} pin={pin} onPin={setPin} />
-      {pinned && <PinnedPreview key={pinned.id} thread={pinned} current={pinned.id === current}
+      {pinned && <PinnedPreview key={pinned.id} thread={pinned} current={pinned.id === current} reader={reader}
         onClose={() => {
           setPin(undefined);
           const row = toggle.current?.closest("nav")?.querySelector<HTMLElement>(`[data-preview-thread="${CSS.escape(pinned.id)}"]`);
@@ -107,6 +108,7 @@ export function ThreadLayout({ current, children }: {
     <div className="thread-layout">
       {list}
       {children(available && hidden ? button : null)}
+      {wide && !hidden && <div className="pinned-reader" ref={setReader} />}
     </div>
   );
 }
