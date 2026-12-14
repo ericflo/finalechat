@@ -78,7 +78,10 @@ function remember(leaving?: string) {
   // A sheet pins the list while the reader pages through messages. Its
   // current link may be several screens away from the one that opened it.
   const selected = location.pathname === "/saved" || location.pathname === "/search"
-    ? document.querySelector("a[data-search-result][aria-current=true]") : null;
+    ? document.querySelector("a[data-search-result][aria-current=true]")
+    : location.pathname === "/board" && leaving
+      ? document.querySelector(`a[data-scroll-anchor="${CSS.escape(leaving)}"]`)
+      : null;
   // Inbox keyboard navigation also returns to the link that opened the thread.
   const focused = document.activeElement;
   const result = focused?.matches("a[data-search-result]:focus-visible") && focused.getAttribute("href") === leaving
@@ -87,7 +90,7 @@ function remember(leaving?: string) {
     const row = result.closest<HTMLElement>("[data-scroll-anchor]");
     if (row?.dataset.scrollAnchor) {
       const rect = row.getBoundingClientRect();
-      const offset = result.hasAttribute("aria-current") && (rect.top < header || rect.bottom > window.innerHeight)
+      const offset = result === selected && (rect.top < header || rect.bottom > window.innerHeight)
         ? Math.max(header + 8, (header + window.innerHeight - rect.height) / 2)
         : rect.top;
       positions.set(currentKey, { ...spot, anchor: row.dataset.scrollAnchor, offset, focusResult: true });

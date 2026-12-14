@@ -55,7 +55,12 @@
 .watch-preview > p { padding: 6px 0; color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
 .watch-preview .question { max-width: 680px; margin-bottom: 8px; }
 .watch-row:has(.question) .watch-status::before { display: none; }
-.watch-message { display: flex; align-items: center; gap: 4px; }
+.watch-message { display: flex; align-items: center; gap: 4px; margin-inline: -8px; padding-inline: 8px; border-radius: 6px; }
+.watch-message:focus-within { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.watch-message:focus-within time { color: var(--accent-strong); }
+@media (hover: hover) {
+  .watch-message:hover:not(:focus-within) { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+}
 .watch-message .board-line { min-width: 0; flex: 1; }
 .watch-preview .board-line > span {
   min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;

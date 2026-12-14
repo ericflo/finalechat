@@ -115,6 +115,10 @@ try {
       const hit = /^\/threads\/t(\d+)(.*)$/.exec(p);
       if (hit) {
         const i = Number(hit[1]);
+        if (hit[2] === '/read') {
+          threads[i].unread_count = 0;
+          threads[i].last_read_at = ago(0);
+        }
         if (hit[2] === '/messages') {
           reads.push(i);
           if (mode === 'slow' && i === 1) await gate;
@@ -270,12 +274,34 @@ try {
     assert.ok(page.url().endsWith('/t/t6?m=m6-0&from=board'));
     await button('Back').click();
     await rows.nth(1).waitFor();
-    if (!await latest.count()) await rows.nth(1).locator('.watch-toggle').click();
+    await page.waitForSelector('.board-line:focus');
+    assert.ok(await latest.evaluate(el => el === document.activeElement));
     await latest.click();
     await page.locator('#message-m6-0').waitFor();
-    assert.ok(page.url().endsWith('/t/t6?from=board&m=m6-0'));
+    assert.ok(page.url().endsWith('/t/t6?m=m6-0&from=board'));
     await button('Back').click();
-    await rows.nth(1).waitFor();
+    await page.waitForSelector('.board-line:focus');
+    assert.ok(await latest.evaluate(el => el === document.activeElement));
+    // The selected message can differ from the one that opened the reader.
+    await rows.first().locator('.watch-toggle').click();
+    await rows.first().locator('.board-line').last().press('Space');
+    await reader.waitFor();
+    await page.keyboard.press('ArrowLeft');
+    const show = reader.getByRole('link', {name:'Show in thread'});
+    const target = await show.getAttribute('href');
+    assert.equal(target, '/t/t1?m=m1-3&from=board');
+    assert.deepEqual(writes, [], 'paging through a preview keeps unread messages');
+    const receipt = page.waitForResponse(r => r.url().endsWith('/threads/t1/read'));
+    await show.click();
+    await page.locator('#message-m1-3').waitFor();
+    await receipt;
+    await button('Back').click();
+    const returned = await page.waitForSelector('.board-line:focus');
+    assert.equal(await returned.getAttribute('href'), target);
+    const rect = await returned.boundingBox();
+    assert.ok(rect.y >= 48 && rect.y + rect.height <= height);
+    assert.deepEqual(writes.splice(0), ['/threads/t1/read'], 'only opening the thread marks it read');
+    await capture('returned');
     await button('Choose threads').click();
     await button('Use suggested').click();
     await page.locator('.watch-link[href*="q=decision"]').click();

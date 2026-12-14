@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Link, Sheet, Spinner } from "../components/Common";
 import { IconActivity, IconAttach, IconBook, IconCheck, IconChevron, IconClose, IconRefresh, IconSelect, IconSearch } from "../components/Icons";
+import { messagePath } from "../components/LinkedMessage";
 import { PreviewReader } from "../components/ThreadPreview";
 import { messageExcerpt } from "../lib/messageExcerpt";
 import { QuestionCard } from "../components/QuestionCard";
@@ -21,7 +22,7 @@ import "./board.css";
 const capacity = 24;
 // Preserve the arrangement when returning from a thread. Fresh visits
 // get the current ranking. Never retain message bodies or thread titles.
-const arrangements = new Map<string, string[]>();
+const arrangements = new Map<string, { automatic: string[]; expanded: string | null }>();
 
 function readSelection(key: string): string[] {
   try {
@@ -73,8 +74,9 @@ function useWatchArrivals(visible: Thread[], expanded: string | null) {
 }
 
 function SessionBoard({ storageKey }: { storageKey: string }) {
+  const entry = storageKey + ":" + historyEntryKey();
   const [selection, setSelection] = useState(() => readSelection(storageKey));
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(() => arrangements.get(entry)?.expanded ?? null);
   const [editing, setEditing] = useState(false);
   const [revision, setRevision] = usePreviewRevision();
   const [restore, setRestore] = useState<"ready" | "loading" | "failed">("ready");
@@ -104,12 +106,11 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
       score(a) - score(b) || compareTimestamps(b.last_activity_at, a.last_activity_at) || a.id.localeCompare(b.id));
   }, [threads, live, now]);
   const suggested = ranked.slice(0, capacity).map(t => t.id);
-  const entry = storageKey + ":" + historyEntryKey();
-  const [automatic, setAutomatic] = useState<string[]>(() => arrangements.get(entry) ?? []);
+  const [automatic, setAutomatic] = useState<string[]>(() => arrangements.get(entry)?.automatic ?? []);
   useEffect(() => {
-    arrangements.set(entry, automatic);
+    arrangements.set(entry, { automatic, expanded });
     if (arrangements.size > 10) arrangements.delete(arrangements.keys().next().value!);
-  }, [automatic, entry]);
+  }, [automatic, expanded, entry]);
   // The order is a reading aid. Offer to bring in other sessions rather
   // than moving a row as the reader reaches for it.
   useEffect(() => {
@@ -250,7 +251,7 @@ function WatchRow({ thread: t, revision, now, expanded, fresh, toggle }: {
         <div id={"watch-" + t.id} className="watch-preview">
           {pending && <QuestionCard key={pending.id} q={pending} />}
           {!pending && summary && summary !== update && <p dir="auto">{summary}</p>}
-          <RecentMessages thread={t} path={path} now={now} revision={revision} />
+          <RecentMessages thread={t} now={now} revision={revision} />
         </div>
       )}
     </article>
@@ -259,14 +260,14 @@ function WatchRow({ thread: t, revision, now, expanded, fresh, toggle }: {
 
 // The folded list runs entirely on inbox updates. A preview owns a single
 // small request and live subscription, released as soon as it closes.
-function RecentMessages({ thread, path, now, revision }: {
-  thread: Thread; path: string; now: number; revision: number;
+function RecentMessages({ thread, now, revision }: {
+  thread: Thread; now: number; revision: number;
 }) {
   const { messages, state, retry } = useRecentMessages(thread.id, { revision });
   const [reading, read] = useState<{ id: string; initial: Message[] }>();
   return (
-    <div className="board-lines">
-      {messages.map(m => <MessageLine key={m.id} m={m} path={path} now={now}
+    <div className="board-lines" data-scroll-pending={state === "loading" ? "" : undefined}>
+      {messages.map(m => <MessageLine key={m.id} m={m} now={now}
         open={() => read({ id: m.id, initial: messages })} />)}
       {reading && <PreviewReader thread={thread} initial={reading.initial} live={messages} id={reading.id}
         source="board" select={id => read({ ...reading, id })} close={() => read(undefined)} />}
@@ -279,7 +280,8 @@ function RecentMessages({ thread, path, now, revision }: {
   );
 }
 
-function MessageLine({ m, path, now, open }: { m: Message; path: string; now: number; open: () => void }) {
+function MessageLine({ m, now, open }: { m: Message; now: number; open: () => void }) {
+  const href = messagePath(m.thread_id, m.id) + "&from=board";
   const who = m.sender === "user" ? replySource(m.origin) : m.sender === "system" ? "System" : "Agent";
   const files = m.attachments ?? [];
   const body = useMemo(() => messageExcerpt(m), [m]);
@@ -287,7 +289,7 @@ function MessageLine({ m, path, now, open }: { m: Message; path: string; now: nu
   const detail = files.length > 0 || body !== m.body || body.includes("\n") || body.length > 56;
   return (
     <div className="watch-message">
-      <Link className="board-line" href={path + "&m=" + encodeURIComponent(m.id)} data-sender={m.sender}
+      <Link className="board-line" href={href} data-scroll-anchor={href} data-sender={m.sender}
         aria-keyshortcuts="Space" onKeyDown={(e: React.KeyboardEvent<HTMLAnchorElement>) => {
           if (e.key !== " " || e.shiftKey || e.metaKey || e.altKey || e.ctrlKey) return;
           e.preventDefault();
