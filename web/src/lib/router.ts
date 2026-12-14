@@ -77,9 +77,12 @@ function remember(leaving?: string) {
   const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 0;
   // A sheet pins the list while the reader pages through messages. Its
   // current link may be several screens away from the one that opened it.
-  const result = leaving && (location.pathname === "/saved" || location.pathname === "/search") &&
-    (document.querySelector("a[data-search-result][aria-current=true]") ??
-      document.querySelector("a[data-search-result]:focus-visible"));
+  const selected = location.pathname === "/saved" || location.pathname === "/search"
+    ? document.querySelector("a[data-search-result][aria-current=true]") : null;
+  // Inbox keyboard navigation also returns to the link that opened the thread.
+  const focused = document.activeElement;
+  const result = focused?.matches("a[data-search-result]:focus-visible") && focused.getAttribute("href") === leaving
+    ? focused : selected;
   if (result && result.getAttribute("href") === leaving) {
     const row = result.closest<HTMLElement>("[data-scroll-anchor]");
     if (row?.dataset.scrollAnchor) {
