@@ -612,6 +612,32 @@ try {
     await page.locator('.upload-item').first().waitFor({ state: 'detached' });
     assert.deepEqual(sent.at(-1).attachments, ['file4', 'file5']);
     assert.equal(uploads, 5, 'the first file should not be uploaded twice');
+    // Inspect the draft before the server responds. Mixed files keep
+    // their order, and finishing the upload must not restart a comparison.
+    let completeImages;
+    holdUpload = new Promise(resolve => { completeImages = resolve; });
+    const draftFiles = page.locator('.composer input[type=file]');
+    await draftFiles.setInputFiles(path.join(root, 'web/public/icons/icon-192.png'));
+    await add('details.txt');
+    await draftFiles.setInputFiles(path.join(root, 'web/public/icons/icon-512.png'));
+    await page.locator('.upload-preview img').last().evaluate(el => el.decode());
+    await page.getByRole('button', {name:'Preview icon-512.png'}).click();
+    assert.equal(await localImage.locator('.viewer-count').innerText(), '2 / 2');
+    await page.keyboard.press('ArrowLeft');
+    await localImage.locator('.viewer-title').getByText('icon-192.png').waitFor();
+    await localImage.getByRole('button', {name:'Compare images'}).click();
+    const comparison = localImage.locator('.image-comparison');
+    await comparison.waitFor();
+    completeImages();
+    await page.locator('.upload-progress').first().waitFor({ state:'detached' });
+    assert.ok(await comparison.isVisible());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await localImage.waitFor({ state:'detached' });
+    for (const file of ['icon-192.png', 'details.txt', 'icon-512.png']) {
+      await page.getByRole('button', {name:'Remove ' + file}).click();
+    }
+    assert.equal(uploads, 8, 'comparing images does not re-upload files');
     // Removing a pending file cancels the request. A late completion
     // must not bring it back, even after returning to the same thread.
     let releaseDiscard;

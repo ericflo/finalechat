@@ -31,7 +31,7 @@ const warmed = new Map<string, HTMLImageElement>();
 function warm(a: Attachment | undefined) {
   if (!a) return;
   const src = viewSrc(a);
-  if (warmed.has(src)) return;
+  if (src.startsWith("blob:") || warmed.has(src)) return;
   const img = new Image();
   img.decoding = "async";
   img.src = src;
@@ -699,12 +699,12 @@ export function ImageViewer({ items, index, point, onClose, onReply, draft }: {
 
 /** A draft preview reads the local file. It stays available during an
  * upload or after a failure, without starting a second request. */
-function UploadPreview({ item, threadId }: { item: PendingUpload; threadId: string }) {
+function UploadPreview({ item, thumb, open }: {
+  item: PendingUpload; thumb: (el: HTMLImageElement | null) => void; open: () => void;
+}) {
   const { file, progress, error, attachment } = item;
   const status = useId();
   const [url, setURL] = useState<string>();
-  const [preview, setPreview] = useState<Attachment>();
-  const thumb = useRef<HTMLImageElement>(null);
   const isImage = file.type.startsWith("image/");
   useEffect(() => {
     if (!isImage) return;
@@ -726,23 +726,10 @@ function UploadPreview({ item, threadId }: { item: PendingUpload; threadId: stri
     </>
   );
   const title = `Preview ${file.name}`;
-  if (isImage) {
-    const open = () => {
-      if (!url) return;
-      setPreview({
-        id: item.key, thread_id: threadId, message_id: null, kind: "image", url,
-        filename: file.name, content_type: file.type, size: file.size, created_at: new Date(file.lastModified).toISOString(),
-        width: thumb.current?.naturalWidth, height: thumb.current?.naturalHeight,
-      });
-    };
-    return (
-      <>
-        <button type="button" className="upload-file" aria-haspopup="dialog" aria-label={title}
-          title={title} aria-describedby={status} disabled={!url} onClick={open}>{label}</button>
-        {preview && createPortal(<ImageViewer draft items={[preview]} index={0} onClose={() => setPreview(undefined)} />, document.body)}
-      </>
-    );
-  }
+  if (isImage) return (
+    <button type="button" className="upload-file" aria-haspopup="dialog" aria-label={title}
+      title={title} aria-describedby={status} disabled={!url} onClick={open}>{label}</button>
+  );
   return canPreviewText(file)
     ? <TextPreviewButton className="upload-file" file={file} title={title} aria-describedby={status}>{label}</TextPreviewButton>
     : <span className="upload-file">{label}</span>;
@@ -756,6 +743,27 @@ export function UploadTray({ threadId, items, onRemove, onRetry }: {
 }) {
   const failed = items.find(u => u.error);
   const tray = useRef<HTMLDivElement>(null);
+  const thumbs = useRef(new Map<string, HTMLImageElement>());
+  const [gallery, setGallery] = useState<{ images: Attachment[]; index: number }>();
+  // Borrow the thumbnail URLs instead of reading the files again. Snapshot
+  // the order on open so upload progress cannot reset a zoom or comparison.
+  const open = (key: string) => {
+    const images: Attachment[] = [];
+    for (const { key: id, file } of items) {
+      const img = thumbs.current.get(id);
+      if (!img) continue;
+      images.push({
+        id, thread_id: threadId, message_id: null, kind: "image", url: img.src, thumb_url: img.src,
+        filename: file.name, content_type: file.type, size: file.size, created_at: new Date(file.lastModified).toISOString(),
+        width: img.naturalWidth, height: img.naturalHeight,
+      });
+    }
+    const index = images.findIndex(image => image.id === key);
+    if (index >= 0) setGallery({ images, index });
+  };
+  useLayoutEffect(() => {
+    if (gallery?.images.some(img => !thumbs.current.has(img.id))) setGallery(undefined);
+  }, [gallery, items]);
   // Reveal a newly added or failed file without scrolling the transcript.
   const reveal = failed?.key ?? items.at(-1)?.key;
   useLayoutEffect(() => {
@@ -784,7 +792,10 @@ export function UploadTray({ threadId, items, onRemove, onRetry }: {
           const percent = Math.round(u.progress * 100);
           return (
             <div key={u.key} className={`upload-item${u.error ? " error" : ""}`} title={u.error ?? u.file.name}>
-              <UploadPreview item={u} threadId={threadId} />
+              <UploadPreview item={u} open={() => open(u.key)} thumb={el => {
+                if (el) thumbs.current.set(u.key, el);
+                else thumbs.current.delete(u.key);
+              }} />
               {!u.attachment && !u.error && <div className="upload-progress" style={{ width: `${percent}%` }} />}
               <button type="button" className="upload-remove" aria-label={`Remove ${u.file.name}`} onClick={() => onRemove(u.key)}>
                 <IconClose aria-hidden />
@@ -793,6 +804,10 @@ export function UploadTray({ threadId, items, onRemove, onRetry }: {
           );
         })}
       </div>
+      {gallery && createPortal(
+        <ImageViewer draft items={gallery.images} index={gallery.index} onClose={() => setGallery(undefined)} />,
+        document.body,
+      )}
     </div>
   );
 }
