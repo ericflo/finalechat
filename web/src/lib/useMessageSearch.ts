@@ -15,13 +15,17 @@ export function useMessageSearch(term: string, filters: MessageFilters, { key, a
   const [busy, setBusy] = useState(!!term);
   const [error, setError] = useState(false);
   const load = useRef<() => void>(() => {});
+  const active = useRef<AbortController | null>(null);
+  const stop = () => {
+    active.current?.abort();
+    active.current = null;
+    setBusy(false);
+  };
   useLayoutEffect(() => {
     setResult(empty);
     setError(false);
     setBusy(!!term);
     if (!term) return;
-    const controller = new AbortController();
-    const { signal } = controller;
     const removed = new Set<string>();
     const deletedThreads = new Set<string>();
     const bookmarks = new Map<string, boolean>();
@@ -34,12 +38,14 @@ export function useMessageSearch(term: string, filters: MessageFilters, { key, a
     // A page with no hits can have a cursor. Restore the number of pages
     // searched, including those gaps, on a trip to a message and Back.
     const target = key ? searchPosition(key).count : 0;
+    const cursors = new Set<string>();
     let pages = 0;
     let cursor: string | undefined;
-    let pending = false;
     const read = async () => {
-      if (pending || signal.aborted) return;
-      pending = true;
+      if (active.current) return;
+      active.current = new AbortController();
+      const { signal } = active.current;
+      const restoring = pages < target;
       setBusy(true);
       setError(false);
       try {
@@ -51,8 +57,9 @@ export function useMessageSearch(term: string, filters: MessageFilters, { key, a
           if (thread !== undefined && (response.thread_id !== thread || response.messages.some(m => m.thread_id !== thread))) {
             throw new Error("Unexpected message search scope");
           }
-          if (cursor && response.next_cursor === cursor) throw new Error("Repeated message search cursor");
+          if (response.next_cursor && cursors.has(response.next_cursor)) throw new Error("Repeated message search cursor");
           cursor = response.next_cursor;
+          if (cursor) cursors.add(cursor);
           pages++;
           if (key) rememberSearch(key, term, pages, filters);
           setResult(old => {
@@ -61,18 +68,25 @@ export function useMessageSearch(term: string, filters: MessageFilters, { key, a
               .map(m => ({ ...m, saved: bookmarks.get(m.id) ?? m.saved }));
             return { messages: [...old.messages, ...added], next: response.next_cursor, through: response.searched_through };
           });
-        } while (cursor && pages < target);
+          // A full-thread search skips empty batches until it finds a
+          // match. Back should stop at the previous depth, even if paused.
+          if (restoring ? pages >= target : !thread || response.messages.some(visible)) break;
+        } while (cursor);
       } catch {
         if (!signal.aborted) setError(true);
       } finally {
-        pending = false;
-        if (!signal.aborted) setBusy(false);
+        if (!signal.aborted) {
+          active.current = null;
+          setBusy(false);
+        }
       }
     };
     load.current = read;
     const timer = window.setTimeout(read, 0);
     return () => {
-      controller.abort();
+      active.current?.abort();
+      active.current = null;
+      load.current = () => {};
       window.clearTimeout(timer);
       offMessage();
       offThread();
@@ -80,5 +94,5 @@ export function useMessageSearch(term: string, filters: MessageFilters, { key, a
     };
   }, [key, term, filters, attempt, thread]);
 
-  return { result, busy, error, loadMore: () => load.current() };
+  return { result, busy, error, loadMore: () => load.current(), stop };
 }

@@ -59,6 +59,9 @@ try {
     }));
     const searches = [];
     let fullThread = false;
+    const pausedSearch = [];
+    let releaseSearch;
+    const heldPage = new Promise(resolve => { releaseSearch = resolve; });
     const recent = Array.from({ length: 50 }, (_, i) => ({
       ...originals[6], id: 'newer' + i, created_at: ago(80-i),
       body: ['Did we check the phone layout?', 'The list keeps your place when you rotate the screen.'][i%2],
@@ -108,6 +111,13 @@ try {
           assert.equal(thread_id, '6');
           if (q === 'legacy') return json({ messages: hits() });
           if (q === 'mixed') return json({ thread_id, messages: hits() });
+          if (q === 'cycle') return json({ thread_id, messages: [], next_cursor: cursor === 'a' ? 'b' : 'a' });
+          if (q === 'palette') {
+            pausedSearch.push(cursor);
+            if (!cursor) return json({ thread_id, messages: [], next_cursor: 'older', searched_through: ago(2500) });
+            if (pausedSearch.length === 2) await heldPage;
+            return json({ thread_id, messages: [] });
+          }
           if (q === 'inbox' && !from && !with_files && !cursor) {
             return json({ thread_id, messages: [], next_cursor: 'prior', searched_through: ago(2500) });
           }
@@ -488,11 +498,10 @@ try {
     await capture('find-history');
     if (name === 'desktop') await find.press('Control+Enter');
     else await fullSearch.tap();
-    await page.getByText('No matches so far').waitFor();
+    await rows.nth(11).waitFor();
+    assert.deepEqual(searches.slice(beforeFind), ['inbox', 'inbox'], 'full thread search should skip the empty first batch');
     assert.equal(await field.inputValue(), 'inbox');
     assert.equal(page.url(), base + '/search?thread=6');
-    await button('Search older messages').click();
-    await rows.nth(11).waitFor();
     assert.equal(await rows.locator('mark').count(), 12);
     assert.equal(await rows.locator('.saved-heading').count(), 0);
     assert.match(await rows.nth(1).innerText(), /Can you show me the inbox/);
@@ -519,12 +528,22 @@ try {
     await selectSender('You');
     await page.getByText('No matching messages').waitFor();
     await button('Clear filters').click();
+    await rows.nth(11).waitFor();
+    await search('palette');
+    await page.getByText(/Searching before/).waitFor();
+    await capture('searching');
+    await button('Stop searching').click();
+    releaseSearch();
     await page.getByText('No matches so far').waitFor();
-    for (const q of ['legacy', 'mixed']) {
+    await button('Search older messages').click();
+    await page.getByText('No matching messages').waitFor();
+    assert.deepEqual(pausedSearch, [undefined, 'older', 'older'], 'resume must start from the last completed batch');
+    for (const q of ['legacy', 'mixed', 'cycle']) {
       await search(q);
       await page.getByRole('alert').waitFor();
       assert.equal(await rows.count(), 0);
     }
+    assert.equal(searches.filter(q => q === 'cycle').length, 3);
     await button('Back').click();
     await page.locator('#message-m6').waitFor();
     assert.equal(page.url(), base + '/t/6');

@@ -16,7 +16,7 @@ export function MessageSearchScreen({ thread }: { thread: string | null }) {
   const [filters, setFilters] = useState(() => searchPosition(key).filters);
   const [input, setInput] = useState(term);
   const [attempt, setAttempt] = useState(0);
-  const { result, busy, error, loadMore } = useMessageSearch(term, filters, { key, attempt, thread: thread ?? undefined });
+  const { result, busy, error, loadMore, stop } = useMessageSearch(term, filters, { key, attempt, thread: thread ?? undefined });
   const field = useRef<HTMLInputElement>(null);
   const count = result.messages.length;
 
@@ -82,7 +82,15 @@ export function MessageSearchScreen({ thread }: { thread: string | null }) {
             </p>
             <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} singleThread={!!thread} />
           </>}
-          {busy && <p className="saved-status" role="status">Searching messages…</p>}
+          {busy && (thread && result.next ? (
+            <div className="search-progress">
+              <span className="spinner" aria-hidden />
+              <span role="status">{result.through
+                ? <>Searching before <time dateTime={result.through}>{fullDateTime(result.through)}</time></>
+                : "Searching older messages…"}</span>
+              <button className="btn small" type="button" aria-label="Stop searching" onClick={stop}>Stop</button>
+            </div>
+          ) : <p className="saved-status" role="status">Searching messages…</p>)}
           {error && <p className="saved-status" role="alert">Couldn’t search messages. Try again.</p>}
           {!busy && !error && !count && (
             <div className="empty" role="status">

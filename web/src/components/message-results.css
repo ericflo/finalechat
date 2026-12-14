@@ -93,6 +93,12 @@
 .message-count { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; margin: 2px 4px 12px; }
 .message-count bdi { font-weight: 600; color: var(--text); }
 .search-depth { margin: 14px 0 10px; text-align: center; color: var(--text-2); font-size: 13px; }
+.search-progress {
+  display: flex; align-items: center; gap: 10px; padding: 4px; color: var(--text-2); font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.search-progress .spinner { flex: none; }
+.search-progress .btn { margin-left: auto; min-height: 44px; }
 
 /* Inside a single thread the title appears once in the header. Keep
    times and authors aligned so the results read like a transcript. */
