@@ -17,6 +17,7 @@ import { ReplyFailure } from "../components/ReplyFailure";
 import { quotePrefix, replySummary, retryState, type LinkedQuote, type ReplyAttempt } from "../lib/reply";
 import { ReplyExtras } from "../components/ReplyExtras";
 import { AttachmentList, ImageViewer } from "../components/Attachments";
+import { CompareButton } from "../components/FilePair";
 import { Avatar, ConfirmSheet, CopyButton, Sheet, sheetsOpen } from "../components/Common";
 import { IconAttach, IconBellOff, IconBolt, IconChevron, IconClock, IconClose, IconDown, IconFolder, IconMaximize, IconMore, IconRefresh, IconSend, IconSettings, IconStop, IconTerminal, IconTrash, IconUndo } from "../components/Icons";
 import { NotifyBell, RelayBadge, RelaySheet, agentName, relayAgent, relayHost, relayReceipts, threadRelay } from "../components/Relay";
@@ -942,6 +943,7 @@ function RelayReportBubble({ m, transcriptAgent, grouped, showMeta, inspectThrea
   const text = reportText(m.body, part);
   const whole = !part;
   const brief = useMemo(() => whole && isBriefReport(text), [text, whole]);
+  const gallery = m.attachments && m.attachments.length > 1 && m.attachments.every(a => a.kind === "image");
   const [expanded, setOpen] = useState(false);
   const open = expanded && !brief;
   useLayoutEffect(() => { if (searchHit && !brief) setOpen(true); }, [searchHit, brief]);
@@ -988,6 +990,7 @@ function RelayReportBubble({ m, transcriptAgent, grouped, showMeta, inspectThrea
         {!!m.attachments?.length && (
           <div className="report-files"><AttachmentList items={m.attachments} onOpen={onOpen} /></div>
         )}
+        {gallery && !open && <CompareButton className="report-compare" items={m.attachments} />}
         {open && (
           <button type="button" className="show-less" onClick={() => change(false)}>
             Show less

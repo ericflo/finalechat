@@ -1339,13 +1339,32 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
     .msg .report-card:not(.open, :has(.message-more)) .message-actions { background: transparent; box-shadow: none; }
   }
 }
+.report-compare {
+  color: var(--accent-strong); font-size: 13px; font-weight: 600; display: inline-flex;
+  align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 4px 8px; border-radius: 10px;
+}
+.report-compare svg { width: 18px; height: 18px; }
+.report-compare:hover { background: var(--accent-soft); }
+@container (width < 600px) {
+  .report-card:not(.open) .att-grid { --attachment-height: 136px; }
+  .report-card:not(.open) .att-grid:has(.att-row + .att-row) { --attachment-height: 96px; }
+  .report-card:has(.report-compare) .report-files { grid-row: 3; padding-right: 88px; }
+  .report-compare {
+    grid-row: 3; grid-column: 1 / -1; place-self: center end; margin-right: 5px;
+    flex-direction: column; z-index: 1;
+  }
+}
+@container (width < 290px) {
+  .report-card:has(.report-compare) .report-files { padding-right: 54px; }
+  .report-compare { width: 44px; font-size: 0; gap: 0; }
+}
 /* A folded report and its screenshots share one row on wide transcripts.
    The expanded layout and downloads keep the full conversation width. */
 @container (min-width: 600px) {
   .report-card:not(.open):has(> .report-files > .att-grid:only-child) {
-    grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto 1fr;
     & .report-content {
-      display: flex; grid-column: 1; grid-row: 1; align-self: start; gap: 4px; padding: 8px 12px 2px 10px;
+      display: flex; grid-column: 1 / 3; grid-row: 1; align-self: start; gap: 4px; padding: 8px 12px 2px 10px;
     }
     & .report-line:not(.body) { -webkit-line-clamp: 4; }
     & .message-footer {
@@ -1353,8 +1372,9 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
       flex-direction: row; margin: 2px 8px 4px 6px;
     }
     & .message-more { flex-direction: row; gap: 6px; }
+    & .report-compare { grid-column: 2; grid-row: 2; align-self: end; margin: 0 5px 4px 0; }
     & .report-files {
-      grid-column: 2; grid-row: 1 / 3; padding: 7px 7px 7px 0;
+      grid-column: 3; grid-row: 1 / 3; padding: 7px 7px 7px 0;
       max-width: min(300px, 38cqi); --attachment-height: 112px;
     }
     & .att-grid { margin: 0; }

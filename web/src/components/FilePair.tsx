@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { onMessageRemoved } from "../lib/store";
 import type { Attachment } from "../lib/types";
@@ -33,27 +33,7 @@ export function useFilePair(thread: string) {
 
 export function PairTray({ pair, pick }: { pair: Pair; pick: (file: Attachment) => void }) {
   const [a, b] = pair;
-  const [open, setOpen] = useState(false);
   const tray = useRef<HTMLDivElement>(null);
-  const launch = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const ready = !!a && !!b;
-  useLayoutEffect(() => {
-    if (!open) return;
-    if (!ready) {
-      setOpen(false);
-      return;
-    }
-    const el = dialog.current!;
-    el.showModal();
-    el.querySelector<HTMLButtonElement>(".compare-done")?.focus();
-    return () => {
-      el.close();
-      const target = launch.current?.disabled ? tray.current : launch.current;
-      target?.focus({ preventScroll: true });
-    };
-  }, [open, ready]);
-
   return (
     <div className="pair-tray" ref={tray} tabIndex={-1} role="group" aria-label="Selected images">
       {pair.map((file, i) => {
@@ -75,17 +55,54 @@ export function PairTray({ pair, pick }: { pair: Pair; pick: (file: Attachment) 
           </div>
         );
       })}
-      <button ref={launch} type="button" className="btn primary" disabled={!ready} onClick={() => setOpen(true)}>
+      <CompareButton className="btn primary" items={a && b ? [a, b] : []} fallback={tray} />
+    </div>
+  );
+}
+
+// Enter the comparison directly from the thread or Files. Done and
+// Escape return to the same trigger, even if a sheet is underneath.
+export function CompareButton({ items, className, fallback }: {
+  items: Attachment[];
+  className: string;
+  fallback?: RefObject<HTMLElement | null>;
+}) {
+  const [open, setOpen] = useState(false);
+  const launch = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const ready = items.length >= 2;
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (!ready) {
+      setOpen(false);
+      return;
+    }
+    const el = dialog.current!;
+    const { overflow } = document.body.style;
+    document.body.style.overflow = "hidden";
+    el.showModal();
+    el.querySelector<HTMLButtonElement>(".compare-done")?.focus();
+    return () => {
+      el.close();
+      document.body.style.overflow = overflow;
+      const target = launch.current?.disabled ? fallback?.current : launch.current;
+      target?.focus({ preventScroll: true });
+    };
+  }, [open, ready, fallback]);
+
+  return (
+    <>
+      <button ref={launch} type="button" className={className} aria-haspopup="dialog" disabled={!ready} onClick={() => setOpen(true)}>
         <IconCompare aria-hidden />Compare
       </button>
-      {open && a && b && createPortal(
+      {open && ready && createPortal(
         <dialog ref={dialog} className="viewer" aria-label="Compare selected images" onCancel={event => {
           event.preventDefault();
           setOpen(false);
         }}>
-          <ImageComparison items={[a, b]} index={0} onDone={() => setOpen(false)} />
+          <ImageComparison items={items} index={0} onDone={() => setOpen(false)} />
         </dialog>, document.body
       )}
-    </div>
+    </>
   );
 }
