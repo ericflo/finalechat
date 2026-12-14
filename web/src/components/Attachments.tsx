@@ -355,7 +355,17 @@ export function ImageViewer({ items, index, point, onClose, onReply, draft }: {
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     dialog.showModal();
+    // Chromium can treat the next tap (including Close) as a request to
+    // stop a fling. Leave scrolling in the reader and thumbnail strip native.
+    const claimDrag = (event: TouchEvent) => {
+      if (event.cancelable && event.touches.length === 1 && event.target instanceof Element &&
+          event.target.closest(".viewer-body, .viewer-title, .compare-drag, .compare-stage.enlarged")) {
+        event.preventDefault();
+      }
+    };
+    dialog.addEventListener("touchmove", claimDrag, { passive: false });
     return () => {
+      dialog.removeEventListener("touchmove", claimDrag);
       dialog.close();
       document.body.style.overflow = overflow;
     };

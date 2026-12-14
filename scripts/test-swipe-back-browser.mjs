@@ -193,9 +193,8 @@ try {
       const at = Math.round(tile.y + tile.height / 2);
       await drag(dist, from, at);
       assert.ok(await preview.isHidden(), 'an inline image never pulls the inbox');
-      // Release at rest so Chromium doesn't consume the next tap to stop a fling.
-      await page.waitForTimeout(150);
       await send('pointerup', from + dist, at);
+      // The first tap after a flick should open (and later close) the viewer.
       await images.nth(1).tap();
       const viewer = page.getByRole('dialog', {name:'Image viewer'});
       const count = viewer.locator('.viewer-count');
@@ -210,7 +209,7 @@ try {
         assert.equal(await count.innerText(), '1 / 2');
         assert.equal(page.url(), base + '/t/16');
       }
-      await page.keyboard.press('Escape');
+      await viewer.getByRole('button', {name:'Close', exact:true}).tap();
       await viewer.waitFor({state:'detached'});
 
       const code = page.locator('#message-m21 pre');

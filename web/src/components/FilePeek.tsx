@@ -57,10 +57,22 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
         const y = e.clientY - box.top;
         setPeek({ start, index: start, x, y, width: box.width, height: box.height });
       }, holdMs);
+      // Claim only a horizontal swipe. Otherwise Chromium can swallow the
+      // next tap on a tile to stop a fling, even though nothing scrolled.
+      const claim = (event: TouchEvent) => {
+        if (event.cancelable && event.touches.length === 1) event.preventDefault();
+      };
+      let sliding = false;
       const detach = listenForDrag(e, move => {
         const dx = move.clientX - e.clientX;
+        const dy = move.clientY - e.clientY;
+        if (!sliding && e.pointerType === "touch" && Math.abs(dx) > Math.max(8, 1.5 * Math.abs(dy))) {
+          sliding = true;
+          window.clearTimeout(timer);
+          list.addEventListener("touchmove", claim, { passive: false });
+        }
         if (!suppress.current) {
-          if (Math.hypot(dx, move.clientY - e.clientY) > 8) cancel();
+          if (!sliding && Math.hypot(dx, dy) > 8) cancel();
           return;
         }
         const index = Math.max(0, Math.min(images.length - 1, start + Math.round(dx / peekStep)));
@@ -75,6 +87,7 @@ export function FilePeek({ gallery, images }: { gallery: RefObject<HTMLDivElemen
       window.addEventListener("keydown", escape, true);
       stop = () => {
         window.clearTimeout(timer);
+        list.removeEventListener("touchmove", claim);
         window.removeEventListener("keydown", escape, true);
         detach();
       };
