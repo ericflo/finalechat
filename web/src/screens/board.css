@@ -38,7 +38,6 @@
 }
 .watch-status { color: var(--signal); display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
 .watch-row[data-status] .watch-status::before { content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%; flex: none; }
-.watch-row[data-status="Recent"] .watch-row[data-status] .watch-status::before { background: transparent; border: 1px solid currentColor; }
 .watch-title { display: flex; gap: 5px; align-items: center; min-width: 0; }
 .watch-title strong { font-size: 15px; font-weight: 630; letter-spacing: -.01em; }
 .watch-project { color: var(--text-2); font-size: 13px; }
@@ -105,8 +104,6 @@
   .watch-preview, .board-chooser .sheet { padding-inline: 12px; }
 }
 @media (max-width: 365px) {
-  .board .topbar-inner { gap: 2px; padding-inline: 4px; }
-  .board .topbar .btn { padding-inline: 8px; }
   .watch-link { gap: 1px 6px; }
 }
 .board-chooser .sheet { display: flex; flex-direction: column; height: min(720px, 90dvh); overflow: hidden; padding-inline: 16px; }
@@ -129,3 +126,27 @@
 .board-choices [aria-pressed=true] .board-check { color: var(--accent-text); background: var(--accent); border-color: transparent; }
 .board-chooser footer { padding-top: 10px; border-top: 1px solid var(--border); }
 .board-chooser footer .btn { padding-inline: 8px; flex: 1; min-width: 0; font-size: 14px; }
+
+.watch-arrivals {
+  flex: none; font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums;
+  min-height: 40px; padding-inline: 10px; background: var(--accent-soft);
+  color: var(--accent-strong); border-radius: 12px;
+}
+.watch-arrivals:hover { background: var(--accent); color: white; }
+.watch-row[data-fresh] .watch-main { box-shadow: inset 3px 0 var(--accent); }
+.watch-row[data-fresh] .watch-update { color: var(--text); font-weight: 550; }
+.watch-row[data-fresh] time { color: var(--accent-strong); font-weight: 650; }
+.watch-main:focus-within { background: var(--accent-soft); }
+.watch-choose > svg { display: none; }
+@media (max-width: 440px) {
+  .board .topbar-inner { gap: 3px; }
+  .watch-choose span span { display: none; }
+}
+@media (max-width: 365px) {
+  .board .topbar-inner { gap: 2px; padding-inline: 4px; }
+  .board .topbar-title .sub { font-size: 11.5px; }
+  .watch-arrivals { min-width: 44px; padding-inline: 4px; }
+  .watch-choose > span { display: none; }
+  .watch-choose > svg { display: block; width: 19px; height: 19px; }
+  .watch-choose { width: 44px; }
+}

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Link, Sheet, Spinner } from "../components/Common";
-import { IconActivity, IconAttach, IconCheck, IconChevron, IconClose, IconRefresh, IconSearch } from "../components/Icons";
+import { IconActivity, IconAttach, IconCheck, IconChevron, IconClose, IconRefresh, IconSelect, IconSearch } from "../components/Icons";
 import { QuestionCard } from "../components/QuestionCard";
 import { TopBar } from "../components/TopBar";
 import { relayAgent, threadRelay } from "../components/Relay";
@@ -9,7 +9,7 @@ import { useLiveActivity } from "../lib/activity";
 import { busyFor, isWorking, matchesThread, needsUser, replySource, sessionProject, sessionStatus, threadSummary, threadTitle } from "../lib/inbox";
 import { stripANSI } from "../lib/markdown";
 import { historyEntryKey } from "../lib/router";
-import { loadInbox, refreshLive, restoreBoardThreads, toast, useStore } from "../lib/store";
+import { loadInbox, onMessageAdded, onMessageRemoved, refreshLive, restoreBoardThreads, toast, useStore } from "../lib/store";
 import { compactTime, compareTimestamps, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import type { Message, Thread } from "../lib/types";
 import { usePreviewRevision, useRecentMessages } from "../lib/useRecentMessages";
@@ -32,6 +32,42 @@ function readSelection(key: string): string[] {
 export function Board() {
   const user = useStore(s => s.user);
   return user ? <SessionBoard key={user.id} storageKey={"fc.board." + user.id} /> : null;
+}
+
+// The server's unread badge can predate this visit. Track fresh agent
+// output separately and only in memory. Jumping to it never marks it read.
+function useWatchArrivals(visible: Thread[], expanded: string | null) {
+  const [arrivals, setArrivals] = useState(() => new Map<string, { id: string; at: string; fresh: boolean }>());
+  const added = useEffectEvent((m: Message) => {
+    if (m.deleted || m.sender !== "agent" || !visible.some(t => t.id === m.thread_id)) return;
+    setArrivals(previous => {
+      const last = previous.get(m.thread_id);
+      if (last && (last.id === m.id || compareTimestamps(last.at, m.created_at) > 0)) return previous;
+      return new Map(previous).set(m.thread_id, { id: m.id, at: m.created_at, fresh: m.thread_id !== expanded });
+    });
+  });
+  const clear = (id: string, message?: string) => setArrivals(previous => {
+    const last = previous.get(id);
+    if (!last?.fresh || (message && last.id !== message)) return previous;
+    // Keep the identifier so a reconnect cannot re-light the row.
+    return new Map(previous).set(id, { ...last, fresh: false });
+  });
+  useEffect(() => {
+    const stopAdded = onMessageAdded(added);
+    const stopRemoved = onMessageRemoved(clear);
+    return () => { stopAdded(); stopRemoved(); };
+  }, []);
+  const changed = visible.filter(t => arrivals.get(t.id)?.fresh);
+  const next = changed[0];
+  const jump = () => {
+    if (!next) return;
+    const target = document.getElementById("watch-toggle-" + next.id);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    clear(next.id);
+  };
+  return { changed, next, jump, clear, reset: () => setArrivals(new Map()) };
 }
 
 function SessionBoard({ storageKey }: { storageKey: string }) {
@@ -81,8 +117,10 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
   }, [automatic, ranked, threads, loaded, ready, selection]);
   const ids = selection.length ? selection : automatic.length ? automatic : suggested;
   const visible = ids.flatMap(id => threads[id]?.id === id && !threads[id].archived_at ? [threads[id]] : []);
+  const arrivals = useWatchArrivals(visible, expanded);
   const outside = suggested.filter(id => !ids.includes(id)).length;
   const choose = (next: string[]) => {
+    arrivals.reset();
     setSelection(next);
     setExpanded(null);
     setAutomatic([]);
@@ -104,8 +142,17 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
     <div className="page board">
       <TopBar title="Watchlist" backTo="/" subtitle={stats.join(" · ") || (selection.length ? "Your threads" : "Suggested threads")} right={
         <>
+          {arrivals.next && (
+            <button type="button" className="watch-arrivals" onClick={arrivals.jump}
+              aria-label={`Updates in ${arrivals.changed.length} ${arrivals.changed.length === 1 ? "thread" : "threads"}. Jump to ${threadTitle(arrivals.next)}`}
+              title={`Jump to ${threadTitle(arrivals.next)} without marking read`}>
+              {arrivals.changed.length} new
+            </button>
+          )}
           <button type="button" className="icon-btn" aria-label="Refresh watchlist" title="Refresh watchlist" onClick={refresh}><IconRefresh /></button>
-          <button type="button" className="btn small primary" aria-haspopup="dialog" onClick={() => setEditing(true)}>Choose threads</button>
+          <button type="button" className="btn small primary watch-choose" aria-label="Choose threads" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+            <IconSelect aria-hidden /><span>Choose<span> threads</span></span>
+          </button>
         </>
       } />
       <main className="board-body">
@@ -125,7 +172,10 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
             </div>
             {visible.map(t => (
               <WatchRow key={t.id} thread={t} revision={revision} now={now} expanded={expanded === t.id}
-                toggle={() => setExpanded(expanded === t.id ? null : t.id)} />
+                fresh={arrivals.changed.includes(t)} toggle={() => {
+                  arrivals.clear(t.id);
+                  setExpanded(expanded === t.id ? null : t.id);
+                }} />
             ))}
           </div>
         )}
@@ -147,8 +197,8 @@ function SessionBoard({ storageKey }: { storageKey: string }) {
   );
 }
 
-function WatchRow({ thread: t, revision, now, expanded, toggle }: {
-  thread: Thread; revision: number; now: number; expanded: boolean; toggle: () => void;
+function WatchRow({ thread: t, revision, now, expanded, fresh, toggle }: {
+  thread: Thread; revision: number; now: number; expanded: boolean; fresh: boolean; toggle: () => void;
 }) {
   const live = useStore(s => s.live);
   // A new question must not replace one the reader is answering.
@@ -166,12 +216,14 @@ function WatchRow({ thread: t, revision, now, expanded, toggle }: {
   const link = pending ? path + "&q=" + encodeURIComponent(pending.id) : path;
   const project = sessionProject(t)?.name || (status ? agent : "");
   const summary = threadSummary(t);
-  const update = pending?.prompt || activity?.text || t.preview || summary || "No messages yet";
+  // A late status expiry must not hide a newer message at the jump target.
+  const showingActivity = activity && (!t.preview || compareTimestamps(activity.at, t.last_activity_at) >= 0);
+  const update = pending?.prompt || (showingActivity && activity.text) || t.preview || summary || "No messages yet";
   const answering = expanded && !!pending;
   const action = expanded ? "Collapse " : pending ? "Answer in " : "Preview ";
-  const when = pending?.created_at || activity?.since || t.last_activity_at;
+  const when = pending?.created_at || (showingActivity && activity.since) || t.last_activity_at;
   return (
-    <article className="watch-row" aria-label={title} data-status={status ?? undefined} data-scroll-anchor={path}>
+    <article className="watch-row" data-fresh={fresh || undefined} aria-label={title} data-status={status ?? undefined} data-scroll-anchor={path}>
       <div className="watch-main">
         <Link href={link} className="watch-link">
           <span className="watch-status">{!answering && status ? status : <bdi>{agent}</bdi>}</span>
@@ -182,10 +234,10 @@ function WatchRow({ thread: t, revision, now, expanded, toggle }: {
           <span className="watch-project" dir="auto">{project}</span>
           <span className="watch-update" dir="auto">{stripANSI(answering ? summary : update)}</span>
           <time dateTime={when} title={fullDateTime(when)}>
-            {activity && !pending ? busyFor(when, now) : compactTime(when, now)}
+            {showingActivity && !pending ? busyFor(when, now) : compactTime(when, now)}
           </time>
         </Link>
-        <button type="button" className="watch-toggle" aria-expanded={expanded}
+        <button type="button" className="watch-toggle" id={"watch-toggle-" + t.id} aria-expanded={expanded}
           aria-controls={expanded ? "watch-" + t.id : undefined}
           aria-label={action + title}
           title={expanded ? "Collapse" : pending ? "Answer here" : "Preview without marking read"} onClick={toggle}>

@@ -170,6 +170,43 @@ try {
     assert.equal(await search.getByText(/most recent title/).count(), 0);
     assert.deepEqual(reads, [1]);
     await capture('expanded');
+    const arrivals = page.locator('.watch-arrivals');
+    assert.equal(await arrivals.count(), 0, 'the expanded thread already shows new output');
+    const arrival = (i, body) => {
+      const message = { ...messages[i][0], id: 'arrived-' + i, created_at: ago(0), body };
+      return { message, thread: { ...threads[i], preview: body, preview_sender: 'agent', last_activity_at: message.created_at, unread_count: 1 } };
+    };
+    const offscreen = arrival(17, 'Exported the remaining 210 products.');
+    const devices = arrival(2, 'Device tests passed.');
+    const removed = arrival(4, 'Temporary update');
+    await emit('message.created', offscreen);
+    await emit('message.created', devices);
+    await emit('message.created', devices);
+    await emit('message.created', removed);
+    await emit('message.deleted', { message_id: removed.message.id, thread: threads[4] });
+    await button('Updates in 2 threads. Jump to iOS notifications').waitFor();
+    assert.equal(await rows.nth(2).locator('.watch-update').innerText(), devices.message.body);
+    assert.equal(await rows.locator('.watch-main').count(), 18);
+    if (name === 'phone') {
+      await page.setViewportSize({width:320, height});
+      await capture('new-small');
+      assert.ok(await page.locator('.topbar-title .sub').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+        'keep both counts legible on a narrow phone');
+      await page.setViewportSize({width, height});
+    }
+    await capture('new');
+    await arrivals.click();
+    await emit('message.created', devices);
+    await button('Updates in 1 thread. Jump to Catalog export').click();
+    await page.waitForFunction(() => document.activeElement?.matches('#watch-toggle-t17') &&
+      document.activeElement.getBoundingClientRect().bottom <= innerHeight);
+    assert.equal(await arrivals.count(), 0);
+    assert.equal(await search.locator('.watch-preview').count(), 1);
+    assert.equal(await rows.last().locator('.unread-count').innerText(), '1');
+    assert.deepEqual(reads, [1], 'jumping never requests messages');
+    assert.deepEqual(writes, []);
+    await capture('arrived');
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await emit('message.deleted', { message_id: 'fresh', thread: threads[1] });
     await search.getByText(/Title matches now/).waitFor({ state: 'detached' });
     mode = 'failed';
@@ -225,6 +262,10 @@ try {
     await page.getByRole('radio', { name:'Yes' }).click();
     await page.locator('.board-line').last().waitFor();
     await capture('answer');
+    await emit('message.created', arrival(3, 'Shortcuts documented.'));
+    await arrivals.click();
+    assert.equal(await page.getByRole('radio', { name:'Yes' }).getAttribute('aria-checked'), 'true');
+    assert.deepEqual(writes, [], 'jumping keeps a pending answer private');
     // A second question while composing must not move Yes onto a different prompt.
     const following = { ...pending, id:'follow-up', prompt:'Should we add a coupon field?' };
     await emit('question.created', { question:following, thread:{...threads[0], pending_questions:2} });
