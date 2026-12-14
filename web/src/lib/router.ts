@@ -149,7 +149,7 @@ function restore(spot: Spot) {
   raf = requestAnimationFrame(tick);
 }
 
-type LinkOptions = { resumeFrom?: string; passage?: string };
+export type LinkOptions = { resumeFrom?: string; passage?: string; occurrence?: number };
 type NavigationOptions = LinkOptions & { replace?: boolean; transition?: boolean; alreadyAnimated?: boolean; searchQuery?: string };
 
 export function navigate(to: string, opts: NavigationOptions = {}) {
@@ -164,7 +164,7 @@ export function navigate(to: string, opts: NavigationOptions = {}) {
   else window.history.pushState(next, "", to);
   currentKey = next.key;
   if (opts.resumeFrom) resumeReading(currentKey, opts.resumeFrom);
-  if (opts.passage) rememberPassage(currentKey, opts.passage);
+  if (opts.passage) rememberPassage(currentKey, opts.passage, opts.occurrence);
   if (opts.searchQuery) rememberSearch(currentKey, opts.searchQuery, 0);
   if (opts.transition === false) {
     listeners.forEach((l) => l());

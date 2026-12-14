@@ -77,8 +77,9 @@ export function OriginalMessage({ thread, source, onClose, onJump }: Props) {
   );
 }
 
-export function OriginalContent({ message, quote, pattern }: {
+export function OriginalContent({ message, quote, pattern, occurrence = 0, onOccurrence }: {
   message: Message; quote?: string; pattern?: RegExp | null;
+  occurrence?: number; onOccurrence?: (index: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const markdown = useMarkdownActions();
@@ -87,19 +88,17 @@ export function OriginalContent({ message, quote, pattern }: {
     __html: message.format === "markdown" ? renderMarkdown(message.body) : renderText(message.body),
   }), [message]);
   const [passages, setPassages] = useState<ReturnType<typeof readerPassages>>();
-  const [at, setAt] = useState(0);
   const count = passages?.count ?? 0;
-  const move = (by: number) => setAt(index => (index + by + count) % count);
+  const move = (by: number) => onOccurrence?.((occurrence + by + count) % count);
   useLayoutEffect(() => {
     const needle = pattern ?? quote;
     const body = ref.current!.querySelector<HTMLElement>(".md")!;
     setPassages(needle ? readerPassages(body, needle) : undefined);
-    setAt(0);
   }, [quote, pattern, html]);
 
   useLayoutEffect(() => {
     const el = ref.current!;
-    const selected = passages?.mark(at);
+    const selected = passages?.mark(occurrence);
     if (!selected) return;
     const { first, clear } = selected;
     if (pattern) {
@@ -112,13 +111,13 @@ export function OriginalContent({ message, quote, pattern }: {
       if (rect.bottom > bounds.bottom) el.scrollTop += rect.top - bounds.top - bounds.height / 3;
     }
     return clear;
-  }, [passages, at, pattern]);
+  }, [passages, occurrence, pattern]);
 
   return (
     <>
       {count > 1 && <div className="reader-hits" role="group" aria-label="Matches in this message">
         <button type="button" aria-label="Previous match in message" onClick={() => move(-1)}><IconDown aria-hidden /></button>
-        <span role="status" aria-label={`Match ${at + 1} of ${count}`}>{at + 1}/<wbr />{count}</span>
+        <span role="status" aria-label={`Match ${occurrence + 1} of ${count}`}>{occurrence + 1}/<wbr />{count}</span>
         <button type="button" aria-label="Next match in message" onClick={() => move(1)}><IconDown aria-hidden /></button>
       </div>}
       <div ref={ref} className="original-content" tabIndex={0} onClick={markdown.onClick}

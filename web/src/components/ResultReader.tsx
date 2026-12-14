@@ -66,6 +66,8 @@ export type Reader = ReturnType<typeof useResultReader>;
 
 export function ResultReader({ reader, messages, term }: { reader: Reader; messages: Hit[]; term: string }) {
   const { current, split, index, select, close } = reader;
+  const [occurrence, setOccurrence] = useState(0);
+  useLayoutEffect(() => setOccurrence(0), [current?.id, term]);
   if (!current) return null;
   const heading = current.title || current.agent || "Untitled thread";
   const when = fullDateTime(current.created_at);
@@ -96,7 +98,7 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
         </div>
         <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
       </header>
-      <ReaderBody key={current.id} hit={current} term={term} />
+      <ReaderBody key={current.id} hit={current} term={term} occurrence={occurrence} onOccurrence={setOccurrence} />
       <footer>
         <button type="button" className="icon-btn" aria-label="Previous result" aria-disabled={!index} onClick={() => move(-1)}>
           <IconBack aria-hidden />
@@ -105,7 +107,7 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
         <button type="button" className="icon-btn" aria-label="Next result" aria-disabled={index === messages.length - 1} onClick={() => move(1)}>
           <IconChevron aria-hidden />
         </button>
-        <Link href={path} passage={term} aria-label="Show in thread">
+        <Link href={path} passage={term} occurrence={occurrence} aria-label="Show in thread">
           <span>Show in thread</span><span>Thread</span><IconChevron aria-hidden />
         </Link>
       </footer>
@@ -118,7 +120,9 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
 
 // Fetch only this message. Opening a conversation would also move its
 // unread boundary. Keying the body by hit unmounts any nested viewers.
-function ReaderBody({ hit, term }: { hit: Hit; term: string }) {
+function ReaderBody({ hit, term, occurrence, onOccurrence }: {
+  hit: Hit; term: string; occurrence: number; onOccurrence: (index: number) => void;
+}) {
   const [message, setMessage] = useState<Message>();
   const [failure, setFailure] = useState<"missing" | "error">();
   const [attempt, retry] = useState(0);
@@ -142,7 +146,7 @@ function ReaderBody({ hit, term }: { hit: Hit; term: string }) {
   }, [hit.id, hit.thread_id, attempt]);
 
   if (message) return <>
-    <OriginalContent message={message} pattern={pattern} />
+    <OriginalContent message={message} pattern={pattern} occurrence={occurrence} onOccurrence={onOccurrence} />
     {message.body && <CopyButton text={message.body} label="Copy message" className="icon-btn reader-copy" />}
   </>;
   return <div role="status" className="reader-loading">

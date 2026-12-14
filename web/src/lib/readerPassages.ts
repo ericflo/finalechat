@@ -6,7 +6,7 @@ export function readerPassages(root: HTMLElement, needle: string | RegExp) {
   let body = "";
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node instanceof HTMLBRElement) body += "\n";
-    if (!(node instanceof Text) || !node.length || node.parentElement?.closest(".code-head, .table-head, button")) continue;
+    if (!(node instanceof Text) || !node.length || node.parentElement?.closest(".code-head, .table-head, button:not(.linked-quote button)")) continue;
     const start = body.length;
     body += node.data;
     parts.push({ node, start, end: body.length });
@@ -38,18 +38,36 @@ export function readerPassages(root: HTMLElement, needle: string | RegExp) {
     for (const match of normalized.matchAll(all)) add(match.index, match[0].length);
   }
 
-  // Only the active occurrence needs DOM nodes. Restore the exact text
-  // nodes when moving on, even when two hits share a single paragraph.
-  const mark = (index: number) => {
+  function* segments(index: number) {
     const hit = hits[index];
     if (!hit) return;
-    const undo: (() => void)[] = [];
-    let first: HTMLElement | undefined;
     for (const { node, start, end } of parts) {
       if (start >= hit.end) break;
       if (end <= hit.start) continue;
-      const from = Math.max(0, hit.start - start);
-      const to = Math.min(node.length, hit.end - start);
+      yield { node, from: Math.max(0, hit.start - start), to: Math.min(node.length, hit.end - start) };
+    }
+  }
+
+  // The live conversation uses the same offsets without replacing any
+  // text nodes under selection, links or code controls.
+  const range = (index: number) => {
+    let result: Range | undefined;
+    for (const { node, from, to } of segments(index)) {
+      if (!result) {
+        result = document.createRange();
+        result.setStart(node, from);
+      }
+      result.setEnd(node, to);
+    }
+    return result;
+  };
+
+  // Only the active occurrence needs DOM nodes. Restore the exact text
+  // nodes when moving on, even when two hits share a single paragraph.
+  const mark = (index: number) => {
+    const undo: (() => void)[] = [];
+    let first: HTMLElement | undefined;
+    for (const { node, from, to } of segments(index)) {
       const prefix = document.createTextNode(node.data.slice(0, from));
       const middle = document.createElement("mark");
       middle.className = "quoted-passage";
@@ -61,5 +79,5 @@ export function readerPassages(root: HTMLElement, needle: string | RegExp) {
     }
     if (first) return { first, clear: () => { for (const restore of undo) restore(); } };
   };
-  return { count: hits.length, mark };
+  return { count: hits.length, mark, range };
 }

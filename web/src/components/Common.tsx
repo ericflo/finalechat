@@ -2,7 +2,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExterna
 import { besideRow } from "../lib/besideRow";
 import { fitToKeyboard } from "../lib/fitToKeyboard";
 import { linkSegments } from "../lib/links";
-import { onLinkClick } from "../lib/router";
+import { onLinkClick, type LinkOptions } from "../lib/router";
 import { dismissToast, getState, toast, useStore, type Toast } from "../lib/store";
 import { useToastSwipe } from "./useToastSwipe";
 import { SheetHandle } from "./SheetHandle";
@@ -13,18 +13,16 @@ type LinkProps = {
   children: ReactNode;
   className?: string;
   onClick?: () => void;
-  resumeFrom?: string;
-  passage?: string;
-} & Record<string, unknown>;
+} & LinkOptions & Record<string, unknown>;
 
-export function Link({ href, children, className, onClick, resumeFrom, passage, ...rest }: LinkProps) {
+export function Link({ href, children, className, onClick, resumeFrom, passage, occurrence, ...rest }: LinkProps) {
   return (
     <a
       href={href}
       className={className}
       onClick={(e) => {
         onClick?.();
-        onLinkClick(e, { resumeFrom, passage });
+        onLinkClick(e, { resumeFrom, passage, occurrence });
       }}
       {...rest}
     >

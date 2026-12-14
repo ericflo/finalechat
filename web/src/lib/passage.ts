@@ -1,3 +1,5 @@
+import { readerPassages } from "./readerPassages";
+
 // A soft wrap in a path splits the text into siblings around <wbr>.
 // Match once and translate the offsets back to the original text nodes.
 function matchRange(node: Node, pattern: RegExp) {
@@ -20,17 +22,27 @@ function matchRange(node: Node, pattern: RegExp) {
   }
 }
 
+function findPassage(card: HTMLElement, pattern: RegExp, occurrence?: number) {
+  // Only a selection from the reader needs all occurrences. Restrict
+  // counting to the message so its author and other labels don't shift it.
+  if (occurrence !== undefined) {
+    const body = card.querySelector<HTMLElement>(".body, .screen-text");
+    const selected = body && readerPassages(body, pattern).range(occurrence);
+    if (selected) return selected;
+  }
+  const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest(".message-footer, .code-head, .table-head, .q-actions")) continue;
+    const first = matchRange(node, pattern);
+    if (first) return first;
+  }
+}
+
 // Search within the rendered message so the match can sit inside a
 // separately scrolling table, code block or terminal. Keep the linked
 // passage and the live Find selection independent.
-export function revealPassage(card: HTMLElement, pattern: RegExp, name: "thread-hit" | "linked-hit") {
-  const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-  let range: Range | undefined;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.parentElement?.closest(".message-footer, .code-head, .table-head, .q-actions")) continue;
-    range = matchRange(node, pattern);
-    if (range) break;
-  }
+export function revealPassage(card: HTMLElement, pattern: RegExp, name: "thread-hit" | "linked-hit", occurrence?: number) {
+  const range = findPassage(card, pattern, occurrence);
   if (!range || !range.getClientRects().length) return;
   if (typeof Highlight !== "undefined" && CSS.highlights) CSS.highlights.set(name, new Highlight(range));
   scrollToPassage(range);

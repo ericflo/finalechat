@@ -532,8 +532,10 @@ try {
       'The first pass uncovered a problem with the reply control.',
       '**VoiceOver** used to read the entire message twice when you swiped right. It now announces the quote once and moves to the reply field.',
       'The keyboard stays open if you change the quote. You can resume typing where you left off.',
+      'VoiceOver also announces the time and sender.',
       '## On a tablet',
       'The list keeps its width after you rotate the screen. Dragging the divider keeps the current message in view.',
+      'On a tablet, *Voice*Over reads the thread title before the number of unread replies.',
       ...Array(3).fill(lead).flat(),
     ];
     originals[1].body = report.join('\n\n');
@@ -560,6 +562,21 @@ try {
     await rows.first().waitFor();
     assert.equal(await field.inputValue(), 'voiceover');
     assert.equal(await highlight(), undefined);
+    // Keep the third match, including both sides of the formatting
+    // boundary, when leaving the reader for the full conversation.
+    await rows.first().press('Space');
+    await reader.getByText('1/3', { exact: true }).waitFor();
+    await button('Previous match in message').click();
+    await reader.getByText('3/3', { exact: true }).waitFor();
+    await capture('third-in-reader');
+    await reader.getByRole('link', { name: 'Show in thread' }).click();
+    await centered('#message-m1 .body em');
+    if (await page.evaluate(() => !!CSS.highlights)) assert.equal(await highlight(), 'VoiceOver');
+    await capture('third-in-thread');
+    assert.ok(!await page.evaluate(() => /voiceover/i.test(JSON.stringify([location.href, localStorage, sessionStorage, history.state]))));
+    await button('Back').click();
+    await rows.first().waitFor();
+    assert.equal(await field.inputValue(), 'voiceover');
     const finish = holdRefresh();
     await rows.first().click();
     const checking = page.locator('.thread-refresh');

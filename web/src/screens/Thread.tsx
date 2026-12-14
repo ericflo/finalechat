@@ -140,7 +140,8 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   const markdown = useMarkdownActions();
   const focusedMessage = useLinkedMessage(id, highlightMessage);
   const linkedEntry = highlightMessage ? historyEntryKey() : null;
-  const passage = useSearchPattern(linkedEntry ? passageFor(linkedEntry) : "");
+  const hint = linkedEntry ? passageFor(linkedEntry) : undefined;
+  const passage = useSearchPattern(hint?.query ?? "");
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const dividerRef = useRef<HTMLDivElement>(null);
@@ -208,7 +209,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
       let hit: ReturnType<typeof revealPassage>;
       const frame = requestAnimationFrame(() => {
         if (!node.isConnected) return;
-        hit = revealPassage(node, passage, "linked-hit");
+        hit = revealPassage(node, passage, "linked-hit", hint?.occurrence);
         if (hit && getState().readBoundary?.thread !== id) pendingPassage.current = hit.range;
       });
       return () => {
@@ -217,7 +218,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         hit?.clear();
       };
     }
-  }, [id, loaded, focusedMessage, linkedEntry, passage]);
+  }, [id, loaded, focusedMessage, linkedEntry, passage, hint?.occurrence]);
 
   // A late refresh can add and remove a status row. Only keep a search
   // hit centered until the reader takes control of the transcript.
