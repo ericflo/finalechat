@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, APIError } from "../lib/api";
 import { renderMarkdown, renderText } from "../lib/markdown";
+import { readerPassages } from "../lib/readerPassages";
 import { scrollToPassage } from "../lib/passage";
 import type { LinkedQuote } from "../lib/reply";
 import { getState, onMessageRemoved } from "../lib/store";
@@ -8,7 +9,7 @@ import { fullDateTime } from "../lib/time";
 import type { Attachment, Message } from "../lib/types";
 import { AttachmentList, ImageViewer } from "./Attachments";
 import { Sheet, Spinner } from "./Common";
-import { IconChevron, IconClose } from "./Icons";
+import { IconChevron, IconClose, IconDown } from "./Icons";
 import { useMarkdownActions } from "./MarkdownActions";
 import "./original-message.css";
 
@@ -85,13 +86,22 @@ export function OriginalContent({ message, quote, pattern }: {
   const html = useMemo(() => ({
     __html: message.format === "markdown" ? renderMarkdown(message.body) : renderText(message.body),
   }), [message]);
+  const [passages, setPassages] = useState<ReturnType<typeof readerPassages>>();
+  const [at, setAt] = useState(0);
+  const count = passages?.count ?? 0;
+  const move = (by: number) => setAt(index => (index + by + count) % count);
+  useLayoutEffect(() => {
+    const needle = pattern ?? quote;
+    const body = ref.current!.querySelector<HTMLElement>(".md")!;
+    setPassages(needle ? readerPassages(body, needle) : undefined);
+    setAt(0);
+  }, [quote, pattern, html]);
+
   useLayoutEffect(() => {
     const el = ref.current!;
-    const needle = pattern ?? quote;
-    if (!needle) return;
-    const marks = markPassage(el, needle);
-    if (!marks.length) return;
-    const first = marks[0]!;
+    const selected = passages?.mark(at);
+    if (!selected) return;
+    const { first, clear } = selected;
     if (pattern) {
       const range = document.createRange();
       range.selectNodeContents(first);
@@ -101,12 +111,23 @@ export function OriginalContent({ message, quote, pattern }: {
       const bounds = el.getBoundingClientRect();
       if (rect.bottom > bounds.bottom) el.scrollTop += rect.top - bounds.top - bounds.height / 3;
     }
-    return () => { for (const mark of marks) mark.replaceWith(...mark.childNodes); };
-  }, [quote, pattern, html]);
+    return clear;
+  }, [passages, at, pattern]);
 
   return (
     <>
-      <div ref={ref} className="original-content" tabIndex={0} onClick={markdown.onClick}>
+      {count > 1 && <div className="reader-hits" role="group" aria-label="Matches in this message">
+        <button type="button" aria-label="Previous match in message" onClick={() => move(-1)}><IconDown aria-hidden /></button>
+        <span role="status" aria-label={`Match ${at + 1} of ${count}`}>{at + 1}/<wbr />{count}</span>
+        <button type="button" aria-label="Next match in message" onClick={() => move(1)}><IconDown aria-hidden /></button>
+      </div>}
+      <div ref={ref} className="original-content" tabIndex={0} onClick={markdown.onClick}
+        aria-description={count > 1 ? "Enter moves to the next match. Shift Enter moves to the previous one." : undefined}
+        onKeyDown={e => {
+          if (count < 2 || e.key !== "Enter" || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          move(e.shiftKey ? -1 : 1);
+        }}>
         <div className="md" dir={message.format === "text" ? "auto" : undefined} dangerouslySetInnerHTML={html} />
         {!!message.attachments?.length && <AttachmentList items={message.attachments} onOpen={(items, index) => setViewing({ items, index })} />}
       </div>
@@ -114,52 +135,4 @@ export function OriginalContent({ message, quote, pattern }: {
       {viewing && <ImageViewer {...viewing} onClose={() => setViewing(null)} />}
     </>
   );
-}
-
-// Match across inline formatting. Use one mark per text node so links,
-// emphasis and the reader controls keep their structure. Never parse the
-// selected text as HTML or change the transcript's cached markup.
-function markPassage(el: HTMLElement, needle: string | RegExp) {
-  const marks: HTMLElement[] = [];
-  // Reply collapses whitespace, including selections spanning paragraphs.
-  // Treat a plain-text <br> as a line break, then translate the normalized
-  // match back to the original text offsets without rewriting any markup.
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  const parts: (Text | HTMLBRElement)[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if ((node instanceof Text || node instanceof HTMLBRElement) &&
-        !node.parentElement?.closest(".code-head, .table-head")) parts.push(node);
-  }
-  const body = parts.map(node => node instanceof Text ? node.data : "\n").join("");
-  const normalized = body.replace(/\s+/g, " ");
-  const hit = needle instanceof RegExp ? needle.exec(normalized) : null;
-  const text = typeof needle === "string" ?
-    (needle.endsWith("…") ? needle.slice(0, -1) : needle).replace(/\s+/g, " ").trim() : hit?.[0];
-  if (!text) return marks;
-  let match = hit?.index ?? normalized.indexOf(text);
-  if (match < 0) return marks;
-  let end = match + text.length;
-  for (const space of body.matchAll(/\s{2,}/g)) {
-    if (space.index >= end) break;
-    const extra = space[0].length - 1;
-    if (space.index < match) match += extra;
-    end += extra;
-  }
-  let offset = 0;
-  for (const node of parts) {
-    if (offset >= end) break;
-    if (node instanceof HTMLBRElement) { offset++; continue; }
-    const next = offset + node.length;
-    if (next > match && node.length) {
-      const range = document.createRange();
-      range.setStart(node, Math.max(0, match - offset));
-      range.setEnd(node, Math.min(node.length, end - offset));
-      const mark = document.createElement("mark");
-      mark.className = "quoted-passage";
-      range.surroundContents(mark);
-      marks.push(mark);
-    }
-    offset = next;
-  }
-  return marks;
 }

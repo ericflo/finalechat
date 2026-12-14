@@ -225,6 +225,7 @@ try {
     page.on('request', record);
     await read.click();
     await reader.getByText(originals[0].body).waitFor();
+    assert.equal(await reader.locator('.reader-hits').count(), 0);
     await capture('reader');
     await reader.getByRole('button', { name: 'Next result' }).click();
     await reader.getByText(originals[2].body).waitFor();
@@ -237,7 +238,9 @@ try {
     let delayed;
     let attempts = 0;
     const readerReport = ['## Deployment notes', ...Array.from({ length: 32 }, (_, i) =>
-      i === 16 ? 'The **installation steps** work on all three platforms.' : 'Check ' + (i+1) + ' passed. The updated build is ready for review.')].join('\n\n');
+      i === 16 ? 'The **installation steps** work on all three platforms.' :
+      i === 29 ? '**Installation** steps for the desktop app use the same command. The installation steps for the server are in the release notes.' :
+      'Check ' + (i+1) + ' passed. The updated build is ready for review.')].join('\n\n');
     await page.route(firstURL, route => {
       attempts++;
       if (attempts === 1) return route.fulfill({ status: 503, json: { error: { message: 'Offline.' } } });
@@ -255,6 +258,25 @@ try {
         document.querySelector('.result-reader footer').getBoundingClientRect().bottom <= innerHeight;
     });
     await capture('reader-long');
+    const passage = reader.locator('.original-content');
+    const text = await passage.textContent();
+    const firstTop = await passage.evaluate(el => el.scrollTop);
+    const count = reader.locator('.reader-hits [role="status"]');
+    assert.equal(await count.textContent(), '1/3');
+    await button('Next match in message').click();
+    assert.equal(await count.textContent(), '2/3');
+    assert.ok(await passage.evaluate(el => el.scrollTop) > firstTop);
+    assert.deepEqual(await passage.locator('mark').allTextContents(), ['Installation', ' steps']);
+    await capture('reader-second');
+    await passage.press('Enter');
+    assert.equal(await count.textContent(), '3/3');
+    await passage.press('Enter');
+    assert.equal(await count.textContent(), '1/3');
+    await passage.press('Shift+Enter');
+    assert.equal(await count.textContent(), '3/3');
+    await button('Previous match in message').click();
+    assert.equal(await count.textContent(), '2/3');
+    assert.equal(await passage.textContent(), text);
     await button('Next result').click();
     await reader.getByText(originals[2].body).waitFor();
     const pending = page.waitForRequest(firstURL);

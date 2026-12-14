@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { createPortal } from "react-dom";
 import { api, APIError } from "../lib/api";
 import { replySource } from "../lib/inbox";
-import { fullDateTime } from "../lib/time";
+import { compactTime, fullDateTime } from "../lib/time";
 import type { Message, MessageHit, SavedMessage } from "../lib/types";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useWideLayout } from "../lib/useWideLayout";
@@ -68,6 +68,7 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
   const { current, split, index, select, close } = reader;
   if (!current) return null;
   const heading = current.title || current.agent || "Untitled thread";
+  const when = fullDateTime(current.created_at);
   const from = current.sender === "user" ? replySource(current.origin) : current.sender === "system" ? "System" : current.agent || "Agent";
   const path = messagePath(current.thread_id, current.id) + ("saved_at" in current ? "&from=saved" : "&from=search");
   const move = (by: number) => {
@@ -89,7 +90,9 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
       <header>
         <div aria-live="polite" aria-atomic="true">
           <h2 dir="auto" title={heading}>{heading}</h2>
-          <p><bdi>{from}</bdi> · <time dateTime={current.created_at}>{fullDateTime(current.created_at)}</time></p>
+          <p><bdi>{from}</bdi> · <time dateTime={current.created_at} title={when} aria-label={when}>
+            <span>{when}</span><span>{compactTime(current.created_at)}</span>
+          </time></p>
         </div>
         <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
       </header>
@@ -102,7 +105,9 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
         <button type="button" className="icon-btn" aria-label="Next result" aria-disabled={index === messages.length - 1} onClick={() => move(1)}>
           <IconChevron aria-hidden />
         </button>
-        <Link href={path} passage={term}>Show in thread <IconChevron aria-hidden /></Link>
+        <Link href={path} passage={term} aria-label="Show in thread">
+          <span>Show in thread</span><span>Thread</span><IconChevron aria-hidden />
+        </Link>
       </footer>
     </section>
   );
