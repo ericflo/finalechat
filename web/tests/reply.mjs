@@ -2,9 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readReplies, storeReply } from "../src/lib/replyStorage.ts";
 import { linkedQuote, replySummary, retryState } from '../src/lib/reply.ts';
-import { quoteLine } from '../src/lib/messageQuote.ts';
+import { imageQuote, quoteLine } from '../src/lib/messageQuote.ts';
 
 describe('reply excerpts', () => {
+  it('keeps image quotes on one line, preserving the position and file extension', () => {
+    const image = { filename: 'A\n  B screenshot.png', width: 1200, height: 640 };
+    assert.equal(imageQuote(image, 1), 'Image 2 · A B screenshot.png');
+    image.filename = '🌱'.repeat(78) + '.png';
+    const quote = imageQuote(image, 2, { x: 0, y: 639 });
+    assert.equal(quote, 'Image 3 · ' + '🌱'.repeat(38) + '…' + '🌱'.repeat(17) + '.png · (0, 639) px from top left · 1200 × 640');
+  });
   it('keeps a folded report quote short without splitting surrogate pairs', () => {
     assert.equal(quoteLine('  Ready.\n   All tests pass.  '), 'Ready. All tests pass.');
     assert.equal(quoteLine('🌱'.repeat(120)), '🌱'.repeat(120));

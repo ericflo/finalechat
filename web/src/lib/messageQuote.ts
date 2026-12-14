@@ -25,3 +25,14 @@ export function quoteLine(source: string) {
   const chars = Array.from(source.replace(/\s+/g, " ").trim().slice(0, 2 * limit + 1));
   return chars.length > limit ? chars.slice(0, limit - 1).join("").trimEnd() + "…" : chars.join("");
 }
+
+export interface ImagePoint { x: number; y: number }
+
+/** Use the image's position in the message as well as its name. Screenshots
+ * can share a filename. Keep the pixel reference intact even for a long name. */
+export function imageQuote(image: { filename: string; width?: number; height?: number }, index: number, point?: ImagePoint) {
+  const chars = Array.from(quoteLine(image.filename));
+  const name = chars.length > 60 ? chars.slice(0, 38).join("") + "…" + chars.slice(-21).join("") : chars.join("");
+  const title = `Image ${index + 1} · ${name}`;
+  return point ? `${title} · (${point.x}, ${point.y}) px from top left · ${image.width} × ${image.height}` : title;
+}

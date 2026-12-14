@@ -4,9 +4,10 @@ import type { Attachment } from "../lib/types";
 import { canPreviewText, TextPreviewButton } from "./TextPreview";
 import { ScreenshotReader } from "./ScreenshotReader";
 import { ImageComparison } from "./ImageComparison";
+import { ImageReply } from "./ImageReply";
 import { FilePeek } from "./FilePeek";
 import { onMessageRemoved } from "../lib/store";
-import { IconBack, IconBook, IconClose, IconCompare, IconDownload, IconFile, IconRefresh, IconMinus, IconPlus } from "./Icons";
+import { IconBack, IconBook, IconClose, IconCompare, IconDownload, IconFile, IconRefresh, IconMinus, IconPlus, IconReply } from "./Icons";
 
 export function humanSize(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -246,15 +247,20 @@ interface Gesture {
  * release the strip glides to whichever image it should rest on. Pinch,
  * double-tap and wheel zoom, drag to pan, and a swipe down to dismiss.
  * Terminal screenshots need the zoom. */
-export function ImageViewer({ items, index, onClose }: { items: Attachment[]; index: number; onClose: () => void }) {
+export function ImageViewer({ items, index, onClose, onReply }: {
+  items: Attachment[]; index: number; onClose: () => void; onReply?: (line: string) => void;
+}) {
   const [i, setI] = useState(Math.min(index, items.length - 1));
   const item = items[i] as Attachment;
-  const [panel, setPanel] = useState<"compare" | "read" | null>(null);
+  const [panel, setPanel] = useState<"compare" | "read" | "reply" | null>(null);
+  const replying = panel === "reply";
+  const hideViewer = !!panel && !replying;
+  const reply = useRef<HTMLButtonElement>(null);
   const compare = useRef<HTMLButtonElement>(null);
   const read = useRef<HTMLButtonElement>(null);
   const tall = !!item.height && !!item.width && item.height >= item.width * 1.6;
   const finishPanel = () => {
-    const trigger = panel === "read" ? read : compare;
+    const trigger = panel === "read" ? read : replying ? reply : compare;
     setPanel(null);
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   };
@@ -548,7 +554,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     event.preventDefault();
   });
   const onResize = useEffectEvent(() => {
-    if (!panel && view.scale > 1) setView(clamp(view));
+    if (!hideViewer && view.scale > 1) setView(clamp(view));
   });
   useEffect(() => {
     const body = bodyRef.current!;
@@ -563,7 +569,8 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     };
   }, []);
 
-  const description = panel === "read" ? "Scroll through the screenshot. Escape returns to the viewer."
+  const description = replying ? "Select a point or quote the entire image. Escape returns to the viewer."
+    : panel === "read" ? "Scroll through the screenshot. Escape returns to the viewer."
     : panel === "compare" ? "Compare images. Escape returns to the viewer."
     : "Arrow keys change image. Plus and minus zoom, Shift and arrow keys pan, and zero fits the image.";
   return (
@@ -574,7 +581,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
     }}>
       {panel === "compare" && <ImageComparison items={items} index={i} onDone={finishPanel} />}
       {panel === "read" && <ScreenshotReader item={item} onDone={finishPanel} />}
-      <div className="viewer-bar" hidden={!!panel}>
+      <div className="viewer-bar" hidden={hideViewer} inert={replying}>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
           <IconClose />
         </button>
@@ -600,7 +607,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
           <IconDownload />
         </a>
       </div>
-      <div ref={bodyRef} hidden={!!panel} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      <div ref={bodyRef} hidden={hideViewer} inert={replying} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div
           ref={trackRef}
           className="viewer-track"
@@ -613,7 +620,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
           )}
         </div>
       </div>
-      <div className="viewer-controls" hidden={!!panel}>
+      <div className="viewer-controls" hidden={hideViewer} inert={replying}>
         {items.length > 1 && (
           <>
             <div className="viewer-group">
@@ -635,6 +642,12 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
             </div>
           </>
         )}
+        {onReply && (
+          <button ref={reply} type="button" className="icon-btn viewer-reply" aria-label="Reply to image"
+            title="Reply to image or mark a point" onClick={() => setPanel("reply")}>
+            <IconReply aria-hidden /><span>Reply</span>
+          </button>
+        )}
         <div className="viewer-group">
           <button type="button" className="icon-btn" aria-label="Zoom out" title="Zoom out (−)" aria-disabled={view.scale === 1} onClick={() => zoom(1 / 1.5)}>
             <IconMinus />
@@ -647,6 +660,7 @@ export function ImageViewer({ items, index, onClose }: { items: Attachment[]; in
           </button>
         </div>
       </div>
+      {replying && onReply && <ImageReply item={item} index={i} stage={bodyRef} onCancel={finishPanel} onReply={onReply} />}
     </dialog>
   );
 }

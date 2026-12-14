@@ -39,6 +39,10 @@ messages[0].attachments = [tall];
 messages[1].attachments = [[390, 844], [820, 1180], [1366, 900]].map(([width, height], i) => ({
   ...images[i], width, height,
 }));
+// A half-resolution display copy must still quote the original pixel.
+messages[2].attachments = images.map(image => ({
+  ...image, thread_id: 'thread', message_id: 'm2', width: 2400, height: 1260, display_width: 1200, display_height: 630,
+}));
 for (const message of messages.slice(4)) {
   message.attachments = message.attachments.map((image, i) =>
     i % 3 ? { ...image, width: 390, height: 844 } : image);
@@ -229,6 +233,55 @@ try {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
     assert.ok(await opener.evaluate(el => el === document.activeElement), 'return to thumbnail');
+    const composer = page.locator('.composer textarea');
+    const draft = "Could we move this?";
+    await composer.fill(draft);
+    await opener.click();
+    const image = dialog.locator('.viewer-slide[aria-hidden=false] img:not(.viewer-thumb)');
+    await image.evaluate(img => img.decode());
+    await button('Zoom in').click();
+    await image.evaluate(img => Promise.all(img.getAnimations().map(a => a.finished)));
+    const before = await image.boundingBox();
+    const reply = button('Reply to image');
+    await reply.click();
+    const output = dialog.locator('.image-reply output');
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await output.innerText(), '1210, 631 px');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.matches('.viewer-reply'));
+    assert.equal(await position.innerText(), '8 / 8');
+    assert.equal(await scale.innerText(), '150%');
+    assert.deepEqual(await image.boundingBox(), before);
+    assert.equal(await page.locator('#quoted-text').count(), 0);
+    await reply.click();
+    const x = Math.round(before.x + before.width * .32);
+    const y = Math.round(before.y + before.height * .4);
+    if (width < 900) {
+      await page.touchscreen.tap(width / 2, 70);
+      assert.equal(await output.innerText(), 'Whole image', 'ignore the black margin');
+      await page.touchscreen.tap(x, y);
+    } else {
+      await page.mouse.move(x + 22, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 3 });
+      await dialog.locator('.point-loupe').waitFor();
+      await page.mouse.up();
+    }
+    const coords = (await output.innerText()).match(/\d+/g).map(Number);
+    assert.ok(Math.abs(coords[0] - 768) < 4 && Math.abs(coords[1] - 504) < 4, 'original coordinates ' + coords);
+    await button('Clear').click();
+    await button('Quote image').waitFor();
+    await page.mouse.click(x, y);
+    const spot = (await output.innerText()).replace(' px', '');
+    await button('Quote point').click();
+    const preview = page.locator('#quoted-text button bdi');
+    await preview.waitFor();
+    assert.equal(await preview.textContent(), 'Image 8 · ' + images[7].filename + ' · (' + spot + ') px from top left · 2400 × 1260');
+    assert.equal(await composer.inputValue(), draft);
+    assert.ok(await composer.evaluate(el => el === document.activeElement));
+    await page.getByLabel('Remove quote').click();
+    await composer.fill('');
     await page.locator('#message-m3 .att-image').last().click();
     await button('Compare images').click();
     await dialog.locator('.compare-stage').waitFor();

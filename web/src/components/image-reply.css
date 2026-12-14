@@ -1,0 +1,55 @@
+.viewer .viewer-reply {
+  width: auto; min-width: 44px; gap: 6px; padding-inline: 10px;
+  font-size: 14px; font-weight: 650; color: #d4d1ff;
+}
+.viewer-controls:has(> .viewer-reply:first-child) { justify-content: center; gap: 24px; }
+@container (width < 400px) {
+  .viewer-group ~ .viewer-reply span { display: none; }
+}
+@container (width < 340px) {
+  .viewer-controls:has(.viewer-reply) .viewer-group .icon-btn { width: 38px; }
+  .viewer-controls:has(.viewer-reply) :is(.viewer-fit, .viewer-count) { min-width: 42px; font-size: 12px; }
+}
+.image-reply { position: absolute; inset: 0; display: flex; flex-direction: column; font-size: 14px; }
+.image-reply button { min-height: 44px; font-weight: 600; color: #cfcbff; border-radius: 12px; }
+.image-reply .viewer-bar button { width: 56px; }
+.image-reply button:disabled { opacity: .4; cursor: default; }
+.image-reply .viewer-controls { justify-content: center; gap: clamp(12px, 5vw, 44px); }
+.image-reply output { color: #dedce8; font-weight: 500; }
+.image-reply .viewer-controls button {
+  display: inline-flex; align-items: center; gap: 6px; padding-inline: 16px;
+  background: #c4bfff; color: #1b173b;
+}
+.image-reply .viewer-controls button svg { width: 18px; height: 18px; }
+@media (hover: hover) {
+  .image-reply .viewer-bar button:enabled:hover { background: #ffffff18; }
+  .image-reply .viewer-controls button:hover { background: #d7d4ff; }
+}
+.point-area {
+  position: relative; flex: 1; touch-action: none; cursor: crosshair; overflow: hidden;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.image-marker, .point-loupe {
+  position: absolute; translate: -50% -50%; pointer-events: none;
+  border-radius: 50%; display: grid; place-items: center;
+}
+.image-marker {
+  width: 28px; height: 28px; border: 3px solid #6354f6;
+  box-shadow: 0 0 0 2px white, inset 0 0 0 1px white, 0 2px 12px #0007;
+}
+.point-loupe::after {
+  content: ""; border: 2px solid #6354f6; width: 10px; height: 10px;
+  box-shadow: 0 0 0 1.5px white, 0 1px 4px #0009; border-radius: 50%;
+}
+.point-loupe {
+  width: 88px; height: 88px; background-color: #141419; background-repeat: no-repeat;
+  box-shadow: 0 0 0 3px white, 0 5px 24px #0008;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .image-marker { animation: mark-point .2s var(--ease); }
+  @keyframes mark-point { from { scale: 1.35; opacity: .4; } }
+}
+@media (max-width: 359px) {
+  .image-reply .viewer-bar { gap: 2px; }
+  .image-reply .viewer-title { font-size: 13px; }
+}

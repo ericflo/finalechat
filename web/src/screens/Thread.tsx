@@ -550,6 +550,13 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   const quoteReply = useCallback((line: string, messageId: string) => composer.current?.quote(line, messageId), [composer]);
   const openViewer = useCallback((items: Attachment[], index: number) => setViewing({ items, index }), []);
 
+  const imageSource = viewing && messages?.find(m => m.id === viewing.items[0]?.message_id && m.sender === "agent" && !m.deleted);
+  const replyToImage = imageSource ? (line: string) => {
+    // Release the modal's focus before asking the keyboard to come up.
+    flushSync(() => setViewing(null));
+    quoteReply(line, imageSource.id);
+  } : undefined;
+
   const showInThread = (message: string) => {
     flushSync(() => {
       setOriginal(null);
@@ -801,7 +808,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
       />
       {relayMenu && controlRelay && <RelaySheet thread={id} relay={controlRelay} requestingScreen={!!screenRequest} onClose={() => setRelayMenu(false)} onSend={sendCommand} stopSession={stoppable ? { label: stoppable.stop?.label || "Stop session", onClick: () => { setRelayMenu(false); setStopOpen("stop"); } } : undefined} />}
       {stopOpen && stoppable && <StopSessionSheet session={stoppable} archive={stopOpen === "archive"} onClose={() => setStopOpen(false)} onArchived={() => { if (window.location.pathname === `/t/${id}`) goBack("/"); }} />}
-      {viewing && <ImageViewer items={viewing.items} index={viewing.index} onClose={() => setViewing(null)} />}
+      {viewing && <ImageViewer {...viewing} onReply={replyToImage} onClose={() => setViewing(null)} />}
 
       {filesOpen && <ThreadFiles thread={id} title={title} onClose={() => setFilesOpen(false)} onMessage={showInThread} />}
 
