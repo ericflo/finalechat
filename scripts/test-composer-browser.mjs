@@ -199,6 +199,10 @@ try {
     assert.equal(await input.inputValue(), '');
     assert.ok(await send.isDisabled(), 'a quote alone should not enable Send');
     await input.fill('  Keep my draft');
+    if (name !== 'phone') {
+      assert.deepEqual(await input.boundingBox(), drafting, 'quoting keeps the caret and editor in place');
+      assert.ok((await wrap.boundingBox()).height <= emptyHeight + 56);
+    }
     // A select-all immediately after quoting must win over default caret placement.
     const replyToFile = await reply('f');
     await replyToFile.evaluate(async button => {
@@ -219,7 +223,31 @@ try {
     assert.equal(await input.inputValue(), '> All checks passed\n\n  Keep my draft');
     await input.fill('First message');
     await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true, ctrlKey: true });
+    if (name !== 'phone') await tapReply('c');
     await add('first.txt');
+    await page.locator('.upload-progress').waitFor({ state: 'detached' });
+    if (name !== 'phone') {
+      assert.ok((await wrap.boundingBox()).height <= emptyHeight + 68, 'attach after quoting');
+      await remove.click();
+    }
+    await tapReply('c');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 420 });
+      const summary = page.getByRole('button', {name: /^Reply details.*first.txt/});
+      await summary.waitFor();
+      assert.ok((await wrap.boundingBox()).height < 100, 'a short screen only needs two rows');
+      assert.ok(await summary.locator('[data-files="1"]').isVisible());
+      await summary.tap();
+      await page.getByRole('dialog', { name: 'Reply details' }).getByText('first.txt').waitFor();
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({width, height});
+    } else {
+      assert.deepEqual(await input.boundingBox(), drafting, 'one file and a quote keep the same editor');
+      assert.ok((await wrap.boundingBox()).height <= emptyHeight + 68);
+    }
+    await page.screenshot({ path: path.join(shots, name + '-quoted-file.png'), animations: 'disabled' });
+    await remove.click();
+    assert.equal(await input.inputValue(), 'First message');
     await send.click();
     assert.ok(await send.isDisabled());
     await input.fill('What about queries with punctuation?');

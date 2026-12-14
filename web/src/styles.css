@@ -683,7 +683,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   .composer-tools .composer-routing { padding-inline: 0; }
   .composer:has(.composer-routing) .composer-field { margin-inline: 2px; }
   .composer:has(.composer-routing) textarea { padding-left: 10px; }
-  .composer.text-only .thread-jump { margin: 0; }
+  .composer.routed .thread-jump { margin: 0; }
   /* The empty field and its reading controls share one grid cell.
      Reserve the exact button widths so even a long placeholder clips
      before the controls. A real draft always has a separate toolbar. */
@@ -715,21 +715,22 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .delivery-options:disabled { opacity: 1; color: var(--text-3); font-weight: 500; }
 .delivery-options:enabled:hover { background: var(--accent-soft); }
 .delivery-options svg { width: 16px; height: 16px; }
-/* A plain reply fits on one line in wider panes, including with a sidebar.
-   Keep the recipient and start of the field fixed on the first keystroke. */
+/* Give quotes and attachments their own row above the editor. Adding
+   either leaves the recipient, caret and delivery controls in place. */
 @container reply (min-width: 620px) {
-  .composer.text-only { flex-wrap: nowrap; gap: 4px; reading-flow: flex-visual; }
-  .composer.text-only :is(.composer-tools, .composer-routing) { display: contents; }
-  .composer.text-only .route-picker { order: -2; flex: none; max-width: 150px; }
-  .composer.text-only .attach-btn { order: -1; }
-  .composer.text-only .route-pip { width: auto; height: 44px; gap: 6px; padding: 0 6px; background: none; border-color: transparent; }
-  .composer.text-only .route-pip > span:not(.avatar) { display: block; }
-  .composer.text-only .route-pip:is(:hover, [aria-expanded="true"]) { background: var(--accent-soft); }
-  .composer.text-only :is(.expand-reply, .undo-reuse, .delivery-options) {
+  .composer.routed { gap: 0 4px; reading-flow: flex-visual; }
+  .composer.routed :is(.extras-inline, .extras-summary) { order: -3; flex: 0 0 100%; min-width: 0; }
+  .composer.routed :is(.composer-tools, .composer-routing) { display: contents; }
+  .composer.routed .route-picker { order: -2; flex: none; max-width: 150px; }
+  .composer.routed .attach-btn { order: -1; }
+  .composer.routed .route-pip { width: auto; height: 44px; gap: 6px; padding: 0 6px; background: none; border-color: transparent; }
+  .composer.routed .route-pip > span:not(.avatar) { display: block; }
+  .composer.routed .route-pip:is(:hover, [aria-expanded="true"]) { background: var(--accent-soft); }
+  .composer.routed :is(.expand-reply, .undo-reuse, .delivery-options) {
     order: 1; justify-content: center; width: 44px; min-height: 44px; margin: 0;
   }
-  .composer.text-only :is(.expand-reply, .undo-reuse, .delivery-options) > span { display: none; }
-  .composer.text-only .send-btn { order: 2; }
+  .composer.routed :is(.expand-reply, .undo-reuse, .delivery-options) > span { display: none; }
+  .composer.routed .send-btn { order: 2; }
 }
 .delivery-sheet .sheet-title button { margin-left: auto; }
 .delivery-preview { margin: 12px; padding: 12px; background: var(--accent-soft); border-radius: 13px; font-size: 15px; overflow-wrap: anywhere; }
@@ -785,7 +786,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
    recipient and editing tools. Typing and line wrapping stay undisturbed. */
 .composer-wrap:not(.compact) .composer-routing .thread-jump { margin: -4px 0; }
 @container reply (min-width: 620px) {
-  .composer-wrap .composer.text-only .thread-jump { margin: 0; }
+  .composer-wrap .composer.routed .thread-jump { margin: 0; }
 }
 @container reply (width < 500px) {
   .composer-wrap .composer-routing:has(.thread-jump) { gap: 2px; }

@@ -35,6 +35,9 @@ export function ReplyExtras({ threadId, quote, replyTo, uploads, onOpen, onEdit,
   const spot = image?.point ? `${image.point.x}, ${image.point.y} px` : "";
   const failed = uploads.some(u => u.error);
   const uploading = uploads.some(u => !u.attachment && !u.error);
+  // Choose the layout in the same render as the contents. WebKit can
+  // otherwise lay out a newly inserted quote above the file for a frame.
+  const paired = !!quote && uploads.length === 1 && !failed;
   const files = uploads.length === 1 ? uploads[0]!.file.name : `${uploads.length} files`;
   const actOnQuote = (change: () => void) => {
     // Let the sheet restore focus before opening the original or editor. Keep both
@@ -88,7 +91,7 @@ export function ReplyExtras({ threadId, quote, replyTo, uploads, onOpen, onEdit,
         onClick={() => setOpen(true)}>
         {quote && <span><IconReply aria-hidden /><bdi>{image && spot ? `${spot} · ${image.item.filename}` : quote}</bdi></span>}
         {uploads.length > 0 && (
-          <span>
+          <span data-files={quote && !uploading && !failed ? uploads.length : undefined}>
             {failed ? <IconAlert aria-hidden /> : <IconAttach aria-hidden />}
             {failed ? <strong role="alert">{fileStatus}</strong> : <bdi>{fileStatus}</bdi>}
           </span>
@@ -103,7 +106,7 @@ export function ReplyExtras({ threadId, quote, replyTo, uploads, onOpen, onEdit,
           </div>
           {details}
         </Sheet>, document.body,
-      ) : <div className="extras-inline">{details}</div>}
+      ) : <div className="extras-inline" data-paired={paired || undefined}>{details}</div>}
     </>
   );
 }

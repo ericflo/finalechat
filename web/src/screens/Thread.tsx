@@ -1457,8 +1457,8 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
   const canSend = !busy && ready.length === uploads.length && (replyText.trim().length > 0 || ready.length > 0);
   // The empty field already names the recipient. Keep the same picker and
   // textarea mounted when the first keystroke reveals delivery controls.
-  const textOnly = live && !quote && !uploads.length && !ended && !offline;
-  const compact = textOnly && !text && !attempt;
+  const routed = live && !ended && !offline;
+  const compact = routed && !quote && !uploads.length && !text && !attempt;
   const recipient = toAgent ? agent : host;
   const placeholder = offline ? "Offline. Your reply is kept until you're back."
     : !live ? "Write a reply…"
@@ -1561,7 +1561,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
       )}
       {ended && <div className="composer-note">This session has ended. Your reply is kept here for the next one.</div>}
       <form
-        className={textOnly ? "composer text-only" : "composer"}
+        className={routed ? "composer routed" : "composer"}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
