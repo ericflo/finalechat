@@ -68,8 +68,15 @@ button.day-divider:hover { color: var(--accent-strong); border-color: var(--acce
 }
 .index-messages[data-finals] button > span { -webkit-line-clamp: 3; }
 /* The footer stays in reach even when filtering shortens the sheet. */
-.index-finals {
+.index-option {
   display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin: -5px 0;
   cursor: pointer; font-size: 14px; font-weight: 550; color: var(--text);
 }
-.index-finals input { width: 17px; height: 17px; accent-color: var(--accent); }
+.index-option input { width: 17px; height: 17px; accent-color: var(--accent); }
+.index-messages button[data-paired] { border-radius: 9px 9px 0 0; font-weight: 600; }
+.index-messages button.index-reply { border-radius: 0 0 9px 9px; color: var(--text-2); font-size: 13px; }
+.index-messages button.index-reply::before { display: none; }
+.index-messages button.index-reply > span { padding-inline-start: 8px; border-inline-start: 2px solid var(--border-strong); }
+.index-messages [aria-current] + .index-reply { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
+.index-messages [aria-current] + .index-reply > span { border-color: var(--accent); }
+.index-messages .index-reply:hover { color: var(--text); background: var(--surface-2); }

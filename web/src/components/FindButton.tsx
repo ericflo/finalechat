@@ -4,7 +4,8 @@ import { listenForDrag } from "../lib/drag";
 import { onMessageRemoved } from "../lib/store";
 import { sheetsOpen } from "./Common";
 import { IconClose, IconSearch } from "./Icons";
-import { ExchangeText, exchanges, type Exchange } from "./PromptNavigation";
+import { exchanges, type Exchange } from "./exchanges";
+import { ExchangeText } from "./PromptNavigation";
 import type { ThreadItem } from "./ThreadSearch";
 import "./find-button.css";
 

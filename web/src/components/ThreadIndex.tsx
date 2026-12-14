@@ -1,11 +1,12 @@
 import { Fragment, useMemo, useRef, useState, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { capturePlace, restorePlace } from "../lib/threadPlace";
 import { messageExcerpt } from "../lib/messageExcerpt";
 import { reportDuration, reportMidTurn, reportPart } from "../lib/reports";
 import type { Message } from "../lib/types";
 import { dayLabel, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import { Sheet } from "./Common";
+import { exchanges, replyLabel } from "./exchanges";
 import { IconBolt, IconChevron, IconClose, IconTerminal } from "./Icons";
 import { moveInSection, ThreadSections, useSectionScroll } from "./ThreadSections";
 import type { ThreadItem } from "./ThreadSearch";
@@ -103,18 +104,36 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
   const first = sections.find(([, , count]) => count > 0)?.[0] ?? "days";
   const [chosen, setChosen] = useState<Section>(reading.days ? "days" : first);
   const [finalOnly, setFinalOnly] = useState(false);
+  const [replies, setReplies] = useState(false);
   const section = sections.some(([key, , n]) => key === chosen && n) ? chosen : "days";
   const mixed = section === "reports" && groups.finals.length > 0 && groups.finals.length < groups.reports.length;
   const view = mixed && finalOnly ? "finals" : section;
   const rows = view === "days" ? undefined : groups[view];
   const activeId = view === "days" ? undefined : current[view];
-  const excerpts = useMemo(() => rows?.map(messageExcerpt) ?? [], [rows]);
+  const pairs = useMemo(() => section === "you"
+    ? new Map(exchanges(items).map(row => [row.prompt.id, row])) : undefined, [items, section]);
+  const hasReplies = pairs && groups.you.some(m => pairs.get(m.id)?.reply);
+  const excerpts = useMemo(() => rows?.map(m => pairs?.get(m.id)?.text ?? messageExcerpt(m)) ?? [], [rows, pairs]);
   const entries = useRef<HTMLDivElement>(null);
   const position = useRef<ReturnType<typeof capturePlace>>(null);
   const now = new Date(useNow(60000));
   const day = days.find(d => sameDay(d.at, reading.at)) ?? days[0];
 
   useSectionScroll(entries, view);
+
+  // Keep the prompt in place even when the reader has scrolled away
+  // from the current exchange before expanding the answers.
+  const toggleReplies = (checked: boolean) => {
+    const box = entries.current;
+    if (!box) return;
+    const top = box.scrollTop + (box.firstElementChild?.clientHeight ?? 0);
+    const active = box.querySelector<HTMLButtonElement>("button[aria-current]");
+    const anchor = active && active.offsetTop >= top && active.offsetTop + active.offsetHeight <= box.scrollTop + box.clientHeight
+      ? active : Array.from(box.querySelectorAll<HTMLButtonElement>("button:not(.index-reply)")).find(b => b.offsetTop >= top);
+    const offset = anchor && anchor.offsetTop - box.scrollTop;
+    flushSync(() => setReplies(checked));
+    if (anchor && offset !== undefined) box.scrollTop = anchor.offsetTop - offset;
+  };
 
   const close = (target?: Day | Message) => {
     onClose(target && "id" in target ? target.id : undefined);
@@ -150,12 +169,13 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
           onKeyDown={e => moveInSection(entries.current, e)}>
           {rows.map((m, i) => {
             const active = m.id === activeId;
+            const reply = replies && pairs?.get(m.id)?.reply;
             return (
               <Fragment key={m.id}>
                 {(!i || !sameDay(m.created_at, rows[i - 1]!.created_at)) && (
                   <div className="index-day">{dayLabel(m.created_at, now)}</div>
                 )}
-                <button type="button" aria-current={active || undefined}
+                <button type="button" aria-current={active || undefined} data-paired={reply ? "" : undefined}
                   onClick={() => close(m)}>
                   <div>
                     <time dateTime={m.created_at} title={fullDateTime(m.created_at)}>{shortTime(m.created_at)}</time>
@@ -168,6 +188,22 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
                   </span>
                   <IconChevron aria-hidden />
                 </button>
+                {reply && (
+                  <button type="button" className="index-reply" onClick={() => close(reply)}>
+                    <div>
+                      <small>{replyLabel(reply)}</small>
+                      <time dateTime={reply.created_at} title={fullDateTime(reply.created_at)}>
+                        {sameDay(m.created_at, reply.created_at) ? shortTime(reply.created_at)
+                          : new Date(reply.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      </time>
+                    </div>
+                    <span dir="auto">
+                      {reply.importance === "important" && <IconBolt className="important-mark" aria-label="Important" />}
+                      {messageExcerpt(reply)}
+                    </span>
+                    <IconChevron aria-hidden />
+                  </button>
+                )}
               </Fragment>
             );
           })}
@@ -198,8 +234,13 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
         </div>
       )}
       <div className="day-footer">
-        {mixed ? (
-          <label className="index-finals">
+        {hasReplies ? (
+          <label className="index-option">
+            <input type="checkbox" checked={replies} onChange={e => toggleReplies(e.target.checked)} />
+            Show replies
+          </label>
+        ) : mixed ? (
+          <label className="index-option">
             <input type="checkbox" checked={finalOnly} onChange={e => setFinalOnly(e.target.checked)} />
             Final only · {groups.finals.length}
           </label>

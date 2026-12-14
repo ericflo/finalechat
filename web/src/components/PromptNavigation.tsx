@@ -1,9 +1,10 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { messageExcerpt } from "../lib/messageExcerpt";
-import { reportDuration, reportMidTurn, reportPart } from "../lib/reports";
+import { reportDuration } from "../lib/reports";
 import { dayLabel, shortTime } from "../lib/time";
 import type { Message } from "../lib/types";
 import { useWideLayout } from "../lib/useWideLayout";
+import { exchanges, replyLabel, type Exchange } from "./exchanges";
 import { sheetsOpen } from "./Common";
 import { IconBolt, IconChevron } from "./Icons";
 import type { ThreadItem } from "./ThreadSearch";
@@ -15,31 +16,6 @@ type Props = {
   list: RefObject<HTMLDivElement | null>;
   onJump: (id: string) => void;
 };
-
-export type Exchange = { prompt: Message; text: string; reply?: Message; important: boolean };
-
-function progress(m: Message) {
-  return m.meta.kind === "relay_report" && reportMidTurn(m.meta);
-}
-
-export function exchanges(items: ThreadItem[]) {
-  const result: Exchange[] = [];
-  for (const item of items) {
-    if (item.kind !== "message") continue;
-    const m = item.m;
-    if (m.sender === "user") {
-      result.push({ prompt: m, text: messageExcerpt(m), important: m.importance === "important" });
-      continue;
-    }
-    const row = result.at(-1);
-    if (m.sender !== "agent" || !row) continue;
-    // Use the newest progress update until the first answer. A split
-    // report should still open with the beginning of its first part.
-    if (!row.reply || (progress(row.reply) && (reportPart(m.meta)?.part ?? 1) === 1)) row.reply = m;
-    if (m.importance === "important") row.important = true;
-  }
-  return result;
-}
 
 export const PromptNavigation = memo(function PromptNavigation(props: Props) {
   const wide = useWideLayout("margin");
@@ -204,7 +180,7 @@ export function ExchangeText({ shown, index, count, onJump }: {
       </header>
       {line(shown.prompt, shown.text)}
       {reply && line(reply, <>
-        {report && <bdi>{report.meta.interrupted === true ? "Stopped" : progress(report) ? "Progress" : "Final"}
+        {report && <bdi>{replyLabel(report)}
           {duration && ` · ${duration}`}</bdi>}
         {messageExcerpt(reply)}
       </>)}
