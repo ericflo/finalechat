@@ -618,8 +618,9 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .md hr { border: 0; border-top: 1px solid var(--border-strong); margin: 0.8em 0; }
 .md input[type="checkbox"] { margin-right: 6px; }
 
-.composer-wrap { position: sticky; bottom: 0; z-index: 10; background: var(--bg); border-top: 1px solid var(--border); padding: 8px 10px calc(8px + var(--sab)); }
-.composer { display: flex; align-items: flex-end; gap: 8px; max-width: var(--page-width); margin: 0 auto; }
+.composer-wrap { container: reply / inline-size; position: sticky; bottom: 0; z-index: 10; background: var(--bg); border-top: 1px solid var(--border); padding: 8px 10px calc(8px + var(--sab)); }
+.composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 8px; max-width: var(--page-width); margin: 0 auto; }
+.composer-tools { flex: 0 0 100%; min-width: 0; }
 .reply-preview { display: flex; gap: 4px; align-items: center; max-width: var(--page-width); margin: 0 auto 8px; padding: 4px 5px 4px 12px; background: var(--accent-soft); border-radius: 14px; color: var(--text-2); }
 .reply-preview > svg { flex: none; width: 17px; height: 17px; color: var(--accent); margin-right: 5px; }
 .reply-preview > span { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; line-height: 1.4; max-height: 6em; overflow: auto; }
@@ -662,13 +663,12 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .route-pip:hover, .route-pip[aria-expanded="true"] { border-color: var(--accent); }
 /* While reading, keep recipient, attachments and editor in a single row.
    The chevron switches recipients even before a draft exists. */
-.composer-wrap.compact { display: flex; align-items: center; justify-content: center; }
+.composer-wrap.compact .composer { flex-wrap: nowrap; }
 .composer-wrap.compact :is(.composer-tools, .composer-routing) { display: contents; }
 .composer-wrap.compact .route-pip { width: 48px; height: 44px; padding: 0; justify-content: center; gap: 2px; border-color: transparent; background: none; }
 .composer-wrap.compact .route-pip:is(:hover, [aria-expanded="true"]) { background: var(--accent-soft); }
 .composer-wrap.compact .route-pip > span:not(.avatar), .composer-wrap.compact .send-btn,
 .composer-wrap.compact .expand-reply span { display: none; }
-.composer-wrap.compact .composer { flex: 1; min-width: 0; max-width: 712px; margin: 0; }
 .composer-wrap.compact .expand-reply { width: 44px; min-height: 44px; }
 .composer-wrap.compact .composer:has(.thread-jump) .attach-btn { margin-left: 0; }
 /* On small screens make room for navigation until the first keystroke.
@@ -689,6 +689,21 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .delivery-options:disabled { opacity: 1; color: var(--text-3); font-weight: 500; }
 .delivery-options:enabled:hover { background: var(--accent-soft); }
 .delivery-options svg { width: 16px; height: 16px; }
+/* A plain reply fits on one line in wider panes, including with a sidebar.
+   Keep the recipient and start of the field fixed on the first keystroke. */
+@container reply (min-width: 620px) {
+  .composer.text-only { flex-wrap: nowrap; gap: 4px; reading-flow: flex-visual; }
+  .composer.text-only :is(.composer-tools, .composer-routing) { display: contents; }
+  .composer.text-only .route-picker { flex: none; max-width: 150px; }
+  .composer.text-only .route-pip { width: auto; height: 44px; gap: 6px; padding: 0 6px; background: none; border-color: transparent; }
+  .composer.text-only .route-pip > span:not(.avatar) { display: block; }
+  .composer.text-only .route-pip:is(:hover, [aria-expanded="true"]) { background: var(--accent-soft); }
+  .composer.text-only :is(.expand-reply, .undo-reuse, .delivery-options) {
+    order: 1; justify-content: center; width: 44px; min-height: 44px; margin: 0;
+  }
+  .composer.text-only :is(.expand-reply, .undo-reuse, .delivery-options) > span { display: none; }
+  .composer.text-only .send-btn { order: 2; }
+}
 .delivery-sheet .sheet-title button { margin-left: auto; }
 .delivery-preview { margin: 12px; padding: 12px; background: var(--accent-soft); border-radius: 13px; font-size: 15px; overflow-wrap: anywhere; }
 .delivery-preview p { max-height: 20dvh; overflow: auto; white-space: pre-wrap; }

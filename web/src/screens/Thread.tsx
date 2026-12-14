@@ -1355,7 +1355,8 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
   const canSend = !busy && ready.length === uploads.length && (replyText.trim().length > 0 || ready.length > 0);
   // The empty field already names the recipient. Keep the same picker and
   // textarea mounted when the first keystroke reveals delivery controls.
-  const compact = live && !text && !quote && !uploads.length && !attempt && !ended && !offline;
+  const textOnly = live && !quote && !uploads.length && !ended && !offline;
+  const compact = textOnly && !text && !attempt;
   const recipient = toAgent ? agent : host;
   const placeholder = offline ? "Offline. Your reply is kept until you're back."
     : !live ? "Write a reply…"
@@ -1456,64 +1457,64 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
           }} />
       )}
       {ended && <div className="composer-note">This session has ended. Your reply is kept here for the next one.</div>}
-      <div className="composer-tools">
-        {(quote || uploads.length > 0) && (
-          <ReplyExtras threadId={threadId} quote={quote} uploads={uploads}
-            onOpen={replyTo ? () => onQuote({ quote, replyTo }) : undefined}
-            onEdit={() => {
-              // Editing moves the quoted text into the field before selecting it.
-              flushSync(() => update(text, ""));
-              focusReply(2, 2 + quote.length);
-            }}
-            onRemove={() => { update(replyText, ""); focusReply(); }} />
-        )}
-        {live && (
-          <div className="composer-routing">
-            <div className="route-picker" ref={routeRef} onKeyDown={routeKey}>
-              <button
-                type="button" className="route-pip" aria-label={`To ${recipient}. Change who gets it`}
-                aria-haspopup="menu" aria-expanded={routeOpen} onClick={() => setRouteOpen(open => !open)}
-              >
-                <Avatar name={recipient} small />
-                <span>To <strong>{recipient}</strong></span>
-                <IconChevron aria-hidden="true" />
-              </button>
-              {routeOpen && (
-                <div className="route-pop" role="menu" aria-label="Who gets your message">
-                  <button type="button" role="menuitemradio" aria-checked={toAgent} className={toAgent ? "active" : ""} onClick={() => pickRoute("agent")}>
-                    <Avatar name={agent} small />
-                    <span className="item-text">
-                      <span>{agent}</span>
-                      <small>Send directly to the coding agent.</small>
-                    </span>
-                  </button>
-                  <button type="button" role="menuitemradio" aria-checked={!toAgent} className={!toAgent ? "active" : ""} onClick={() => pickRoute("eagent")}>
-                    <Avatar name={host} small />
-                    <span className="item-text">
-                      <span>{host}</span>
-                      <small>Ask {host} about status or settings.</small>
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
-            {undo}
-            {!compact && expand}
-            {toAgent && !compact && (
-              <button type="button" className="delivery-options" aria-label="Send options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
-                <IconClock aria-hidden="true" /><span><span>Send </span>options</span>
-              </button>
-            )}
-          </div>
-        )}
-      </div>
       <form
-        className="composer"
+        className={textOnly ? "composer text-only" : "composer"}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
         }}
       >
+        <div className="composer-tools">
+          {(quote || uploads.length > 0) && (
+            <ReplyExtras threadId={threadId} quote={quote} uploads={uploads}
+              onOpen={replyTo ? () => onQuote({ quote, replyTo }) : undefined}
+              onEdit={() => {
+                // Editing moves the quoted text into the field before selecting it.
+                flushSync(() => update(text, ""));
+                focusReply(2, 2 + quote.length);
+              }}
+              onRemove={() => { update(replyText, ""); focusReply(); }} />
+          )}
+          {live && (
+            <div className="composer-routing">
+              <div className="route-picker" ref={routeRef} onKeyDown={routeKey}>
+                <button
+                  type="button" className="route-pip" aria-label={`To ${recipient}. Change who gets it`}
+                  aria-haspopup="menu" aria-expanded={routeOpen} onClick={() => setRouteOpen(open => !open)}
+                >
+                  <Avatar name={recipient} small />
+                  <span>To <strong>{recipient}</strong></span>
+                  <IconChevron aria-hidden="true" />
+                </button>
+                {routeOpen && (
+                  <div className="route-pop" role="menu" aria-label="Who gets your message">
+                    <button type="button" role="menuitemradio" aria-checked={toAgent} className={toAgent ? "active" : ""} onClick={() => pickRoute("agent")}>
+                      <Avatar name={agent} small />
+                      <span className="item-text">
+                        <span>{agent}</span>
+                        <small>Send directly to the coding agent.</small>
+                      </span>
+                    </button>
+                    <button type="button" role="menuitemradio" aria-checked={!toAgent} className={!toAgent ? "active" : ""} onClick={() => pickRoute("eagent")}>
+                      <Avatar name={host} small />
+                      <span className="item-text">
+                        <span>{host}</span>
+                        <small>Ask {host} about status or settings.</small>
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+              {undo}
+              {!compact && expand}
+              {toAgent && !compact && (
+                <button type="button" className="delivery-options" aria-label="Send options" title="Send options" disabled={!canSend} aria-haspopup="dialog" onClick={() => setSendMenu(true)}>
+                  <IconClock aria-hidden="true" /><span><span>Send </span>options</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         {attachmentsEnabled && (
           <>
             <input

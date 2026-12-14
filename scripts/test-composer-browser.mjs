@@ -84,6 +84,7 @@ try {
     const retry = page.getByRole('button', { name: 'Retry', exact: true });
     await page.locator('#message-c').waitFor();
     const wrap = page.locator('.composer-wrap');
+    const emptyField = await input.boundingBox();
     const emptyHeight = (await wrap.boundingBox()).height;
     assert.ok(emptyHeight < 70, 'empty relay composer fits in one row');
     assert.ok(await send.isHidden());
@@ -93,6 +94,15 @@ try {
     assert.equal(await input.inputValue(), 'a');
     assert.ok(await input.evaluate(el => document.activeElement === el));
     assert.ok(await send.isEnabled());
+    if (name !== 'phone') {
+      const drafting = await input.boundingBox();
+      assert.equal(drafting.x, emptyField.x, 'the first character stays at the cursor');
+      assert.equal(drafting.y, emptyField.y);
+      assert.equal((await wrap.boundingBox()).height, emptyHeight, 'the conversation stays in place');
+      const controls = await page.locator('.composer button:visible').evaluateAll(elements =>
+        elements.map(el => el.getBoundingClientRect()).sort((a, b) => a.x - b.x));
+      assert.ok(controls.every((rect, i) => !i || rect.x >= controls[i - 1].right), 'separate hit areas');
+    }
     await input.press('Backspace');
     assert.equal((await wrap.boundingBox()).height, emptyHeight);
     assert.ok(await input.evaluate(el => document.activeElement === el));
