@@ -246,11 +246,11 @@ function notify(before?: () => void, after?: () => void, alreadyAnimated = false
   };
   type Transition = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> };
   const doc = document as Document & { startViewTransition?: (fn: () => void) => Transition };
-  // The desktop sidebar stays mounted across conversations, including
-  // history Back/Forward. A root snapshot can blank both panes when the
-  // document jumps between transcripts with very different scroll depths.
-  const sameSidebar = placesItself(location.pathname) && document.querySelector(".thread-sidebar");
-  if (!sameSidebar && !alreadyAnimated && typeof doc.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  // The thread layout stays mounted across conversations, including
+  // history Back/Forward. A root snapshot can blank both panes after a
+  // large scroll change and intercept a quick second touch on the toolbar.
+  const withinThreads = placesItself(location.pathname) && document.querySelector(".thread-layout");
+  if (!withinThreads && !alreadyAnimated && typeof doc.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     // A second navigation skips the first transition; that rejection is
     // routine, not an error.
     const t = doc.startViewTransition(swap);

@@ -130,7 +130,7 @@ function Keyboard() {
 
 const tips = [
   { Icon: IconBack, title: "Return to the list", detail: "Swipe right on the background or empty reply box. Pull back before lifting to stay in the conversation." },
-  { Icon: IconInbox, title: "Switch threads", detail: "Hold the back arrow for recent threads." },
+  { Icon: IconInbox, title: "Switch threads", detail: "Pull down from Back and release on a thread. Hold Back for the full list." },
   { Icon: IconInbox, title: "Preview without marking read", detail: "Hold the three dots in the inbox or a thread title in the sidebar. Lift to close." },
   { Icon: IconCheck, title: "Act on a thread", detail: "Swipe left on an inbox row, then tap to mark it read or unread, star it, or archive it." },
   { Icon: IconChevron, title: "Close a sheet", detail: "Pull down on the handle at the top. Slide back up to keep it open." },

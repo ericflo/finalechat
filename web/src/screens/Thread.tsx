@@ -632,7 +632,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         }
         backTo={backTo}
         navigation={showList}
-        onBackHold={() => setSwitching("pointer")}
+        switcher={{ current: id, open: () => setSwitching("pointer") }}
         right={
           <>
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}

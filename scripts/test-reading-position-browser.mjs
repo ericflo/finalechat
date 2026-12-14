@@ -282,10 +282,7 @@ try {
     await anchor.waitFor();
     await button('Jump to latest').waitFor();
     assert.ok(Math.abs(offset - await position()) < 2, 'switching restores a paged-in message');
-    // Until Chromium's transition hands hit testing back to the app,
-    // Playwright can scroll a sticky header away while retrying a click.
-    await page.evaluate(() => document.activeViewTransition?.finished);
-    assert.ok(Math.abs(offset - await position()) < 2);
+    assert.equal(await page.evaluate(() => !!document.activeViewTransition), false, 'switching should leave toolbar controls available immediately');
     await capture('resumed');
     await button('Thread options').click();
     await page.keyboard.press('Alt+ArrowDown');

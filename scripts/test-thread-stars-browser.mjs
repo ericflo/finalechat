@@ -296,6 +296,57 @@ try {
     }
     await page.locator('.thread-heading').filter({ hasText: 'App icon sketches' }).waitFor();
     assert.equal(await page.locator('.composer textarea').inputValue(), 'Please try the second sketch.');
+    if (width < 960) {
+      // A continuous pull can cancel or pick the previous conversation
+      // without first opening a modal. Test native touch in Chromium.
+      const touch = engine === 'chromium' && await page.context().newCDPSession(page);
+      const pull = async (phase, dx, dy) => {
+        if (touch) {
+          await touch.send('Input.dispatchTouchEvent', {
+            type: 'touch' + phase,
+            touchPoints: ['End', 'Cancel'].includes(phase) ? [] : [{ x: x + dx, y: y + dy }],
+          });
+        } else {
+          const type = { Start: 'pointerdown', Move: 'pointermove', End: 'pointerup', Cancel: 'pointercancel' }[phase];
+          await back.dispatchEvent(type, { pointerId: 42, isPrimary: true, pointerType: 'touch', button: 0, clientX: x + dx, clientY: y + dy });
+        }
+      };
+      const picks = page.locator('.quick-picks');
+      const selected = picks.locator('[data-selected]');
+      await pull('Start', 0, 0);
+      await pull('Move', 3, 68);
+      await selected.getByText('Design review').waitFor();
+      await capture('pull-previous');
+      assert.equal(await switcher.count(), 0);
+      await pull('Move', 10, 122);
+      await selected.getByText('Release checklist').waitFor();
+      await capture('pull-unread');
+      await pull('Move', 134, 120);
+      await picks.getByText('Release to cancel').waitFor();
+      await pull('End', 134, 120);
+      await picks.waitFor({ state: 'detached' });
+      assert.equal(new URL(page.url()).pathname, '/t/2');
+      await pull('Start', 0, 0);
+      await pull('Move', 2, 70);
+      await picks.waitFor();
+      await pull('Cancel', 2, 70);
+      await picks.waitFor({ state: 'detached' });
+      assert.equal(new URL(page.url()).pathname, '/t/2');
+      await pull('Start', 0, 0);
+      await pull('Move', 2, 70);
+      await selected.getByText('Design review').waitFor();
+      await pull('End', 2, 70);
+      await page.locator('.thread-heading').filter({ hasText: 'Design review' }).waitFor();
+      await pull('Start', 0, 0);
+      await pull('Move', 2, 70);
+      await selected.getByText('App icon sketches').waitFor();
+      await selected.getByText('Please try the second sketch.').waitFor();
+      await capture('pull-draft');
+      await pull('End', 2, 70);
+      await page.locator('.thread-heading').filter({ hasText: 'App icon sketches' }).waitFor();
+      assert.equal(await page.locator('.composer textarea').inputValue(), 'Please try the second sketch.');
+      if (touch) await touch.detach();
+    }
     if (name === 'desktop') {
       const nav = page.getByRole('navigation', { name: 'Thread list' });
       await nav.getByRole('searchbox').fill('prototype');
