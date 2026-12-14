@@ -8,11 +8,11 @@ import { sheetsOpen } from "./Common";
 import { IconInbox } from "./Icons";
 import "./swipe-back.css";
 
-// Direction decides the gesture, including on links, folded reports,
-// attachments and the composer. Leave horizontal scrolling to a scroller
-// already partway through a line, and never pull a sheet or sidebar.
+// Native dialogs stay in the thread's DOM even in the browser's top layer.
+// Leave the entire viewer (including its margins) and inline images alone.
 function canStart(target: Element | null) {
-  if (!target || target.closest(".thread-sidebar, .pinned-reader, [role=dialog], [role=menu], [role=slider], input[type=range]")) return false;
+  if (!target || target.closest("dialog, [role=dialog], [role=menu], [role=slider], input[type=range], .thread-sidebar, .pinned-reader")) return false;
+  if (target.closest("img, .att-row, .quoted-image-window")) return false;
   if (target instanceof HTMLTextAreaElement && target.selectionStart !== target.selectionEnd) return false;
   for (let node: Element | null = target; node && !node.matches(".thread-layout"); node = node.parentElement) {
     if (node.scrollLeft > 0 && node.scrollWidth > node.clientWidth) return false;

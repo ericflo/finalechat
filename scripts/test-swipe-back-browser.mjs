@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Right reveals the inbox anywhere in a thread. Left on agent messages quotes.
+// Right reveals the inbox outside images and dialogs. Left on agent messages quotes.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -68,6 +68,10 @@ try {
     const messages = Array.from({length: 52}, (_, i) => ({
       id: 'm'+i, thread_id: id, sender: i % 2 ? 'agent' : 'user', origin: i % 2 ? 'token' : 'session',
       format: 'markdown', body: words[i % words.length], created_at: ago(55-i), meta: {}, attachments: [],
+    }));
+    messages[27].attachments = ['before', 'after'].map(label => ({
+      id: label, thread_id: id, message_id: 'm27', kind: 'image', filename: label + '.jpg',
+      width: 1200, height: 630, size: 62461, url: '/og.jpg?image=' + label,
     }));
     const progress = { kind: 'relay_report', agent: 'codex', mid_turn: true };
     for (const i of [34, 35, 36, 37, 38, 39]) {
@@ -180,6 +184,35 @@ try {
       continue;
     }
     if (cdp) {
+      // Exercise the viewer inside the thread layout. Its native dialog
+      // still bubbles pointer events to the same Back listener as the tiles.
+      const images = page.locator('#message-m27 .att-image');
+      await images.first().evaluate(el => el.scrollIntoView({block:'center'}));
+      const tile = await images.first().boundingBox();
+      const from = Math.round(tile.x + tile.width / 4);
+      const at = Math.round(tile.y + tile.height / 2);
+      await drag(dist, from, at);
+      assert.ok(await preview.isHidden(), 'an inline image never pulls the inbox');
+      // Release at rest so Chromium doesn't consume the next tap to stop a fling.
+      await page.waitForTimeout(150);
+      await send('pointerup', from + dist, at);
+      await images.nth(1).tap();
+      const viewer = page.getByRole('dialog', {name:'Image viewer'});
+      const count = viewer.locator('.viewer-count');
+      assert.equal(await count.innerText(), '2 / 2');
+      // Page back, then pull again in the empty margin of the first image.
+      const start = Math.round(width * .12), travel = Math.round(width * .7);
+      for (const yPos of [y, 110]) {
+        await drag(travel, start, yPos);
+        assert.ok(await preview.isHidden(), 'only the gallery follows the touch');
+        await send('pointerup', start + travel, yPos);
+        await viewer.locator('.viewer-track').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        assert.equal(await count.innerText(), '1 / 2');
+        assert.equal(page.url(), base + '/t/16');
+      }
+      await page.keyboard.press('Escape');
+      await viewer.waitFor({state:'detached'});
+
       const code = page.locator('#message-m21 pre');
       await code.evaluate(el => el.scrollIntoView({block:'center'}));
       await page.waitForTimeout(150);
