@@ -707,7 +707,7 @@ try {
       assert.equal(new Set(left).size, 1);
     }
     const shortcuts = page.getByRole('group', { name: 'Search recent projects' });
-    const firstProject = shortcuts.getByRole('button', { name: 'Search for marketplace' });
+    const firstProject = shortcuts.getByRole('button', { name: 'Filter by project marketplace' });
     assert.equal(await shortcuts.count(), 0);
     await search.focus();
     await firstProject.waitFor();
@@ -736,8 +736,25 @@ try {
     assert.ok(await search.evaluate(el => el === document.activeElement));
     if (name === 'phone') await firstProject.tap();
     else await firstProject.press('Enter');
-    assert.equal(await search.inputValue(), 'marketplace');
     await shortcuts.waitFor({ state: 'detached' });
+    const clearProject = page.getByRole('button', { name: 'Clear project marketplace' });
+    await clearProject.waitFor();
+    assert.equal(await search.inputValue(), '');
+    assert.deepEqual(await titles(), ['Checkout race fix']);
+    await search.fill('coupon');
+    await row('Checkout race fix').locator('mark').first().waitFor();
+    await row('Checkout race fix').click();
+    await page.locator('#message-a4').waitFor();
+    await back.click();
+    await clearProject.waitFor();
+    assert.equal(await search.inputValue(), 'coupon');
+    assert.deepEqual(await titles(), ['Checkout race fix']);
+    assert.equal(new URL(page.url()).search, '');
+    await search.press('Escape');
+    await clearProject.waitFor();
+    await page.getByRole('button', { name: 'Include mentions' }).click();
+    assert.equal(await search.inputValue(), 'marketplace');
+    await clearProject.waitFor({ state: 'detached' });
     await page.getByText('4 matches · Includes archived').waitFor();
     await search.press('Escape');
     await search.press('Escape');

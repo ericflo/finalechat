@@ -166,7 +166,7 @@ export function projectGroups(threads: Thread[]) {
   return Array.from(groups.values());
 }
 
-/** Suggestions are editable search terms, never paths sent automatically.
+/** Only suggest project names that fit the thread search request.
  * A session's starting folder is more stable than its current subfolder. */
 export function recentProjectNames(threads: Thread[]) {
   return projectGroups(threads).map(group => group.name).filter(name => name.length <= 200).slice(0, 6);

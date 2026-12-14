@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { IconChevron, IconFolder } from "./Icons";
+import "./project-filter.css";
 
 type Props = {
   names: string[];
@@ -37,7 +38,7 @@ export function ProjectShortcuts({ names, onPick, onEscape }: Props) {
       <div ref={list} tabIndex={-1}>
         <span>Projects</span>
         {names.map(name => (
-          <button key={name} type="button" title={name} aria-label={`Search for ${name}`} onClick={e => onPick(name, e.detail === 0)}>
+          <button key={name} type="button" title={name} aria-label={`Filter by project ${name}`} onClick={e => onPick(name, e.detail === 0)}>
             <IconFolder aria-hidden /><bdi>{name}</bdi>
           </button>
         ))}

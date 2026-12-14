@@ -691,7 +691,9 @@ export async function searchThreads(q: string, signal: AbortSignal, previous?: S
     !previous || previous.archived ? api.listThreads({ q, archived: true, cursor: previous?.archived, limit: 100 }, signal) : null,
   ]);
   const hits = [...(active?.threads ?? []), ...(archived?.threads ?? [])];
-  if (!signal.aborted) upsertThreads(hits, source, !!previous);
+  // Even the first remote page can arrive after local results are visible.
+  // Treat discoveries as history so they don't displace a pending tap.
+  if (!signal.aborted) upsertThreads(hits, source, true);
   const ids = new Set(previous?.ids);
   for (const t of hits) ids.add(t.id);
   return { ids, active: active?.next_cursor, archived: archived?.next_cursor };

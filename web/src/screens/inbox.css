@@ -15,7 +15,8 @@
   .inbox .view-chip { gap: 1px; min-height: 44px; padding-block: 2px; border-radius: 9px; }
   .inbox .view-symbol svg { width: 16px; height: 16px; }
   .inbox .view-chip .n { font-size: 11px; min-width: 16px; height: 16px; }
-  .inbox-tools .search kbd { display: none; }
+  .inbox-tools .search kbd, .inbox-tools .selected-project svg:first-child { display: none; }
+  .inbox-tools .search .selected-project { max-width: 50%; }
   .inbox-tools .saved-link span, .inbox-tools .select-toggle .label { display: none; }
   .inbox-tools .select-toggle { min-width: 44px; }
 }
@@ -116,7 +117,7 @@
     display: grid; grid-template-columns: minmax(215px, 29%) minmax(0, 1fr) 76px;
     align-items: center; column-gap: 16px;
   }
-  .thread-main[data-projects], .thread-main:has(.session-hint[data-distinct]) {
+  .thread-main[data-projects], .inbox-threads[data-hints] .thread-main {
     grid-template-columns: minmax(205px, 29%) 15% minmax(0, 1fr) 76px;
     column-gap: clamp(9px, 1.25cqi, 16px);
   }

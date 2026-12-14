@@ -17,6 +17,7 @@ import {
   IconClose,
   IconEdit,
   IconActivity,
+  IconFolder,
   IconInbox,
   IconMore,
   IconPlus,
@@ -118,7 +119,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   const tab = view === "archived" ? "archived" : "active";
   const all = useMemo(() => Object.values(threads), [threads]);
   const {
-    query, setQuery, searchInput, term, searching, searchDone, match, matches, status,
+    query, setQuery, project, setProject, searchInput, term, searching, searchDone, match, matches, status,
     more, archivePending, loadNext, loadingPage, pageFailed,
   } = useInboxSearch(all, view, preview);
   const searchMessages = () => {
@@ -167,7 +168,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   useEffect(() => {
     setSelected(new Set());
     rangeAnchor.current = null;
-  }, [query, view]);
+  }, [query, project, view]);
   // Remember the thread, not its position. Updates can insert rows between
   // clicks, and a deferred state updater must still see the original anchor.
   const toggleSelectRange = useCallback(
@@ -253,7 +254,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
       .sort((a, b) => byAttentionThenActivity(a, b, now, live));
     const order = heldOrder(
       orderHold,
-      `${view}|${needsYou ? "needs" : ""}|${term.toLowerCase()}`,
+      JSON.stringify([view, needsYou, project, term.toLowerCase()]),
       latest.map((t) => t.id),
       serverNow(),
       older,
@@ -268,7 +269,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
     const rest = rows.filter(t => !t.starred);
     // A lone favorite already has its own star. Save the space of a heading.
     return stars.length >= 2 ? { stars, rest } : { stars: [], rest: [...stars, ...rest] };
-  }, [matches, view, term, searching, needsYou, now, live, older, preview]);
+  }, [matches, view, project, term, searching, needsYou, now, live, older, preview]);
 
   // A folded group is absent from keyboard navigation, range selection
   // and bulk actions. Searching or filtering always includes its threads.
@@ -278,7 +279,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
     catch { return false; }
   });
   const list = useMemo(() => folded || !stars.length ? rest : [...stars, ...rest], [stars, rest, folded]);
-  const hints = useMemo(() => sessionHints(list), [list]);
+  const hints = useMemo(() => view === "live" && !match ? null : sessionHints(list), [list, view, match]);
   const projectColumn = useMemo(() => {
     if (match || view === "live") return false;
     const names = new Set<string>();
@@ -377,6 +378,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   const finding = singleColumn && (quickSearch || searching);
   const collapsedQuestions = finding ? !revealQuestions : pending.every(q => collapsedIds.includes(q.id));
   const finishSearch = () => {
+    setProject("");
     setQuery("");
     setQuickSearch(false);
     setProjects([]);
@@ -399,8 +401,8 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   const offset = folded ? 0 : stars.length;
   const previewRows = preview ? Math.ceil(innerHeight / 40) : Infinity;
   const renderRow = (t: Thread, index: number) => index >= previewRows ? null : (
-    <ThreadRow key={t.id} t={t} projectColumn={projectColumn} hint={hints.get(t.id)}
-      compact={compact} activeView={view === "live"} match={match} showAgent={showAgent} returned={returned === t.id}
+    <ThreadRow key={t.id} t={t} projectColumn={projectColumn} hint={hints?.get(t.id)}
+      compact={compact} activeView={view === "live"} searching={searching} match={match} showAgent={showAgent} returned={returned === t.id}
       onMenu={preview ? undefined : () => setRowMenuId(t.id)} selectMode={selectMode} disabled={bulkBusy} selected={selected.has(t.id)}
       onToggleSelect={event => toggleSelectRange(t.id, index, !!event?.shiftKey, list.map(x => x.id))}
       onEnterSelect={() => enterSelect(t.id)}
@@ -555,12 +557,21 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
 
           {/* Under the Needs-you shortcut the caught-up card is the whole empty state. */}
           {showThreads && (
-            <section className="inbox-threads" aria-label="Threads">
+            <section className="inbox-threads" aria-label="Threads" data-hints={!!hints?.size || undefined}>
               <div className="inbox-controls">
                 {!needsYou && (
                   <div className="inbox-tools">
                     <div className="search">
-                      <IconSearch aria-hidden />
+                      {project ? (
+                        <button type="button" className="selected-project" disabled={bulkBusy}
+                          aria-label={`Clear project ${project}`} title={`Clear project ${project}`}
+                          onClick={() => {
+                            setProject("");
+                            searchInput.current?.focus({ preventScroll: true });
+                          }}>
+                          <IconFolder aria-hidden /><bdi>{project}</bdi><IconClose aria-hidden />
+                        </button>
+                      ) : <IconSearch aria-hidden />}
                       <input
                         ref={searchInput}
                         disabled={bulkBusy}
@@ -569,18 +580,23 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
                         aria-keyshortcuts="Control+k Meta+k ArrowDown"
                         aria-description={selectMode ? "Down Arrow moves to the first checkbox." : "Down Arrow moves to the first thread. Enter searches all messages."}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.nativeEvent.isComposing && searching && !selectMode) {
+                          if (e.key === "Enter" && !e.nativeEvent.isComposing && term && !selectMode) {
                             e.preventDefault();
                             searchMessages();
                           }
                           if (e.key === "Escape" && !e.nativeEvent.isComposing) {
                             e.preventDefault();
                             if (query) setQuery("");
+                            else if (project) setProject("");
                             else finishSearch();
+                          }
+                          if (e.key === "Backspace" && !e.nativeEvent.isComposing && !e.repeat && project && !query) {
+                            e.preventDefault();
+                            setProject("");
                           }
                         }}
                         aria-label="Search threads"
-                        placeholder="Search threads"
+                        placeholder={project ? "Filter" : "Search threads"}
                         onFocus={() => {
                           if (!selectMode && view === "all") setProjects(recentProjectNames(all));
                           if (singleColumn) {
@@ -596,14 +612,14 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
                           setQuery("");
                           searchInput.current?.focus();
                         }}><IconClose aria-hidden /></button>
-                      ) : (
+                      ) : !project && (
                         <kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
                       )}
                     </div>
-                    {!query && !selectMode && view === "all" && projects.length > 0 && (
+                    {!query && !project && !selectMode && view === "all" && projects.length > 0 && (
                       <ProjectShortcuts names={projects} onEscape={() => searchInput.current?.focus()}
                         onPick={(name, keyboard) => {
-                          setQuery(name);
+                          setProject(name);
                           if (keyboard) searchInput.current?.focus({ preventScroll: true });
                           else searchInput.current?.blur();
                         }} />
@@ -699,13 +715,20 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
                   <span>
                     {list.length} {list.length === 1 ? "match" : "matches"}
                     {status && ` · ${status}`}
+                    {project && !status && view === "all" && viewCounts.archived > 0 && ` · ${viewCounts.archived} archived`}
                   </span>
                   {view !== "all" && matches.length > list.length && !selectMode && (
                     <button type="button" onClick={() => switchView("all")}>Show all {matches.length}</button>
                   )}
-                  {!selectMode && (
+                  {!selectMode && (project && !term ? (
+                    <button className="search-messages" type="button" onClick={event => {
+                      setQuery(project);
+                      setProject("");
+                      if (event.detail === 0) searchInput.current?.focus({ preventScroll: true });
+                    }}>Include mentions</button>
+                  ) : (
                     <button className="search-messages" type="button" onClick={searchMessages}>Search all messages</button>
-                  )}
+                  ))}
                 </div>
               )}
               {inboxLoaded && !selectMode && !searching && !needsYou && view === "all" && (
@@ -894,6 +917,7 @@ function ThreadRow({
   hint,
   compact,
   activeView,
+  searching,
   match,
   showAgent,
   returned,
@@ -909,6 +933,7 @@ function ThreadRow({
   hint?: SessionHint;
   compact: boolean;
   activeView: boolean;
+  searching: boolean;
   match: RegExp | null;
   showAgent: boolean;
   returned: boolean;
@@ -1029,7 +1054,7 @@ function ThreadRow({
 
   const title = threadTitle(t);
   const agent = (showAgent || match?.test(t.agent)) && t.title && t.agent;
-  const archivedMatch = match && archived;
+  const archivedMatch = searching && archived;
   // Live status or a pending question can occupy the line that would
   // otherwise explain the hit. Show that excerpt once, alongside the status.
   const showsPreview = !summary || previewFoot || (needs && t.preview_sender === "question");
@@ -1049,7 +1074,7 @@ function ThreadRow({
   const hideSummary = compact && !!(foot || draft) && !(needs && (t.preview_sender !== "question" || !t.preview));
   const className = `thread-row ${compact ? "compact" : ""} ${state} ${unread ? "unread" : ""} ${returned ? "returned" : ""}`;
   const project = projectColumn && sessionProject(t);
-  const distinct = (activeView && !match) || extra ? undefined : hint;
+  const distinct = extra ? undefined : hint;
   const location = distinct ?? (project && { label: "Project" as const, value: project.name, title: project.path });
   const content = (
     <div className="thread-main" data-projects={projectColumn || undefined}>

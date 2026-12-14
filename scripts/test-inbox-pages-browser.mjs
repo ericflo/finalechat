@@ -241,6 +241,31 @@ try {
     await button('View all threads').click();
     await page.getByText('Settings review').waitFor();
     assert.equal(await problem.count(), 0);
+    // The local hit stays put when the older archive page arrives. Filtering
+    // uses the starting folder and never admits sibling folders or mentions.
+    for (const i of [0, 4, 5, 7]) entries[i].meta = { project: '/work/Launch' };
+    entries[2].meta = { project: '/work/Launch-tools', cwd: '/work/Launch' };
+    delay = false;
+    requests.length = 0;
+    await page.goto(base + '/');
+    await page.getByText('Launch day').waitFor();
+    const field = page.getByRole('searchbox', { name: 'Search threads' });
+    await field.focus();
+    await button('Filter by project Launch').click();
+    await next.waitFor();
+    assert.deepEqual(await titles(), ['Launch day', 'Launch notes', 'Launch rehearsal']);
+    assert.equal(await page.locator('.thread-row .pill').count(), 2);
+    await field.fill('planning');
+    await next.click();
+    await page.getByText('1 match · 1 archived').waitFor();
+    assert.deepEqual(await titles(), ['Launch planning']);
+    await field.press('Escape');
+    await capture('project-archive');
+    assert.deepEqual(await titles(), ['Launch day', 'Launch notes', 'Launch rehearsal', 'Launch planning']);
+    await button('Include mentions').click();
+    assert.equal(await field.inputValue(), 'Launch');
+    assert.equal((await titles()).length, 6);
+    assert.deepEqual(requests.filter(r => r.q).map(r => r.q), ['Launch', 'Launch', 'Launch']);
     await page.close();
   }
   assert.deepEqual(errors, []);
