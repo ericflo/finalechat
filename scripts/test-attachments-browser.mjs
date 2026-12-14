@@ -51,6 +51,7 @@ try {
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
     let originals = 0;
+    let reports = false;
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== base) throw Error('Unexpected outbound request ' + url.origin);
@@ -66,7 +67,12 @@ try {
       const json = data => route.fulfill({ json: data });
       switch (url.pathname.replace('/api/v1/threads/thread', '')) {
         case '': return json({ thread });
-        case '/messages': return json({ messages, has_more: false });
+        case '/messages': return json({ messages: !reports ? messages : messages.map((m, index) => ({
+          ...m, meta: { kind: 'relay_report', agent: 'Codex', mid_turn: true },
+          body: index % 2 ? 'The gallery works on the tablet.\n\nI tested each screenshot with a keyboard.' :
+            'All browser checks passed.',
+          importance: index === 1 ? 'important' : 'normal',
+        })), has_more: false });
         case '/questions': return json({ questions: [] });
         case '/settings': return json({ resources: [] });
         case '/artifacts': return json({ artifacts: [] });
@@ -313,6 +319,40 @@ try {
     await page.waitForFunction(() => document.activeElement?.classList.contains('viewer-read'));
     await button('Close').click();
     await dialog.waitFor({ state: 'detached' });
+
+    reports = true;
+    await page.reload();
+    const cards = page.locator('.report-card');
+    await cards.nth(7).waitFor();
+    for (const card of await cards.all()) {
+      const layout = await card.evaluate(el => {
+        const files = el.querySelector('.report-files').getBoundingClientRect();
+        const line = el.querySelector('.report-line').getBoundingClientRect();
+        const actions = el.querySelector('.message-footer').getBoundingClientRect();
+        const clear = box => box.right <= files.left + 1 || box.bottom <= files.top + 1;
+        const valid = [...el.querySelectorAll('.att-image')].every(tile => {
+          tile.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const r = tile.getBoundingClientRect();
+          return r.width >= 44 && r.height >= 44 &&
+            tile.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        return { valid, clear: clear(line) && clear(actions), side: files.left >= line.right - 1,
+          fits: el.scrollWidth <= el.clientWidth + 1 };
+      });
+      assert.deepEqual(layout, { valid: true, clear: true, side: width >= 820, fits: true });
+    }
+    const report = page.locator('#message-m1');
+    await report.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await captureTall('reports');
+    await trio.nth(1).click();
+    await dialog.waitFor();
+    assert.equal(await position.innerText(), '2 / 3');
+    await button('Close').click();
+    await dialog.waitFor({ state: 'detached' });
+    await report.locator('.report-toggle').click();
+    await report.locator('.report-body').waitFor();
+    assert.ok(await report.evaluate(el => el.querySelector('.report-body').getBoundingClientRect().bottom <=
+      el.querySelector('.att-grid').getBoundingClientRect().top + 1));
     await page.close();
   }
   assert.deepEqual(errors, []);

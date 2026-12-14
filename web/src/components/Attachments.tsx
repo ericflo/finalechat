@@ -82,7 +82,7 @@ export function AttachmentList({ items, onOpen }: { items: Attachment[]; onOpen:
         <div ref={grid} className={`att-grid${images.length === 1 ? " single" : ""}${portrait ? " portrait" : ""}`}>
           {rows.map(({ tiles, width }) => (
             <div key={tiles[0]!.image.id} className="att-row"
-              style={{ width: Math.round(width * maxHeight), aspectRatio: width }}>
+              style={{ width: `calc(${width} * var(--attachment-height, ${maxHeight}px))`, aspectRatio: width }}>
               {tiles.map(({ image: a, index, shape }) => (
                 <button
                   key={a.id}

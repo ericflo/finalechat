@@ -1339,6 +1339,30 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
     .msg .report-card:not(.open, :has(.message-more)) .message-actions { background: transparent; box-shadow: none; }
   }
 }
+/* A folded report and its screenshots share one row on wide transcripts.
+   The expanded layout and downloads keep the full conversation width. */
+@container (min-width: 600px) {
+  .report-card:not(.open):has(> .report-files > .att-grid:only-child) {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr;
+    & .report-content {
+      display: flex; grid-column: 1; grid-row: 1; align-self: start; gap: 4px; padding: 8px 12px 2px 10px;
+    }
+    & .report-line:not(.body) { -webkit-line-clamp: 4; }
+    & .message-footer {
+      grid-row: 2; grid-column: 1; place-self: end start;
+      flex-direction: row; margin: 2px 8px 4px 6px;
+    }
+    & .message-more { flex-direction: row; gap: 6px; }
+    & .report-files {
+      grid-column: 2; grid-row: 1 / 3; padding: 7px 7px 7px 0;
+      max-width: min(300px, 38cqi); --attachment-height: 112px;
+    }
+    & .att-grid { margin: 0; }
+    & .att-grid.portrait { width: 196px; gap: 10px; }
+    & .att-grid:has(.att-row + .att-row) { --attachment-height: 80px; }
+    & .att-image { border-radius: 6px; }
+  }
+}
 .msg.relay-screen { width: 100%; max-width: 100%; }
 .screen-card { min-width: 0; border-radius: 12px; border-bottom-left-radius: 8px; overflow: hidden; background: var(--code-bg); color: var(--code-text); border: 1px solid var(--border); }
 .screen-head { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 2px 0 10px; background: rgba(255,255,255,0.06); font-size: 12px; }
