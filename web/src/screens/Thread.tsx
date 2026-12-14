@@ -29,7 +29,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { ThreadLoading, ThreadRecovery, ThreadRefresh } from "../components/ThreadLoading";
 import { TopBar } from "../components/TopBar";
 import { renderMarkdown, renderText } from "../lib/markdown";
-import { isBriefReport, reportMidTurn, reportPart, reportPreview, reportText } from "../lib/reports";
+import { isBriefReport, reportDuration, reportMidTurn, reportPart, reportPreview, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { focusVisibleMessage, moveMessageAction } from "../lib/messageNavigation";
 import { quoteLine } from "../lib/messageQuote";
@@ -901,20 +901,12 @@ function RelaySendBubble({ m, grouped, showMeta, inspectThread, searchHit }: Bub
 
 const metaText = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** "45s", "4m", "1h 5m". */
-function shortDuration(ms: number): string {
-  const s = Math.round(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m}m`;
-  return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)}h`;
-}
-
 /** "4m · 23 tool calls · interrupted". */
 function reportStats(meta: Record<string, unknown>): string {
   if (reportMidTurn(meta)) return "while working";
   const parts: string[] = [];
-  if (typeof meta.duration_ms === "number" && meta.duration_ms > 0) parts.push(shortDuration(meta.duration_ms));
+  const duration = reportDuration(meta);
+  if (duration) parts.push(duration);
   if (typeof meta.tools === "number" && meta.tools > 0) parts.push(`${meta.tools} tool call${meta.tools === 1 ? "" : "s"}`);
   if (meta.interrupted === true) parts.unshift("interrupted");
   return parts.join(" · ");

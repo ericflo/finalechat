@@ -57,7 +57,17 @@ export function useSectionScroll(list: RefObject<HTMLDivElement | null>, page: s
     while (first.previousElementSibling instanceof HTMLElement && first.previousElementSibling.offsetTop >= center) {
       first = first.previousElementSibling;
     }
-    box.scrollTop = first.offsetTop - (first.tagName === "BUTTON" ? dateHeight : 0);
+    const start = (el: HTMLElement) => el.offsetTop - (el.tagName === "BUTTON" ? dateHeight : 0);
+    // Near the end, the browser would clamp the requested scroll and
+    // leave a partial line behind the sticky date. Back up to a whole
+    // row when the current one will still fit.
+    const limit = box.scrollHeight - box.clientHeight;
+    while (start(first) > limit) {
+      const previous = first.previousElementSibling;
+      if (!(previous instanceof HTMLElement) || start(previous) + box.clientHeight < row.offsetTop + row.offsetHeight) break;
+      first = previous;
+    }
+    box.scrollTop = start(first);
   }, [list, page]);
 }
 

@@ -62,3 +62,14 @@ button.day-divider:hover { color: var(--accent-strong); border-color: var(--acce
     display: flex; flex-direction: column; gap: 2px; justify-content: center; align-items: center;
   }
 }
+
+.index-messages small {
+  display: block; font-size: 11px; color: var(--accent-strong); font-weight: 650; overflow-wrap: anywhere;
+}
+.index-messages[data-finals] button > span { -webkit-line-clamp: 3; }
+/* The footer stays in reach even when filtering shortens the sheet. */
+.index-finals {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin: -5px 0;
+  cursor: pointer; font-size: 14px; font-weight: 550; color: var(--text);
+}
+.index-finals input { width: 17px; height: 17px; accent-color: var(--accent); }

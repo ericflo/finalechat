@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { capturePlace, restorePlace } from "../lib/threadPlace";
 import { messageExcerpt } from "../lib/messageExcerpt";
+import { reportDuration, reportMidTurn, reportPart } from "../lib/reports";
 import type { Message } from "../lib/types";
 import { dayLabel, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import { Sheet } from "./Common";
@@ -63,19 +64,33 @@ type Section = Source | "days";
 function indexMessages(items: ThreadItem[], anchor?: string) {
   const you: Message[] = [];
   const reports: Message[] = [];
+  const finals: Message[] = [];
   const important: Message[] = [];
-  let current: Partial<Record<Source, string>> = {};
+  let current: Partial<Record<Source | "finals", string>> = {};
   for (const item of items) {
     if (item.kind === "message") {
       if (item.m.importance === "important") important.push(item.m);
       if (item.m.sender === "user") you.push(item.m);
-      else if (item.m.sender === "agent" && item.m.meta.kind === "relay_report") reports.push(item.m);
+      else if (item.m.sender === "agent" && item.m.meta.kind === "relay_report") {
+        reports.push(item.m);
+        if (!reportMidTurn(item.m.meta)) finals.push(item.m);
+      }
     }
     if (anchor === (item.kind === "message" ? "message-" + item.m.id : "question-" + item.q.id)) {
-      current = { you: you.at(-1)?.id, reports: reports.at(-1)?.id, important: important.at(-1)?.id };
+      current = { you: you.at(-1)?.id, reports: reports.at(-1)?.id, finals: finals.at(-1)?.id, important: important.at(-1)?.id };
     }
   }
-  return { groups: { you: you.reverse(), reports: reports.reverse(), important: important.reverse() }, current };
+  return { groups: { you: you.reverse(), reports: reports.reverse(), finals: finals.reverse(), important: important.reverse() }, current };
+}
+
+function FinalLabel({ m, filtered }: { m: Message; filtered: boolean }) {
+  if (reportMidTurn(m.meta)) return null;
+  if (m.meta.interrupted === true) return <small>Stopped</small>;
+  const part = reportPart(m.meta);
+  if (part) return <small>Part {part.part}/{part.parts}</small>;
+  if (!filtered) return <small>Final</small>;
+  const duration = reportDuration(m.meta);
+  return duration ? <small title="Turn duration">{duration}</small> : null;
 }
 
 export function ThreadIndex({ list, items, reading, loading, earlier, onClose }: Props) {
@@ -87,16 +102,19 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
   ];
   const first = sections.find(([, , count]) => count > 0)?.[0] ?? "days";
   const [chosen, setChosen] = useState<Section>(reading.days ? "days" : first);
+  const [finalOnly, setFinalOnly] = useState(false);
   const section = sections.some(([key, , n]) => key === chosen && n) ? chosen : "days";
-  const rows = section === "days" ? undefined : groups[section];
-  const activeId = section === "days" ? undefined : current[section];
+  const mixed = section === "reports" && groups.finals.length > 0 && groups.finals.length < groups.reports.length;
+  const view = mixed && finalOnly ? "finals" : section;
+  const rows = view === "days" ? undefined : groups[view];
+  const activeId = view === "days" ? undefined : current[view];
   const excerpts = useMemo(() => rows?.map(messageExcerpt) ?? [], [rows]);
   const entries = useRef<HTMLDivElement>(null);
   const position = useRef<ReturnType<typeof capturePlace>>(null);
   const now = new Date(useNow(60000));
   const day = days.find(d => sameDay(d.at, reading.at)) ?? days[0];
 
-  useSectionScroll(entries, section);
+  useSectionScroll(entries, view);
 
   const close = (target?: Day | Message) => {
     onClose(target && "id" in target ? target.id : undefined);
@@ -128,7 +146,8 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
         <ThreadSections label="Jump by" current={section} choices={sections} onChange={setChosen} list={entries} />
       )}
       {rows ? (
-        <div ref={entries} className="index-messages" key={section} onKeyDown={e => moveInSection(entries.current, e)}>
+        <div ref={entries} className="index-messages" key={view} data-finals={view === "finals" || undefined}
+          onKeyDown={e => moveInSection(entries.current, e)}>
           {rows.map((m, i) => {
             const active = m.id === activeId;
             return (
@@ -138,7 +157,10 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
                 )}
                 <button type="button" aria-current={active || undefined}
                   onClick={() => close(m)}>
-                  <time dateTime={m.created_at} title={fullDateTime(m.created_at)}>{shortTime(m.created_at)}</time>
+                  <div>
+                    <time dateTime={m.created_at} title={fullDateTime(m.created_at)}>{shortTime(m.created_at)}</time>
+                    {mixed && <FinalLabel m={m} filtered={finalOnly} />}
+                  </div>
                   <span dir="auto">
                     {m.importance === "important" && <IconBolt className="important-mark" aria-label="Important" />}
                     {m.origin === "token" && m.sender === "user" && <IconTerminal aria-label="Terminal" />}
@@ -176,7 +198,12 @@ export function ThreadIndex({ list, items, reading, loading, earlier, onClose }:
         </div>
       )}
       <div className="day-footer">
-        <span role="status">{items.length} loaded · {days.length} {days.length === 1 ? "day" : "days"}</span>
+        {mixed ? (
+          <label className="index-finals">
+            <input type="checkbox" checked={finalOnly} onChange={e => setFinalOnly(e.target.checked)} />
+            Final only · {groups.finals.length}
+          </label>
+        ) : <span role="status">{items.length} loaded · {days.length} {days.length === 1 ? "day" : "days"}</span>}
         {earlier && <button type="button" className="btn small" disabled={loading} onClick={() => {
           if (!position.current && list.current) position.current = capturePlace(list.current);
           void earlier();

@@ -7,7 +7,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { isBriefReport, reportMidTurn, reportPart, reportPreview, reportText } = await import("../src/lib/reports.ts");
+const { isBriefReport, reportDuration, reportMidTurn, reportPart, reportPreview, reportText } = await import("../src/lib/reports.ts");
+
+it("keeps the same duration in the report and the jump list", () => {
+  assert.equal(reportDuration({ duration_ms: 45900 }), "46s");
+  assert.equal(reportDuration({ duration_ms: 60000 }), "1m");
+  assert.equal(reportDuration({ duration_ms: 3600000 }), "1h");
+  assert.equal(reportDuration({ duration_ms: 3900000 }), "1h 5m");
+  assert.equal(reportDuration({ duration_ms: 40000, mid_turn: true }), undefined);
+  assert.equal(reportDuration({}), undefined);
+});
 
 describe("a report part", () => {
   it("is read from meta part and parts", () => {

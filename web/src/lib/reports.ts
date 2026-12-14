@@ -15,6 +15,17 @@ export function reportMidTurn(meta: Record<string, unknown> | null | undefined):
 }
 
 /** Which part of a longer report a message is, or null for a whole one. */
+/** "45s", "4m", "1h 5m". */
+export function reportDuration(meta: Record<string, unknown>) {
+  const ms = meta.duration_ms;
+  if (typeof ms !== "number" || ms <= 0 || reportMidTurn(meta)) return;
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m`;
+  return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)}h`;
+}
+
 export function reportPart(meta: Record<string, unknown> | null | undefined): ReportPart | null {
   const part = meta?.part;
   const parts = meta?.parts;

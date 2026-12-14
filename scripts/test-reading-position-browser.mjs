@@ -63,6 +63,7 @@ try {
       'In landscape, the two columns stay visible.',
     ].forEach((body, i) => { messages[77+i].body = body; });
     messages[79].body = '> Try short queries.\n\nWhat happens with short queries?';
+    messages[79].meta = { 'finalechat.reply_to': 'm78' };
     messages[81].origin = 'token';
     if (name === 'tablet') messages[80].body += '\n\nThe cache is rebuilt when you reopen the app.';
     if (name === 'desktop') {
@@ -71,6 +72,9 @@ try {
     for (const i of [66, 70, 76, 78, 80, 82, 84, 86]) {
       messages[i].meta = { kind:'relay_report', agent:'Codex' };
     }
+    for (const i of [76, 82, 86]) messages[i].meta.mid_turn = true;
+    messages[80].meta.duration_ms = 183000;
+    messages[84].meta.interrupted = true;
     messages[239].body = 'Ready for the final review.';
     // Ordinary messages and compact reports share the Important index.
     for (const i of [74, 78, 80]) messages[i].importance = 'important';
@@ -372,6 +376,18 @@ try {
     assert.match(await currentReport.innerText(), /Exact title matches/);
     assert.equal(await index.locator('button').count(), 8);
     await capture('reports');
+    const finals = page.getByRole('checkbox', { name: 'Final only · 5' });
+    await finals.press('Space');
+    assert.equal(await index.locator('button').count(), 5);
+    assert.doesNotMatch(await index.innerText(), /two columns stay visible/);
+    await index.getByText('3m', { exact: true }).waitFor();
+    await index.getByText('Stopped', { exact: true }).waitFor();
+    assert.match(await currentReport.innerText(), /Exact title matches/);
+    await capture('finals');
+    await finals.uncheck();
+    assert.equal(await index.locator('button').count(), 8);
+    await finals.check();
+    await currentReport.focus();
     await currentReport.press('ArrowUp');
     assert.match(await index.locator('button:focus').innerText(), /Two-letter searches/);
     await page.keyboard.press('Enter');
