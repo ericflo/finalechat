@@ -670,20 +670,30 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .composer-wrap.compact .route-pip > span:not(.avatar), .composer-wrap.compact .send-btn,
 .composer-wrap.compact .expand-reply span { display: none; }
 .composer-wrap.compact .expand-reply { width: 44px; min-height: 44px; }
-.composer-wrap.compact .composer:has(.thread-jump) .attach-btn { margin-left: 0; }
-/* On small screens make room for navigation until the first keystroke.
-   The editor shortcut stays available throughout. */
-@media (max-width: 399px) {
-  .composer-wrap.compact { padding-inline: 4px; }
+/* Keep the paperclip, navigation and caret in place when the first
+   character reveals the full recipient row. The empty picker takes the
+   Send slot so a second tap after sending can never hit Stop. */
+@container reply (width < 620px) {
+  .composer-wrap .composer.text-only { gap: 0; margin-inline: -6px; reading-flow: flex-visual; }
+  .composer.text-only .composer-routing { padding-inline: 6px; }
+  .composer.text-only .composer-field { margin-inline: 2px; }
+  .composer.text-only textarea { padding-left: 10px; }
+  .composer-wrap .composer.text-only .attach-btn { margin-left: 0; }
+  .composer.text-only .thread-jump { margin: 0; }
+  /* Keep Stop under the same fingertip as the editor shortcut moves
+     up into the toolbar. Its neighbour borrows the empty field's space. */
+  .composer-wrap.compact .with-stop + .expand-reply {
+    position: relative; margin-left: -44px; right: 44px; border-radius: 50%;
+  }
+  .composer-wrap.compact .composer .with-stop textarea { padding-right: 88px; }
+  .composer-wrap.compact .route-picker { order: 1; }
   .composer-wrap.compact .route-pip { width: 44px; }
-  .composer-wrap.compact .composer { gap: 0; }
-  .composer-wrap.compact textarea { padding-left: 10px; }
+  .composer-wrap.compact .route-pop { left: auto; right: 0; }
 }
 @media (max-width: 379px) {
+  .composer-wrap.compact .with-stop textarea::placeholder { font-size: 14px; }
   .composer-wrap.compact .composer:has(.jump-count) .expand-reply { display: none; }
-  /* Keep Stop out of Send's hit area as the draft clears. */
-  .composer-wrap.compact .composer:has(.jump-count) .stop-btn { left: 8px; right: auto; }
-  .composer-wrap.compact .composer:has(.jump-count) .with-stop textarea { padding-inline: 44px 10px; }
+  .composer-wrap.compact .composer:has(.jump-count) .with-stop textarea { padding-right: 44px; }
 }
 .delivery-options { flex: none; padding: 0 9px; color: var(--accent-strong); font-weight: 600; }
 .delivery-options:disabled { opacity: 1; color: var(--text-3); font-weight: 500; }
@@ -749,7 +759,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   padding: 0 5px; font-variant-numeric: tabular-nums;
 }
 @media (max-width: 480px) {
-  .composer:has(.thread-jump) { gap: 2px; }
+  .composer:has(.thread-jump) { column-gap: 2px; }
   .thread-jump { margin: 0; }
   .composer:has(.thread-jump) .attach-btn { margin-left: -6px; }
 }
