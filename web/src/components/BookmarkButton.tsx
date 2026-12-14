@@ -15,13 +15,17 @@ export function useBookmark(id: string, saved = false) {
   return active;
 }
 
-export function BookmarkButton({ id, saved, onChoose }: { id: string; saved?: boolean; onChoose?: () => void }) {
+export function BookmarkButton({ id, saved, onChoose, quiet }: {
+  id: string; saved?: boolean; onChoose?: () => void; quiet?: boolean;
+}) {
   const active = useBookmark(id, saved);
   const [busy, setBusy] = useState(false);
   const change = async (next: boolean) => {
     setBusy(true);
     try {
-      if (!await saveMessage(id, next)) return;
+      // In a reader, the filled icon is immediate feedback. A toast
+      // would cover the pager. Keep failures and Undo for removed rows.
+      if (!await saveMessage(id, next) || quiet) return;
       if (next) {
         // Undo in Saved already restores the row. A second View action
         // would cover the list and reset its filters if pressed.
@@ -40,7 +44,8 @@ export function BookmarkButton({ id, saved, onChoose }: { id: string; saved?: bo
   const label = active ? "Remove from saved messages" : "Save message";
   return (
     <button type="button" className={onChoose ? "item" : "message-action bookmark"} aria-pressed={active} aria-label={label}
-      title={label} aria-busy={busy} disabled={busy} onClick={() => { onChoose?.(); void change(!active); }}>
+      title={label} aria-busy={busy} aria-disabled={busy || undefined}
+      onClick={() => { if (!busy) { onChoose?.(); void change(!active); } }}>
       <IconBookmark aria-hidden fill={active ? "currentColor" : "none"} />
       {onChoose && label}
     </button>

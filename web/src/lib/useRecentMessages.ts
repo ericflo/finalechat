@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { onMessageAdded, onMessageRemoved, useStore } from "./store";
+import { onBookmarkChange, onMessageAdded, onMessageRemoved, useStore } from "./store";
 import { compareTimestamps } from "./time";
 import type { Message } from "./types";
 
@@ -12,10 +12,21 @@ function latest(messages: Message[]) {
     .slice(-limit);
 }
 
+// Both the live tail and a reader's snapshot can outlive a bookmark
+// change. Keep only states for messages already in that short window.
+export function usePreviewRows(thread: string, initial: Message[] = []) {
+  const [messages, setMessages] = useState(initial);
+  useEffect(() => onBookmarkChange(change => {
+    if (thread !== change.thread) return;
+    setMessages(rows => rows.map(m => m.id === change.id ? { ...m, saved: change.saved } : m));
+  }), [thread]);
+  return [messages, setMessages] as const;
+}
+
 // A preview owns only its last few rows. Opening the full conversation
 // still needs its own contiguous history, unread boundary and read receipt.
 export function useRecentMessages(thread: string, { revision = 0, delay = 0 }: { revision?: number; delay?: number } = {}) {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = usePreviewRows(thread);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

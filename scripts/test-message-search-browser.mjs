@@ -269,6 +269,14 @@ try {
     }
     await reader.getByRole('button', { name: 'Next result' }).click();
     await reader.getByText(originals[2].body).waitFor();
+    const saveHit = reader.getByRole('button', { name: 'Save message' });
+    const removeHit = reader.getByRole('button', { name: 'Remove from saved messages' });
+    await saveHit.press('Enter');
+    await removeHit.waitFor();
+    await page.locator('.saved-list .bookmark[aria-pressed=true]').nth(2).waitFor();
+    await capture('reader-save');
+    await removeHit.press('Enter');
+    await saveHit.waitFor();
     await page.keyboard.press('ArrowRight');
     await reader.getByText(originals[3].body).waitFor();
     await page.keyboard.press('Escape');
@@ -297,6 +305,13 @@ try {
       return body.scrollTop > 0 && rect.top >= box.top && rect.bottom <= box.bottom &&
         document.querySelector('.reader-pager').getBoundingClientRect().bottom <= innerHeight;
     });
+    assert.ok(await reader.evaluate(el => {
+      const controls = el.querySelectorAll('header button, .reader-pager button, .reader-hits button, .reader-copy, .bookmark');
+      return [...controls].every(button => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return width >= 44 && height >= 44 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+    }), 'reader buttons stay reachable beside the match counter');
     await capture('reader-long');
     const longNext = await button('Next result').boundingBox();
     assert.ok(Math.abs(shortNext.y - longNext.y) < 2 && Math.abs(shortNext.x - longNext.x) < 2,

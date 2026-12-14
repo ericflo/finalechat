@@ -7,7 +7,7 @@ import { messageExcerpt } from "../lib/messageExcerpt";
 import { onMessageRemoved, useStore } from "../lib/store";
 import { compactTime, sameDay, shortTime, serverNow } from "../lib/time";
 import { useLiveActivity } from "../lib/activity";
-import { useRecentMessages } from "../lib/useRecentMessages";
+import { usePreviewRows, useRecentMessages } from "../lib/useRecentMessages";
 import type { Attachment, Message, Thread } from "../lib/types";
 import { ImageViewer } from "./Attachments";
 import { ImagePeek, peekStep } from "./FilePeek";
@@ -308,7 +308,7 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
 function PreviewReader({ thread, initial, close }: {
   thread: Thread; initial: { messages: Message[]; id: string }; close: () => void;
 }) {
-  const [messages, setMessages] = useState(initial.messages);
+  const [messages, setMessages] = usePreviewRows(thread.id, initial.messages);
   const [id, select] = useState(initial.id);
   const index = messages.findIndex(m => m.id === id);
   const current = messages[index];

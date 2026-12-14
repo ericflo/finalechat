@@ -6,6 +6,7 @@ import { compactTime, fullDateTime } from "../lib/time";
 import type { Message, MessageExcerpt, MessageHit, SavedMessage } from "../lib/types";
 import { useSearchPattern } from "../lib/useSearchPattern";
 import { useWideLayout } from "../lib/useWideLayout";
+import { BookmarkButton } from "./BookmarkButton";
 import { CopyButton, Link, Sheet, Spinner } from "./Common";
 import { IconBack, IconBook, IconChevron, IconClose } from "./Icons";
 import { messagePath } from "./LinkedMessage";
@@ -81,6 +82,7 @@ type ReaderProps = {
 
 export function MessageReader({ messages, split, index, select, close, source, cached, term = "" }: ReaderProps) {
   const current = messages[index];
+  const pagerRef = useRef<HTMLDivElement>(null);
   const [occurrence, setOccurrence] = useState(0);
   useLayoutEffect(() => setOccurrence(0), [current?.id, term]);
   if (!current) return null;
@@ -97,13 +99,20 @@ export function MessageReader({ messages, split, index, select, close, source, c
     const target = e.target as HTMLElement;
     if (!e.currentTarget.contains(target) || target.closest("dialog, pre, .table-scroll, [data-peek]")) return;
     if (e.key === "Escape" && split) close();
-    else if (e.key === "ArrowLeft") move(-1);
-    else if (e.key === "ArrowRight") move(1);
-    else return;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const by = e.key === "ArrowLeft" ? -1 : 1;
+      // The message (including Copy and Save) unmounts when paging.
+      // Keep subsequent arrows in this reader on a persistent control.
+      if (messages[index + by] && target.closest(".reader-slot")) {
+        const buttons = pagerRef.current?.querySelectorAll("button");
+        buttons?.[by < 0 ? 0 : 1]?.focus({ preventScroll: true });
+      }
+      move(by);
+    } else return;
     e.preventDefault();
   };
   const pager = (
-    <div className="reader-pager">
+    <div ref={pagerRef} className="reader-pager">
       <button type="button" className="icon-btn" aria-label="Previous result" aria-disabled={!index} onClick={() => move(-1)}>
         <IconBack aria-hidden />
       </button>
@@ -196,6 +205,7 @@ function ReaderBody({ hit, cached, term, occurrence, onOccurrence }: {
     <div ref={slot} className="reader-slot">
       {message ? <>
         <OriginalContent message={message} pattern={pattern} occurrence={occurrence} onOccurrence={onOccurrence} />
+        <BookmarkButton id={message.id} saved={"saved_at" in hit || message.saved} quiet={!("saved_at" in hit)} />
         {message.body && <CopyButton text={message.body} label="Copy message" className="icon-btn reader-copy" />}
       </> : <div role="status" className="reader-loading" aria-busy={!failure}>
         {!failure && <Spinner />}

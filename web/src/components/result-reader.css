@@ -37,7 +37,7 @@
   display: flex; align-items: flex-start; justify-content: space-between; flex: none;
   border-bottom: 1px solid var(--border); padding: 0 0 7px 6px;
 }
-.result-reader-title { flex: 1; min-width: 0; margin-right: 48px; }
+.result-reader-title { flex: 1; min-width: 0; margin-right: 92px; }
 .reader-pager {
   display: flex; align-items: center; font-size: 13px; color: var(--text-2); min-width: 0;
   font-variant-numeric: tabular-nums; text-align: center;
@@ -58,6 +58,14 @@
   font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .result-reader header p bdi { font-weight: 600; }
+.result-reader .bookmark {
+  position: absolute; top: 0; right: 88px; width: 44px; height: 44px;
+  color: var(--text-2); border-radius: 12px;
+}
+.result-reader .bookmark svg { width: 19px; height: 19px; }
+.result-reader .bookmark[aria-pressed="true"] { color: var(--accent-strong); }
+.result-reader .bookmark:hover { background: var(--accent-soft); }
+.result-split .bookmark { top: 8px; right: 100px; }
 .result-reader .reader-copy { position: absolute; top: 0; right: 44px; }
 .result-split .reader-copy { top: 8px; right: 56px; }
 .result-reader .original-content { padding: 14px 6px; min-height: 0; }
@@ -81,7 +89,7 @@
    move between messages. */
 .reader-hits {
   display: flex; flex: none; align-items: center; justify-content: center;
-  position: absolute; right: 92px; top: 0; height: 44px; font-size: 12px;
+  position: absolute; right: 136px; top: 0; height: 44px; font-size: 12px;
   font-variant-numeric: tabular-nums; font-weight: 600; color: var(--amber-text);
 }
 .reader-hits button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; }
@@ -92,8 +100,8 @@
   max-width: 68px; text-align: center; line-height: 14px; overflow-wrap: normal;
   padding: 3px 6px; border-radius: 6px; background: var(--amber-soft);
 }
-.result-reader:has(.reader-hits) .result-reader-title { margin-right: 210px; }
-.result-split .reader-hits { top: 8px; right: 104px; }
+.result-reader:has(.reader-hits) .result-reader-title { margin-right: 254px; }
+.result-split .reader-hits { top: 8px; right: 148px; }
 .result-reader :is(footer a, header time) span + span { display: none; }
 @media (max-width: 520px) {
   .result-reader {
@@ -102,16 +110,17 @@
     &:has(.reader-hits) .result-reader-title { margin-right: 136px; }
     & .reader-hits { right: 44px; }
     & .reader-hits span { max-width: 44px; padding-inline: 1px; font-size: 11px; }
+    & .bookmark { top: auto; bottom: 0; right: calc(var(--jump-width) + 44px); }
     & .reader-copy { top: auto; bottom: 0; right: var(--jump-width); }
     & footer a { flex: 0 0 var(--jump-width); justify-content: end; white-space: nowrap; }
-    & .reader-pager { max-width: calc(100% - var(--jump-width) - 44px); }
+    & .reader-pager { max-width: calc(100% - var(--jump-width) - 88px); }
   }
 }
 @media (max-width: 420px) {
   .result-reader:has(.reader-hits) header time span:first-child { display: none; }
   .result-reader:has(.reader-hits) header time span + span { display: inline; }
 }
-@media (max-width: 365px) {
+@media (max-width: 379px) {
   .result-reader { --jump-width: 80px; }
   .result-reader footer a span:first-child { display: none; }
   .result-reader footer a span + span { display: inline; }
@@ -151,3 +160,6 @@
   .reader-neighbor > div { top: 50%; }
   .reader-neighbor p { display: none; }
 }
+
+/* Keep feedback such as a failed save and Retry off the pager. */
+body:has(.reader-sheet) .toast-host { bottom: auto; top: calc(var(--sat) + 6px); }

@@ -553,7 +553,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
 .message-action svg { width: 16px; height: 16px; }
 .message-action:hover, .message-action:focus-visible { background: var(--accent-soft); color: var(--accent); }
 .message-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.message-action:disabled { opacity: .5; cursor: wait; }
+.message-action:disabled, .message-action[aria-busy="true"] { opacity: .5; cursor: wait; }
 /* The timestamp sits by the tail of its bubble. Keep the targets in the
    same place while a pointer moves from the message to its actions. */
 .msg.user .message-footer { justify-content: flex-end; }

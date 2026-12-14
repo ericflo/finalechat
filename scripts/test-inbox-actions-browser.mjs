@@ -83,6 +83,9 @@ try {
         thread_id: 'two', id: 'row45', created_at: ago(15), meta: {}, format: 'text',
         sender: 'agent', origin: 'token', body: threads[1].preview,
       } });
+      if (p === '/messages/first4/saved' && req.method() === 'PUT') {
+        return json({ message_id: 'first4', thread_id: 'first', saved: req.postDataJSON().saved });
+      }
       assert.ok(!p.startsWith('/messages/'), 'the preview reader already has these messages');
       const recent = threads.find(t => p === '/threads/' + t.id + '/messages');
       if (recent) {
@@ -287,7 +290,22 @@ try {
     if (width < 960) await readLast.tap();
     else await readLast.press('Enter');
     await reader.getByText('5 / 5').waitFor();
+    const saveReply = reader.getByRole('button', { name: 'Save message' });
+    const unsave = reader.getByRole('button', { name: 'Remove from saved messages' });
+    await saveReply.press('Enter');
+    await unsave.waitFor();
+    assert.equal(await page.locator('.toast').count(), 0);
+    await capture('bookmarked');
     await page.keyboard.press('ArrowLeft');
+    await reader.getByText('4 / 5').waitFor();
+    await page.keyboard.press('ArrowRight');
+    await unsave.waitFor();
+    await page.keyboard.press('Escape');
+    await reader.waitFor({ state: 'detached' });
+    await readLast.click();
+    await unsave.click();
+    await saveReply.waitFor();
+    await reader.getByRole('button', { name: 'Previous result' }).click();
     await reader.getByText('Can you run the full suite?').waitFor();
     await reader.getByRole('button', { name: 'Previous result' }).click();
     await reader.getByText('3 / 5').waitFor();
