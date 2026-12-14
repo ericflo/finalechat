@@ -1,9 +1,11 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { messageExcerpt } from "../lib/messageExcerpt";
+import { reportDuration, reportMidTurn, reportPart } from "../lib/reports";
 import { dayLabel, shortTime } from "../lib/time";
 import type { Message } from "../lib/types";
 import { useWideLayout } from "../lib/useWideLayout";
 import { sheetsOpen } from "./Common";
+import { IconBolt } from "./Icons";
 import type { ThreadItem } from "./ThreadSearch";
 import { moveInSection } from "./ThreadSections";
 import "./prompt-navigation.css";
@@ -14,15 +16,27 @@ type Props = {
   onJump: (id: string) => void;
 };
 
-export type Exchange = { prompt: Message; text: string; reply?: Message };
+export type Exchange = { prompt: Message; text: string; reply?: Message; important: boolean };
+
+function progress(m: Message) {
+  return m.meta.kind === "relay_report" && reportMidTurn(m.meta);
+}
 
 export function exchanges(items: ThreadItem[]) {
   const result: Exchange[] = [];
   for (const item of items) {
     if (item.kind !== "message") continue;
     const m = item.m;
-    if (m.sender === "user") result.push({ prompt: m, text: messageExcerpt(m) });
-    else if (m.sender === "agent" && result.length) result.at(-1)!.reply ??= m;
+    if (m.sender === "user") {
+      result.push({ prompt: m, text: messageExcerpt(m), important: m.importance === "important" });
+      continue;
+    }
+    const row = result.at(-1);
+    if (m.sender !== "agent" || !row) continue;
+    // Use the newest progress update until the first answer. A split
+    // report should still open with the beginning of its first part.
+    if (!row.reply || (progress(row.reply) && (reportPart(m.meta)?.part ?? 1) === 1)) row.reply = m;
+    if (m.importance === "important") row.important = true;
   }
   return result;
 }
@@ -118,10 +132,11 @@ function PromptList({ items, list, onJump }: Props) {
           if (e.key === "Escape") { e.preventDefault(); show(null); }
           else moveInSection(buttons.current, e);
         }}>
-        {rows.map(({ prompt, text }, i) => (
+        {rows.map(({ prompt, text, important }, i) => (
           <button key={prompt.id} type="button" value={prompt.id} tabIndex={i === current ? 0 : -1}
             aria-current={i === current ? "location" : undefined}
-            aria-label={`Message ${i + 1} of ${rows.length}. ${text.slice(0, 160)}`}
+            aria-label={`Message ${i + 1} of ${rows.length}. ${important ? "Important. " : ""}${text.slice(0, 160)}`}
+            data-important={important || undefined}
             data-preview={index === i ? "" : undefined}
             onMouseEnter={e => { if (!keyboard.current) show(e.currentTarget); }}
             onFocus={e => { keyboard.current = e.currentTarget.matches(":focus-visible"); show(e.currentTarget); }}
@@ -138,15 +153,23 @@ function PromptList({ items, list, onJump }: Props) {
 }
 
 export function ExchangeText({ shown, index, count }: { shown: Exchange; index: number; count: number }) {
+  const reply = shown.reply;
+  const report = reply?.meta.kind === "relay_report" ? reply : undefined;
+  const duration = report && reportDuration(report.meta);
   return (
     <>
       <header>
+        {shown.important && <IconBolt aria-label="Important" />}
         <strong>{shown.prompt.origin === "token" ? "Terminal" : "You"}</strong>
         <time>{dayLabel(shown.prompt.created_at)} · {shortTime(shown.prompt.created_at)}</time>
         <span>{index + 1} / {count}</span>
       </header>
       <p dir="auto">{shown.text}</p>
-      {shown.reply && <p dir="auto">{messageExcerpt(shown.reply)}</p>}
+      {reply && <p dir="auto">
+        {report && <bdi>{report.meta.interrupted === true ? "Stopped" : progress(report) ? "Progress" : "Final"}
+          {duration && ` · ${duration}`}</bdi>}
+        {messageExcerpt(reply)}
+      </p>}
     </>
   );
 }

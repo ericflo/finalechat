@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { listenForDrag } from "../lib/drag";
 import { onMessageRemoved } from "../lib/store";
@@ -12,6 +12,8 @@ type Browse = {
   rows: Exchange[];
   x: number;
   top: number;
+  height: number;
+  offset: number;
   step: number;
   fine?: { selected: number; y: number };
   selected: number;
@@ -51,8 +53,15 @@ export function FindButton({ button, finding, items, onClick, onIndex, onJump }:
       if (sheetsOpen) return cancel();
       held.current = true;
       const top = y + 36;
-      const step = Math.min(44, (window.innerHeight - top - 48) / rows.length);
-      state = { rows, top, step, x, selected: rows.length - 1, action: "list" };
+      const height = visualViewport?.height ?? innerHeight;
+      const offset = visualViewport?.offsetTop ?? 0;
+      const step = Math.min(44, (height + offset - top - 48) / rows.length);
+      if (height < 226 || step <= 0) {
+        cancel();
+        onIndex?.();
+        return;
+      }
+      state = { rows, top, height, offset, step, x, selected: rows.length - 1, action: "list" };
       setBrowse(state);
     }, 380);
     const cancel = () => {
@@ -117,17 +126,21 @@ export function FindButton({ button, finding, items, onClick, onIndex, onJump }:
   );
 }
 
-function Skim({ rows, x, top, step, selected, action, fine }: Browse) {
+function Skim({ rows, x, top, height, offset, step, selected, action, fine }: Browse) {
   const y = (rows.length - selected - .5) * step;
+  const margin = Math.min(132, height / 2);
+  const markers = useMemo(() => rows.map((row, i) => row.important &&
+    <i key={row.prompt.id} style={{ top: (rows.length - i - .5) * step }} />), [rows, step]);
   return (
-    <div className="prompt-skim" aria-hidden data-action={action}>
+    <div className="prompt-skim" aria-hidden data-action={action} data-short={height < 276 || undefined}>
       <div className="skim-scale" style={{ left: x, top, height: step * rows.length }}>
         <div className="skim-notch" style={{ backgroundSize: `100% ${Math.max(step, 5)}px` }} />
+        {markers}
         <div className="skim-position" style={{ top: y }} />
       </div>
       <div className="prompt-preview" style={{
         width: Math.max(174, Math.min(330, x - 40)), right: Math.min(window.innerWidth - 182, window.innerWidth - x + 26),
-        top: `clamp(132px, ${top + y}px, 100% - 132px)`,
+        top: Math.max(offset + margin, Math.min(offset + height - margin, top + y)),
       }}>
         <ExchangeText shown={rows[selected]!} index={selected} count={rows.length} />
         <footer>

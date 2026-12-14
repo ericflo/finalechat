@@ -17,9 +17,14 @@ button[data-skim] { touch-action: pinch-zoom; -webkit-touch-callout: none; -webk
   display: grid; place-items: center;
 }
 .skim-position::after { content: ""; height: 3px; width: 18px; background: var(--accent-text); border-radius: 3px; }
+.skim-scale i {
+  position: absolute; right: -15px; width: 6px; height: 6px; transform: translateY(-50%);
+  background: var(--amber); border-radius: 50%; box-shadow: 0 0 0 1px var(--elevated);
+}
 .prompt-skim .prompt-preview { padding: 10px 12px; }
 .prompt-skim .prompt-preview header { gap: 4px; flex-wrap: wrap; font-size: 11px; }
 .prompt-skim .prompt-preview time { flex-basis: 100%; order: 1; }
+.prompt-skim[data-short] .prompt-preview p { -webkit-line-clamp: 2; }
 .prompt-skim footer { padding-top: 8px; margin-top: 9px; border-top: 1px solid var(--border); font-size: 13px; color: var(--accent-strong); font-weight: 600; }
 .prompt-skim footer span { display: block; font-size: 11px; color: var(--text-2); font-weight: 500; }
 .prompt-skim[data-action=cancel] footer { color: var(--text-2); }

@@ -157,6 +157,12 @@ try {
       window.stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
     }, [type, data]);
     const prompts = page.getByRole('navigation', { name: 'Jump to your messages' });
+    // The first update is rarely the answer in a long agent session.
+    await event('message.created', { message: {
+      ...messages[76], id: 'progress', created_at: new Date(Date.parse(at(79)) + 5000).toISOString(),
+      body: 'I will run a small benchmark.',
+    } });
+    await page.locator('#message-progress').waitFor();
     if (name === 'desktop') {
       const tick = id => prompts.locator('button[value="m' + id + '"]');
       const preview = prompts.locator('.prompt-preview');
@@ -166,9 +172,14 @@ try {
       await tick(79).hover();
       await preview.getByText('What happens with short queries?', { exact: true }).waitFor();
       assert.match(await preview.innerText(), /Two-letter searches take 30 ms/);
+      await preview.getByText('Final · 3m').waitFor();
+      assert.equal(await prompts.locator('[data-important]').count(), 3);
       await capture('prompt-preview');
       await tick(81).hover();
       await preview.getByText('Terminal').waitFor();
+      await preview.getByText('Progress', { exact: true }).waitFor();
+      await tick(83).hover();
+      await preview.getByText('Stopped', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => scrollY), reading);
       await tick(81).click();
       await prompts.locator('[aria-current][value="m81"]').waitFor();
@@ -208,10 +219,19 @@ try {
         await skim.waitFor();
       };
       const reading = await page.evaluate(() => scrollY);
+      await page.evaluate(() => Object.defineProperty(visualViewport, 'height', { configurable: true, value: 244 }));
       await hold();
+      const visible = await skim.locator('.skim-scale').boundingBox();
+      assert.ok(visible.y + visible.height <= 244);
+      await touch('move', 0, visible.y - y + visible.height * .805);
+      await skim.getByText('Final · 3m').waitFor();
+      await capture('skim-keyboard');
+      const compact = await skim.locator('.prompt-preview').boundingBox();
+      assert.ok(compact.y >= 0 && compact.y + compact.height <= 244);
       await touch('move', -90, 80);
       await skim.getByText('Release to cancel').waitFor();
       await touch('up', -90, 80);
+      await page.evaluate(() => { delete visualViewport.height; });
       assert.equal(await page.evaluate(() => scrollY), reading);
       await hold();
       await touch('up');
@@ -227,6 +247,8 @@ try {
       const dy = scale.y - y + scale.height * .805;
       await touch('move', 0, dy);
       await skim.getByText('What happens with short queries?').waitFor();
+      assert.match(await skim.innerText(), /Two-letter searches take 30 ms/);
+      assert.equal(await skim.locator('.skim-scale i').count(), 3);
       await capture('skim');
       await touch('move', 65, dy);
       await skim.getByText('Fine adjustment').waitFor();
@@ -251,6 +273,8 @@ try {
       await page.waitForFunction(() => !document.querySelector('.thread-find'));
       await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
     }
+    await event('message.deleted', { thread: project, message_id: 'progress' });
+    await page.locator('#message-progress').waitFor({ state: 'detached' });
     const offset = await position();
     await capture('reading');
     if (name === 'phone') {
