@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readReplies, storeReply } from "../src/lib/replyStorage.ts";
 import { linkedQuote, replySummary, retryState } from '../src/lib/reply.ts';
-import { imageQuote, quoteLine } from '../src/lib/messageQuote.ts';
+import { imageQuote, quotedImage, quoteLine } from '../src/lib/messageQuote.ts';
 
 describe('reply excerpts', () => {
   it('keeps image quotes on one line, preserving the position and file extension', () => {
@@ -11,6 +11,19 @@ describe('reply excerpts', () => {
     image.filename = '🌱'.repeat(78) + '.png';
     const quote = imageQuote(image, 2, { x: 0, y: 639 });
     assert.equal(quote, 'Image 3 · ' + '🌱'.repeat(38) + '…' + '🌱'.repeat(17) + '.png · (0, 639) px from top left · 1200 × 640');
+  });
+  it('matches a quoted image only in its original slot, with its own dimensions', () => {
+    const image = { filename: 'page.png', kind: 'image', width: 44, height: 70 };
+    const items = [image, { ...image, kind: 'file' }, { ...image, height: 45 }];
+    const point = { x: 0, y: 44 };
+    const quote = imageQuote(items[2], 1, point);
+    assert.equal(quotedImage(quote, items).item, items[2]);
+    assert.deepEqual(quotedImage(quote, items).point, point);
+    assert.equal(quotedImage(imageQuote(image, 0), items).item, image);
+    assert.equal(quotedImage(quote, items.slice(1)), undefined);
+    assert.equal(quotedImage(quote, items.reverse()), undefined);
+    assert.equal(quotedImage(imageQuote(image, 1, { x: 0, y: 70 }), items), undefined);
+    assert.equal(quotedImage(quote + ' edited', items), undefined);
   });
   it('keeps a folded report quote short without splitting surrogate pairs', () => {
     assert.equal(quoteLine('  Ready.\n   All tests pass.  '), 'Ready. All tests pass.');

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, APIError } from "../lib/api";
 import { renderMarkdown, renderText } from "../lib/markdown";
+import { quotedImage, type ImagePoint } from "../lib/messageQuote";
 import { readerPassages } from "../lib/readerPassages";
 import { matchingFiles, revealFile, scrollToPassage } from "../lib/passage";
 import type { LinkedQuote } from "../lib/reply";
@@ -9,7 +10,7 @@ import { fullDateTime } from "../lib/time";
 import type { Attachment, Message } from "../lib/types";
 import { AttachmentList, ImageViewer } from "./Attachments";
 import { Sheet, Spinner } from "./Common";
-import { IconChevron, IconClose, IconDown } from "./Icons";
+import { IconChevron, IconClose, IconDown, IconMaximize } from "./Icons";
 import { useMarkdownActions } from "./MarkdownActions";
 import "./original-message.css";
 
@@ -83,7 +84,10 @@ export function OriginalContent({ message, quote, pattern, occurrence = 0, onOcc
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const markdown = useMarkdownActions();
-  const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
+  const image = useMemo(() => quote && message.attachments ? quotedImage(quote, message.attachments) : undefined,
+    [quote, message.attachments]);
+  const files = image ? message.attachments?.filter(a => a.kind !== "image") : message.attachments;
+  const [viewing, setViewing] = useState<{ items: Attachment[]; index: number; point?: ImagePoint } | null>(null);
   const html = useMemo(() => ({
     __html: message.format === "markdown" ? renderMarkdown(message.body) : renderText(message.body),
   }), [message]);
@@ -93,13 +97,13 @@ export function OriginalContent({ message, quote, pattern, occurrence = 0, onOcc
   const count = passages ? passages.text.count + passages.files.length : 0;
   const move = (by: number) => onOccurrence?.((occurrence + by + count) % count);
   useLayoutEffect(() => {
-    const needle = pattern ?? quote;
+    const needle = pattern ?? (image ? undefined : quote);
     const el = ref.current!;
     setPassages(needle ? {
       text: readerPassages(el.querySelector<HTMLElement>(".md")!, needle),
       files: pattern ? matchingFiles(el, pattern) : [],
     } : undefined);
-  }, [quote, pattern, html]);
+  }, [quote, pattern, html, image]);
 
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -135,11 +139,43 @@ export function OriginalContent({ message, quote, pattern, occurrence = 0, onOcc
           e.preventDefault();
           move(e.shiftKey ? -1 : 1);
         }}>
+        {image && <QuotedImage key={image.item.id} item={image.item} point={image.point} index={image.index} count={image.items.length}
+          onOpen={() => setViewing({ items: image.items, index: image.index, point: image.point })} />}
         <div className="md" dir={message.format === "text" ? "auto" : undefined} dangerouslySetInnerHTML={html} />
-        {!!message.attachments?.length && <AttachmentList items={message.attachments} onOpen={(items, index) => setViewing({ items, index })} />}
+        {!!files?.length && <AttachmentList items={files} onOpen={(items, index) => setViewing({ items, index })} />}
       </div>
       {markdown.reader}
       {viewing && <ImageViewer {...viewing} onClose={() => setViewing(null)} />}
     </>
+  );
+}
+
+/** Give the referenced pixels enough space to be legible, even in a long
+ * screenshot. The full gallery is still one tap away. */
+function QuotedImage({ item, point, index, count, onOpen }: {
+  item: Attachment; point?: ImagePoint; index: number; count: number; onOpen: () => void;
+}) {
+  const [src, setSrc] = useState(item.display_url ?? item.url);
+  const { width, height } = item;
+  const detail = point && width && height ? {
+    "--ratio": width / height, "--size": Math.min(width, 1600) + "px",
+    "--x": (point.x + .5) / width, "--y": (point.y + .5) / height,
+  } as React.CSSProperties : undefined;
+  return (
+    <button type="button" className="quoted-image" aria-haspopup="dialog" onClick={onOpen}
+      aria-label={`Open ${item.filename}${point ? ` at ${point.x}, ${point.y} px` : ""}`}>
+      <span className="quoted-image-window">
+        <span className={detail ? "quoted-image-detail" : "quoted-image-fit"} style={detail}>
+          <img src={src} alt={item.filename} onError={() => setSrc(item.url)} />
+          {detail && <span className="image-marker" />}
+        </span>
+      </span>
+      <span className="quoted-image-info">
+        {count > 1 && <span>{index + 1} / {count}</span>}
+        <bdi>{item.filename}</bdi>
+        {point && <span>{point.x}, {point.y} px</span>}
+        <IconMaximize aria-hidden />
+      </span>
+    </button>
   );
 }

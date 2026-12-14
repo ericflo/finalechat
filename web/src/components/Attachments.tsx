@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PendingUpload } from "../lib/uploads";
+import type { ImagePoint } from "../lib/messageQuote";
 import type { Attachment } from "../lib/types";
 import { canPreviewText, TextPreviewButton } from "./TextPreview";
 import { ScreenshotReader } from "./ScreenshotReader";
@@ -169,12 +170,21 @@ function glideTo(dist: number, speed: number): string {
  * never slows the one being looked at; once started, a load is not
  * withdrawn. Memoised: dragging the strip moves it without re-rendering the
  * images on it. */
-const Slide = memo(function Slide({ item, at, current, load, view, moving, onSettled }: { item: Attachment; at: number; current: boolean; load: boolean; view: View; moving: boolean; onSettled: (id: string) => void }) {
+const Slide = memo(function Slide({ item, point, at, current, load, view, moving, onSettled }: { item: Attachment; point?: ImagePoint; at: number; current: boolean; load: boolean; view: View; moving: boolean; onSettled: (id: string) => void }) {
   const [src, setSrc] = useState(() => viewSrc(item));
   const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
   const [started, setStarted] = useState(load);
   if (load && !started) setStarted(true);
   const ref = useRef<HTMLImageElement>(null);
+  // Keep a linked point anchored through zoom, pan and rotation. Transform
+  // the center with the photo while keeping the ring a constant size.
+  const [size, setSize] = useState<DOMRectReadOnly>();
+  useLayoutEffect(() => {
+    if (!point || state !== "loaded" || !ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setSize(entry?.contentRect));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [point, state]);
   const done = () => {
     setState("loaded");
     onSettled(item.id);
@@ -214,6 +224,14 @@ const Slide = memo(function Slide({ item, at, current, load, view, moving, onSet
           style={{ ...style, opacity: state === "loaded" ? 1 : 0 }}
         />
       )}
+      {point && size && state === "loaded" && !!item.width && !!item.height && (
+        <span aria-hidden style={{ ...style, position: "relative", pointerEvents: "none", width: size.width, height: size.height }}>
+          <span className="image-marker" style={{
+            left: `${(point.x + .5) / item.width * 100}%`, top: `${(point.y + .5) / item.height * 100}%`,
+            transform: `scale(${1 / view.scale})`, transition: style.transition,
+          }} />
+        </span>
+      )}
       {current && state === "loading" && (
         <span className="viewer-loading">
           <span className="spinner" />
@@ -247,8 +265,8 @@ interface Gesture {
  * release the strip glides to whichever image it should rest on. Pinch,
  * double-tap and wheel zoom, drag to pan, and a swipe down to dismiss.
  * Terminal screenshots need the zoom. */
-export function ImageViewer({ items, index, onClose, onReply }: {
-  items: Attachment[]; index: number; onClose: () => void; onReply?: (line: string) => void;
+export function ImageViewer({ items, index, point, onClose, onReply }: {
+  items: Attachment[]; index: number; point?: ImagePoint; onClose: () => void; onReply?: (line: string) => void;
 }) {
   const [i, setI] = useState(Math.min(index, items.length - 1));
   const item = items[i] as Attachment;
@@ -516,6 +534,18 @@ export function ImageViewer({ items, index, onClose, onReply }: {
   };
 
   const zoom = (factor: number) => {
+    // When opening a marked image, the buttons and keyboard have a
+    // natural focus. Wheel, pinch and double tap still use the pointer.
+    if (point && i === index && item.width && item.height) {
+      const { width, height, most } = zoomRange();
+      const scale = between(view.scale * factor, 1, most);
+      setView(clamp({
+        scale,
+        x: (.5 - (point.x + .5) / item.width) * width * scale,
+        y: (.5 - (point.y + .5) / item.height) * height * scale,
+      }));
+      return;
+    }
     const rect = bodyRef.current?.getBoundingClientRect();
     if (rect) zoomAt(factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
   };
@@ -616,7 +646,7 @@ export function ImageViewer({ items, index, onClose, onReply }: {
           onTransitionEnd={(e) => e.target === e.currentTarget && tidy()}
         >
           {items.map((it, n) =>
-            n < span[0] || n > span[1] ? null : <Slide key={it.id} item={it} at={n} current={n === i} load={n === i || here} view={n === i ? view : atRest} moving={n === i && gesture.current !== null} onSettled={onSettled} />,
+            n < span[0] || n > span[1] ? null : <Slide key={it.id} item={it} point={n === index ? point : undefined} at={n} current={n === i} load={n === i || here} view={n === i ? view : atRest} moving={n === i && gesture.current !== null} onSettled={onSettled} />,
           )}
         </div>
       </div>
