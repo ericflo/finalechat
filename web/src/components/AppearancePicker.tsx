@@ -3,7 +3,7 @@ import {
   useAccent, useAppearance, useChatLayout, useChatSize, useInboxDensity,
 } from "../lib/appearance";
 import { toast } from "../lib/store";
-import { IconCheck } from "./Icons";
+import { IconCheck, IconRows } from "./Icons";
 import "./appearance.css";
 
 const choices = [
@@ -76,12 +76,7 @@ export function AppearancePicker() {
                 onChange={() => {
                   if (!setInboxDensity(rows)) toast("Inbox rows changed for this tab only. Browser storage is unavailable.");
                 }} />
-              <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-                {rows === "Detailed" ? <>
-                  <path d="M2 2h10M2 11h8" />
-                  <path opacity=".6" d="M2 6h14M2 15h14" />
-                </> : <path d="M2 2h14M2 6.5h14M2 11h14M2 15.5h14" />}
-              </svg>
+              <IconRows compact={rows === "Compact"} aria-hidden />
               {rows}
             </label>
           ))}

@@ -2,6 +2,12 @@
 .sidebar-footer .sidebar-inbox { border-top: 0; flex: 1; }
 .sidebar-footer .icon-btn svg { width: 21px; height: 21px; }
 
+.sidebar-footer .sidebar-density { display: none; }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .sidebar-footer .sidebar-density { display: inline-flex; }
+  .sidebar-density[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-strong); }
+}
+
 .shortcut-guide .sheet { overflow: hidden; display: flex; flex-direction: column; padding-inline: 0; }
 .shortcut-guide header {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

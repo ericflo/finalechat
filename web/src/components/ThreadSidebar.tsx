@@ -1,10 +1,10 @@
 import { ActiveComposer, type ComposerHandle } from "./ActiveComposer";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useThreadRowFocus } from "./ThreadEntry";
 import { ThreadRowActions } from "./ThreadRowActions";
 import "./sidebar-actions.css";
 import { messageExcerpt } from "../lib/messageExcerpt";
-import { useInboxDensity } from "../lib/appearance";
+import { setInboxDensity, useInboxDensity } from "../lib/appearance";
 import { lastReadingEntry, previousThread, readingPosition } from "../lib/threadPlace";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useSearchPattern } from "../lib/useSearchPattern";
@@ -21,12 +21,12 @@ import { ShortcutButton } from "./ShortcutGuide";
 import { SessionLabel, SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
 import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, projectGroups, replySource, rowState, sessionHints, sessionMatch, sessionProject, threadLabel, threadSummary, threadTitle, type OrderHold, type SessionHint } from "../lib/inbox";
-import { searchThreads, useDraftPreview, useStore } from "../lib/store";
+import { searchThreads, toast, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { MessageFilters, Thread } from "../lib/types";
 import { LiveProblem, useLiveStatus } from "./LiveInbox";
 import { Link, Sheet } from "./Common";
-import { IconArchive, IconChevron, IconClose, IconFolder, IconInbox, IconMore, IconPanel, IconSearch, IconTerminal } from "./Icons";
+import { IconArchive, IconChevron, IconClose, IconFolder, IconInbox, IconMore, IconPanel, IconRows, IconSearch, IconTerminal } from "./Icons";
 
 const hiddenKey = "fc.thread-list-collapsed";
 const tabletKey = "fc.tablet-thread-list";
@@ -102,6 +102,7 @@ export function ThreadLayout({ current, children }: {
         }} />}
       <div className="sidebar-footer">
         <Link href="/" className="sidebar-inbox"><IconInbox aria-hidden="true" /> Open inbox <IconChevron aria-hidden="true" /></Link>
+        {!query && <DensityButton />}
         <ShortcutButton compact />
       </div>
       <SidebarDivider tablet={tablet} />
@@ -115,6 +116,27 @@ export function ThreadLayout({ current, children }: {
         {wide && !hidden && <div className="pinned-reader" ref={setReader} />}
       </div>
     </ActiveComposer.Provider>
+  );
+}
+
+function DensityButton() {
+  const compact = useInboxDensity() === "Compact";
+  return (
+    <button type="button" className="icon-btn sidebar-density" aria-label="Compact inbox and sidebar" aria-pressed={compact}
+      title={compact ? "Use detailed inbox and sidebar rows" : "Use compact inbox and sidebar rows"}
+      onClick={e => {
+        const list = e.currentTarget.closest("nav")?.querySelector<HTMLElement>(".sidebar-list");
+        const top = list?.getBoundingClientRect().top ?? 0;
+        const anchor = list?.scrollTop ? Array.from(list.querySelectorAll(".sidebar-row")).find(row =>
+          row.getBoundingClientRect().bottom > top) : undefined;
+        const before = anchor?.getBoundingClientRect().top;
+        flushSync(() => {
+          if (!setInboxDensity(compact ? "Detailed" : "Compact")) toast("Inbox rows changed for this tab only. Browser storage is unavailable.");
+        });
+        if (list && anchor && before !== undefined) list.scrollTop += anchor.getBoundingClientRect().top - before;
+      }}>
+      <IconRows compact={compact} aria-hidden />
+    </button>
   );
 }
 
@@ -506,10 +528,12 @@ function SidebarRow({ hint, thread, current, state, now, onPick, onActions, patt
   const hit = excerpt || field?.value;
   const path = `/t/${thread.id}${pending && urgent ? `?q=${pending.id}` : ""}`;
   const brief = state === "idle" && !draft && !reading && !pending;
+  const single = brief && !onPick && !pattern && !thread.preview && !threadSummary(thread);
   const entry = useThreadRowFocus();
   const row = (
     <Link href={path} resumeFrom={from} onClick={onPick} className={`sidebar-row ${state}`} aria-current={current ? "page" : undefined}
       data-brief={brief || undefined}
+      data-single={single || undefined}
       data-preview-thread={onPick ? undefined : thread.id} aria-keyshortcuts={onPick ? undefined : "Space Shift+Space ArrowRight"}
       aria-description={onPick ? undefined : "Hold or press Space to preview without marking read. Shift Space pins the preview. Right arrow opens actions."}
       onKeyDown={onActions && ((e: React.KeyboardEvent<HTMLElement>) => {

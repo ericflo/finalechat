@@ -717,9 +717,28 @@ try {
       await button('Load earlier messages').click();
       const earlier = page.locator('#message-update-180');
       await earlier.waitFor();
-      for (let n = 0; n < 20; n++) {
-        await event('thread.updated', { thread: thread('review-' + n, 'Review ' + n, { last_activity_at: ago(-2) }) });
+      for (let n = 0; n < 35; n++) {
+        await event('thread.updated', { thread: thread('review-' + n, 'Review ' + n, {
+          last_activity_at: ago(-2), preview: n % 2 ? 'All checks passed.' : '',
+        }) });
       }
+      const density = sidebar.getByRole('button', { name: 'Compact inbox and sidebar' });
+      const quiet = sidebar.locator('a[href="/t/review-0"]');
+      const detailed = sidebar.locator('a[href="/t/review-1"]');
+      assert.ok((await quiet.boundingBox()).height < (await detailed.boundingBox()).height);
+      const anchorRow = await sidebar.locator('.sidebar-list').evaluate(list => {
+        list.scrollTop = 160;
+        const top = list.getBoundingClientRect().top;
+        const row = [...list.querySelectorAll('.sidebar-row')].find(a => a.getBoundingClientRect().bottom > top);
+        return { href: row.getAttribute('href'), y: row.getBoundingClientRect().y };
+      });
+      await density.click();
+      assert.equal(await page.evaluate(() => localStorage.getItem('fc.inboxDensity')), 'Compact');
+      assert.equal((await quiet.boundingBox()).height, (await detailed.boundingBox()).height);
+      assert.ok(Math.abs((await sidebar.locator('a[href="' + anchorRow.href + '"]').boundingBox()).y - anchorRow.y) < 2);
+      await capture('compact-rows');
+      await density.click();
+      assert.equal(await density.getAttribute('aria-pressed'), 'false');
       await sidebar.getByRole('searchbox').fill('e');
       await a.evaluate(el => el.scrollIntoView({ block: 'center' }));
       const listTop = () => sidebar.locator('.sidebar-list').evaluate(el => el.scrollTop);

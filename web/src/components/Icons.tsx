@@ -15,6 +15,14 @@ export const IconGrid = (p: P) => (
 export const IconList = (p: P) => (
   <svg {...base} {...p}><path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11" /></svg>
 );
+export const IconRows = ({ compact, ...p }: P & { compact: boolean }) => (
+  <svg {...base} viewBox="0 0 18 18" width="18" height="18" strokeWidth="1.6" {...p}>
+    {compact ? <path d="M2 2h14M2 6.5h14M2 11h14M2 15.5h14" /> : <>
+      <path d="M2 2h10M2 11h8" />
+      <path opacity=".6" d="M2 6h14M2 15h14" />
+    </>}
+  </svg>
+);
 export const IconCalendar = (p: P) => (
   <svg {...base} {...p}><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h2M7 17h2" /></svg>
 );
