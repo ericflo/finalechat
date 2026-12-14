@@ -1,5 +1,6 @@
 type Context = {
   before: number;
+  narrow?: number;
   wide?: number;
   keepStart?: number;
   path?: boolean;
@@ -12,13 +13,13 @@ export function highlightMatch(text: string, pattern: RegExp | null, context?: C
   if (!hit) return text;
   const before = text.slice(0, hit.index);
   const after = text.slice(hit.index + hit[0].length);
-  if (!context || before.length <= context.before) {
+  if (!context || before.length <= (context.narrow ?? context.before)) {
     return <>{before}<mark>{hit[0]}</mark>{after}</>;
   }
 
   // Slice code points rather than UTF-16 units. Prefer a nearby space.
   const chars = Array.from(before);
-  const { wide, keepStart = 0 } = context;
+  const { narrow, wide, keepStart = 0 } = context;
   const prefix = (limit: number) => {
     const start = chars.length - limit;
     if (start <= keepStart + 3) return before;
@@ -28,7 +29,8 @@ export function highlightMatch(text: string, pattern: RegExp | null, context?: C
       const separator = chars.slice(start, -1).findIndex(c => c === "/" || c === "\\");
       if (separator >= 0) return "…" + chars.slice(start + separator).join("");
     }
-    const space = chars.slice(start, start + Math.floor(limit / 3)).findIndex(c => /\s/u.test(c));
+    const space = /\s/u.test(chars[start - 1]!) ? -1 :
+      chars.slice(start, start + Math.floor(limit / 3)).findIndex(c => /\s/u.test(c));
     const tail = chars.slice(start + space + 1).join("");
     if (!keepStart) return "…" + tail;
     const head = chars.slice(0, keepStart).join("").trimEnd();
@@ -37,9 +39,10 @@ export function highlightMatch(text: string, pattern: RegExp | null, context?: C
   };
 
   return <>
-    {wide && wide > context.before ? <>
+    {narrow && <span className="match-narrow">{prefix(narrow)}</span>}
+    {wide || narrow ? <>
       <span className="match-compact">{prefix(context.before)}</span>
-      <span className="match-wide">{prefix(wide)}</span>
+      {wide && <span className="match-wide">{prefix(wide)}</span>}
     </> : prefix(context.before)}
     <mark>{hit[0]}</mark>{after}
   </>;

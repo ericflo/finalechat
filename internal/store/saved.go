@@ -83,7 +83,7 @@ func (s *Store) SavedMessages(ctx context.Context, userID uuid.UUID, f SavedFilt
 			return "strpos(lower(" + column + "), lower($" + itoa(len(args)) + "))"
 		}
 		body := position("m.body")
-		preview = "CASE WHEN " + body + ">29 THEN '…' || substr(m.body, " + body + "-28, 319) ELSE " + preview + " END"
+		preview = searchPreviewSQL(body)
 		where += " AND (" + body + ">0 OR " + position("t.title") + ">0 OR " + position("t.agent") +
 			">0 OR EXISTS (SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.user_id=m.user_id AND " + position("a.filename") + ">0))"
 	}

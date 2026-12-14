@@ -131,6 +131,28 @@ func TestMessageSearch(t *testing.T) {
 		t.Fatalf("upload: %d %v", status, upload)
 	}
 	plan := str(sub(upload, "message"), "id")
+	// The word used to show up as "…e color pairs passed except tidepool",
+	// even on desktop. Both lists should keep the complete short message.
+	sentence := "All the color pairs passed except tidepool on light gray."
+	short := post(second, sentence)
+	b.must(200, "PUT", "/api/v1/messages/"+short+"/saved", map[string]any{"saved": true})
+	for _, page := range []map[string]any{
+		b.must(200, "POST", path, map[string]any{"q": "tidepool"}),
+		b.must(200, "GET", "/api/v1/saved-messages?q=tidepool", nil),
+	} {
+		if rows := page["messages"].([]any); len(rows) != 1 || str(rows[0].(map[string]any), "preview") != sentence {
+			t.Fatalf("lost the start of a short message: %v", rows)
+		}
+	}
+	longQuery := strings.Repeat("日", 200)
+	post(second, strings.Repeat("🌱", 300)+longQuery+strings.Repeat("!", 300))
+	longHits, _ := search(longQuery, "", 1)
+	if len(longHits) != 1 {
+		t.Fatalf("missing long query: %v", longHits)
+	}
+	if preview := str(longHits[0].(map[string]any), "preview"); len([]rune(preview)) != 320 || !strings.Contains(preview, longQuery) {
+		t.Fatalf("truncated the match in a long message: %q", preview)
+	}
 	for _, tc := range []struct {
 		query, from string
 		files       bool

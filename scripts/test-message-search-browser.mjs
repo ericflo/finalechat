@@ -272,6 +272,26 @@ try {
     assert.ok(await sender('Terminal').isChecked());
     assert.equal(await rows.count(), 1);
     assert.equal(await rows.locator('mark').textContent(), 'archive');
+    const excerpt = rows.locator('.saved-preview');
+    const hitVisible = () => excerpt.evaluate(el => {
+      const mark = el.querySelector('mark').getClientRects()[0];
+      return !!mark && mark.bottom <= el.getBoundingClientRect().bottom + 1;
+    });
+    assert.ok(await hitVisible());
+    if (await excerpt.evaluate(el => el.clientWidth >= 36 * parseFloat(getComputedStyle(el.parentNode).fontSize))) {
+      assert.equal(await excerpt.innerText(), originals[3].body);
+    }
+    await capture('excerpt');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const root = page.locator('html');
+      const original = await root.evaluate(el => el.style.getPropertyValue('--chat-size'));
+      await root.evaluate(el => el.style.setProperty('--chat-size', '21px'));
+      assert.ok(await hitVisible(), 'the hit must remain inside three lines at the largest text size');
+      await capture('excerpt-large');
+      await root.evaluate((el, value) => el.style.setProperty('--chat-size', value), original);
+      await page.setViewportSize({ width, height });
+    }
     await field.fill('slow');
     await selectSender('All');
     await page.getByText('Searching messages…').waitFor();

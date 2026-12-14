@@ -24,7 +24,7 @@
 .saved-entry:hover { text-decoration: none; }
 .saved-entry:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .saved-entry .avatar { flex: none; }
-.saved-content { flex: 1; min-width: 0; }
+.saved-content { flex: 1; min-width: 0; container: excerpt / inline-size; font-size: var(--chat-size); }
 .saved-heading { display: flex; align-items: baseline; gap: 8px; }
 .saved-heading strong, .saved-files bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-heading strong { font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
@@ -32,6 +32,17 @@
 .saved-preview {
   margin-top: 8px; font-size: calc(var(--chat-size) - .5px); line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere;
+}
+/* Keep the hit inside three lines even with large chat text. Only the
+   leading context changes, so the link has one continuous highlighted hit. */
+.saved-preview .match-narrow { display: none; }
+@container excerpt (width < 15em) {
+  .saved-preview .match-narrow { display: inline; }
+  .saved-preview .match-compact { display: none; }
+}
+@container excerpt (min-width: 36em) {
+  .saved-preview .match-wide { display: inline; }
+  .saved-preview .match-compact { display: none; }
 }
 .saved-files {
   display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; margin-top: 8px;

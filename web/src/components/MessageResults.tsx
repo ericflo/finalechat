@@ -45,7 +45,8 @@ export function MessageResults({ messages, term, showFiles = false, singleThread
 }) {
   const now = useNow(60000);
   const match = useSearchPattern(term);
-  const highlight = (text: string, compact = false) => highlightMatch(text, match, compact ? { before: 10 } : undefined);
+  const highlight = (text: string, compact = false) => highlightMatch(text, match,
+    compact ? { before: 10 } : { narrow: 18, before: 36, wide: 84 });
 
   return (
     <ul className={singleThread ? "saved-list thread-results" : "saved-list"}>

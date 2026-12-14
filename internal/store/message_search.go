@@ -38,6 +38,14 @@ func (f MessageSearchFilter) senderPredicate() string {
 	return messageSenders[f.From]
 }
 
+// Give wide results enough text to retain the start of a sentence. Even
+// with the ellipsis and 96 preceding characters, the longest supported
+// query (200 characters) fits in the 320-character preview. position is
+// the SQL expression for the one-based hit, never the query text.
+func searchPreviewSQL(position string) string {
+	return "CASE WHEN " + position + " > 97 THEN '…' || substr(m.body, " + position + " - 96, 319) ELSE left(m.body, 320) END"
+}
+
 // SearchMessages scans at most one batch per request, newest first. Use the
 // existing account/time index before inspecting text or filenames. Even a
 // query with no matches can return a cursor to continue into older history.
@@ -83,7 +91,7 @@ func (s *Store) SearchMessages(ctx context.Context, userID uuid.UUID, query stri
 			FROM candidates r
 		)
 		SELECT m.id, m.thread_id, t.title, t.agent, m.sender, m.origin,
-			CASE WHEN m.hit > 29 THEN '…' || substr(m.body, m.hit-28, 319) ELSE left(m.body, 320) END,
+			`+searchPreviewSQL("m.hit")+`,
 			ARRAY(SELECT a.filename FROM attachments a WHERE a.user_id=$1 AND a.message_id=m.id ORDER BY a.created_at, a.id),
 			m.created_at, m.saved_at IS NOT NULL, m.hit > 0 OR m.file_hit, m.n = $3 AND m.has_more
 		FROM examined m JOIN threads t ON t.id=m.thread_id AND t.user_id=$1
