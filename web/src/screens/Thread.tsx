@@ -1526,6 +1526,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
                   </div>
                 )}
               </div>
+              {navigation}
               {undo}
               {!compact && expand}
               {toAgent && !compact && (
@@ -1554,7 +1555,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
             </button>
           </>
         )}
-        {navigation}
+        {!live && navigation}
         <div className={`composer-field${working ? " with-stop" : ""}`}>
           <textarea
             dir="auto"

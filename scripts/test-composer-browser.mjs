@@ -703,6 +703,40 @@ try {
       assert.ok(await bell.isDisabled());
       assert.equal(sent.length, 17);
       assert.equal(await input.inputValue(), newer);
+
+      // Read an older exchange, start typing and receive another batch.
+      // The count and Latest both fit without taking width from the draft.
+      const rows = (start, count) => Array.from({ length: count }, (_, i) => ({
+        ...messages[0], id: 'row' + (start + i), created_at: ago(80 - start - i),
+      }));
+      messages.splice(0, messages.length, ...rows(0, 40));
+      await page.setViewportSize({ width: 320, height: 400 });
+      await page.reload();
+      await page.locator('#message-row39').waitFor();
+      await input.fill('');
+      await page.locator('#message-row15').evaluate(el => el.scrollIntoView({ block: 'start' }));
+      const latest = page.getByRole('button', { name: 'Jump to latest' });
+      await latest.waitFor();
+      const before = await input.boundingBox();
+      const stop = await page.locator('.stop-btn').boundingBox();
+      const draft = 'Keep the previous ranking behind a flag.';
+      await input.fill(draft);
+      messages.push(...rows(40, 13));
+      await page.evaluate(() => import('/src/lib/store.ts').then(s => s.refreshThread('work')));
+      const firstNew = page.getByRole('button', { name: 'Read 13 new messages from the start' });
+      await firstNew.waitFor();
+      const after = await input.boundingBox();
+      assert.equal(after.width, before.width);
+      assert.equal(after.x, before.x);
+      assert.deepEqual(await page.locator('.stop-btn').boundingBox(), stop);
+      assert.ok(await input.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+      await captureUpload('reading-draft');
+      await firstNew.tap();
+      await page.locator('#message-row40:focus').waitFor();
+      await latest.tap();
+      await latest.waitFor({ state: 'detached' });
+      assert.equal(await input.inputValue(), draft);
+      assert.equal(sent.length, 17);
     }
     await page.close();
   }
