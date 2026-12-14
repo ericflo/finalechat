@@ -24,7 +24,7 @@ const engine = process.env.FINALECHAT_BROWSER || 'chromium';
 const browser = await playwright[engine].launch({ executablePath: process.env.FINALECHAT_BROWSER_PATH });
 const errors = [];
 try {
-  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['transcript', 820, 1180], ['desktop', 1366, 900]]) {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['transcript', 820, 1180], ['landscape', 1366, 1024], ['desktop', 1366, 900]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: name !== 'desktop', serviceWorkers: 'block', colorScheme: name === 'tablet' ? 'dark' : 'light' });
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
@@ -136,7 +136,7 @@ try {
     const send = (type, clientX, clientY = y, target = surface) => cdp ? cdp.send('Input.dispatchTouchEvent', {
       type: {pointerdown:'touchStart', pointermove:'touchMove', pointerup:'touchEnd', pointercancel:'touchCancel'}[type],
       touchPoints: ['pointerup','pointercancel'].includes(type) ? [] : [{ x:clientX,y:clientY }],
-    }) : target.dispatchEvent(type, {pointerId:1, pointerType:'touch', isPrimary:true, clientX, clientY, button:0});
+    }) : target.dispatchEvent(type, {pointerId:1, pointerType:name === 'desktop' ? 'mouse' : 'touch', isPrimary:true, clientX, clientY, button:0});
     const drag = async (dx, start = x, at = y, target = surface) => {
       await send('pointerdown', start, at, target);
       for (let i = 1; i <= 8; i++) await send('pointermove', start + dx * i / 8, at, target);
@@ -159,6 +159,26 @@ try {
       assert.equal(page.url(), base + '/t/16');
       assert.equal(await page.locator('#quoted-text, [role=dialog]:visible').count(), 0);
     };
+    // Touchscreens can use the desktop layout. The list and the
+    // conversation remain separate gesture targets even on a wide tablet.
+    if (name === 'landscape') {
+      await pullAndReturn(row);
+      await page.getByRole('button', {name:'Hide thread list'}).tap();
+      await row.evaluate(el => el.scrollIntoView({block:'center'}));
+      await page.waitForTimeout(180);
+      const box = await row.boundingBox();
+      const start = Math.round(box.x + 60);
+      const at = Math.round(box.y + box.height / 2);
+      await drag(360, start, at, row);
+      await preview.locator('.inbox').waitFor();
+      await capture('message-right');
+      assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
+      await send('pointerup', start + 360, at, row);
+      await link.waitFor();
+      assert.ok(Math.abs((await link.boundingBox()).y - top) < 2);
+      await page.close();
+      continue;
+    }
     if (cdp) {
       const code = page.locator('#message-m21 pre');
       await code.evaluate(el => el.scrollIntoView({block:'center'}));
@@ -187,8 +207,11 @@ try {
       const list = page.locator('.thread-sidebar');
       await list.waitFor();
       const left = (await surface.boundingBox()).x + 5;
+      const fixed = (await list.boundingBox()).x;
       await drag(105, left);
       await preview.waitFor();
+      assert.ok(Math.abs((await list.boundingBox()).x - fixed) < 1, 'the sidebar stays put beneath the inbox');
+      assert.ok(Math.abs((await surface.boundingBox()).x + 5 - left - 105) < 2, 'only the conversation follows the finger');
       await capture('docked-peek');
       await send('pointercancel', left + 105);
       await preview.waitFor({state:'hidden'});

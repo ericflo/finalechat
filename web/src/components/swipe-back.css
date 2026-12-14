@@ -1,11 +1,5 @@
-@media (width < 960px) {
-  /* The margins either side of a centered tablet transcript are
-     also part of the gesture, all the way to the display edge. */
-  #root > .thread-layout { display: flex; flex: 1; touch-action: pan-y pinch-zoom; }
-  /* A touch in the padding can be retargeted to the textarea, which
-     is itself a scroll container. Leave vertical scrolling native. */
-  .composer textarea { touch-action: pan-y pinch-zoom; }
-}
+/* Textareas are scroll containers. Keep vertical scrolling native. */
+.composer textarea { touch-action: pan-y pinch-zoom; }
 /* Soften first entry without moving any tap target or compositing an
    image of the old screen. The layout stays mounted between threads. */
 @media (width < 760px) and (prefers-reduced-motion: no-preference) {
@@ -24,7 +18,12 @@
   justify-content: center; align-items: center; gap: 10px; color: var(--accent-strong); font-weight: 600;
 }
 .swipe-label svg { width: 32px; height: 32px; }
-.thread-layout.swiping-back {
+.thread-layout.swiping-back, .thread-page.swiping-back {
   position: relative; will-change: transform; z-index: 1; background: var(--bg);
   box-shadow: -2px 0 2px rgb(0 0 0 / .06), -8px 0 28px rgb(0 0 0 / .17);
+}
+/* Cover the right gutter as the reading column leaves a docked list.
+   The left edge stays flush with the conversation at every drag distance. */
+.thread-page.swiping-back::after {
+  content: ""; position: absolute; inset: 0 auto 0 100%; width: 100vw; background: var(--bg);
 }

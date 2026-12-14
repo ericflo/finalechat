@@ -48,7 +48,6 @@
 @media (min-width: 1280px) and (min-height: 520px) {
   .thread-layout:has(> .pinned-reader[data-open]) {
     --reader-width: clamp(320px, 25vw, 460px);
-    max-width: calc(1160px + var(--reader-width));
     --reader-space: calc(var(--reader-width) + 40px);
     & .prompt-navigation { display: none; }
   }

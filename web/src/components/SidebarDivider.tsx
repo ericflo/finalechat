@@ -62,7 +62,9 @@ export function SidebarDivider({ tablet }: { tablet: boolean }) {
       // Reserve the reading column and the gutter before applying a saved
       // size. Only a deliberate resize changes the saved width.
       const extra = reader?.offsetWidth ? reader.offsetWidth + 40 : 0;
-      limit = Math.max(minimum, Math.min(maximum, layout.clientWidth - reserved - extra));
+      const style = getComputedStyle(layout);
+      const available = layout.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      limit = Math.max(minimum, Math.min(maximum, Math.round(available) - reserved - extra));
       handle.setAttribute("aria-valuemax", String(limit));
       width = nav.offsetWidth;
       handle.setAttribute("aria-valuenow", String(width));

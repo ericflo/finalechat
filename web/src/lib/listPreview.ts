@@ -9,7 +9,7 @@ export function forgetListPreview() {
 
 export function rememberListPreview(path: string, y: number) {
   forgetListPreview();
-  if (innerWidth >= 960 || !matchMedia("(any-pointer: coarse)").matches || path !== "/") return;
+  if (!matchMedia("(any-pointer: coarse)").matches || path !== "/") return;
   const list = document.querySelector<HTMLElement>("#root > .page.inbox");
   if (!list) return;
 

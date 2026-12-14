@@ -12,7 +12,7 @@ import "./swipe-back.css";
 // attachments and the composer. Leave horizontal scrolling to a scroller
 // already partway through a line, and never pull a sheet or sidebar.
 function canStart(target: Element | null) {
-  if (!target || target.closest(".thread-sidebar, [role=dialog], [role=menu], [role=slider], input[type=range]")) return false;
+  if (!target || target.closest(".thread-sidebar, .pinned-reader, [role=dialog], [role=menu], [role=slider], input[type=range]")) return false;
   if (target instanceof HTMLTextAreaElement && target.selectionStart !== target.selectionEnd) return false;
   for (let node: Element | null = target; node && !node.matches(".thread-layout"); node = node.parentElement) {
     if (node.scrollLeft > 0 && node.scrollWidth > node.clientWidth) return false;
@@ -47,11 +47,15 @@ export function SwipeBack({ list }: { list: RefObject<HTMLDivElement | null> }) 
     const start = (down: PointerEvent) => {
       pulled = false;
       if (cancel || !down.isPrimary || down.pointerType !== "touch" || sheetsOpen ||
-          innerWidth >= 960 || !canStart(dragOrigin(down)) ||
+          !canStart(dragOrigin(down)) ||
           (visualViewport?.scale ?? 1) > 1 || window.getSelection()?.toString()) return;
       const width = innerWidth;
       const path = location.href;
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // With a docked list, leave it in place as it dissolves into
+      // the inbox. Only the conversation travels with the finger.
+      const page = transcript.closest<HTMLElement>(".thread-sidebar + .thread-page");
+      const moving = page ?? thread;
       let dragging = false;
       const drag = trackDrag(down.clientX, down.timeStamp);
       let distance = 0;
@@ -67,9 +71,10 @@ export function SwipeBack({ list }: { list: RefObject<HTMLDivElement | null> }) 
           cancel = undefined;
           return;
         }
-        thread.classList.remove("swiping-back");
-        thread.style.removeProperty("transform");
+        moving.classList.remove("swiping-back");
+        moving.style.removeProperty("transform");
         under.style.removeProperty("transform");
+        under.style.removeProperty("opacity");
         under.hidden = true;
         under.style.removeProperty("--touch-y");
         listPreview.replaceChildren();
@@ -81,7 +86,10 @@ export function SwipeBack({ list }: { list: RefObject<HTMLDivElement | null> }) 
       const offset = (x: number) => `translate3d(${x}px, 0, 0)`;
       // The thread follows the finger exactly. The list rises from
       // underneath with just enough parallax to keep titles readable.
-      const reveal = (x: number) => offset(reduced ? 0 : Math.max(-14, (x - width) * .08));
+      const reveal = (x: number) => ({
+        transform: offset(reduced || page ? 0 : Math.max(-14, (x - width) * .08)),
+        opacity: page ? Math.min(x / 64, 1) : 1,
+      });
       const move = (event: PointerEvent) => {
         const dx = event.clientX - down.clientX;
         const dy = Math.abs(event.clientY - down.clientY);
@@ -91,7 +99,7 @@ export function SwipeBack({ list }: { list: RefObject<HTMLDivElement | null> }) 
           dragging = true;
           pulled = true;
           thread.addEventListener("touchmove", claim, { passive: false });
-          thread.classList.add("swiping-back");
+          moving.classList.add("swiping-back");
           under.hidden = false;
           under.style.setProperty("--touch-y", down.clientY + "px");
           showListPreview(listPreview);
@@ -99,8 +107,8 @@ export function SwipeBack({ list }: { list: RefObject<HTMLDivElement | null> }) 
         }
         drag.move(event.clientX, event.timeStamp);
         distance = Math.min(width, Math.max(dx, 0));
-        thread.style.transform = offset(distance);
-        under.style.transform = reveal(distance);
+        moving.style.transform = offset(distance);
+        Object.assign(under.style, reveal(distance));
       };
 
       const end = (event: PointerEvent) => {
@@ -118,8 +126,8 @@ export function SwipeBack({ list }: { list: RefObject<HTMLDivElement | null> }) 
         if (reduced) return finish();
         const target = commit ? width : 0;
         const timing = settleTiming(target - distance, released.speed);
-        const slide = thread.animate([{ transform: offset(distance) }, { transform: offset(target) }], timing);
-        animations.push(slide, under.animate([{ transform: reveal(distance) }, { transform: reveal(target) }], timing));
+        const slide = moving.animate([{ transform: offset(distance) }, { transform: offset(target) }], timing);
+        animations.push(slide, under.animate([reveal(distance), reveal(target)], timing));
         slide.onfinish = finish;
       };
       const stop = listenForDrag(down, move, end, reset);
