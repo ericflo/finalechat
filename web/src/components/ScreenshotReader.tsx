@@ -6,7 +6,7 @@ import "./screenshot-reader.css";
 // The regular viewer fits the whole image and uses the wheel to zoom.
 // Give long captures a native scroll surface and request the original only
 // on demand, so a compressed display copy doesn't obscure small lettering.
-export function ScreenshotReader({ item, onDone }: { item: Attachment; onDone: () => void }) {
+export function ScreenshotReader({ item, draft, onDone }: { item: Attachment; draft?: boolean; onDone: () => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const ratio = useRef(0);
   const scrollRange = useRef(0);
@@ -47,9 +47,9 @@ export function ScreenshotReader({ item, onDone }: { item: Attachment; onDone: (
           <div title={item.filename}>{item.filename}</div>
           <div className="att-meta">{scrollable ? "Scroll to read" : "Original image"}</div>
         </div>
-        <a className="icon-btn" href={item.url} download={item.filename} target="_blank" rel="noopener" aria-label="Download" title="Download original">
+        {!draft && <a className="icon-btn" href={item.url} download={item.filename} target="_blank" rel="noopener" aria-label="Download" title="Download original">
           <IconDownload aria-hidden />
-        </a>
+        </a>}
       </div>
       <div className="screenshot-scroll" tabIndex={0} ref={scroller} role="region" aria-label="Full screenshot"
         onKeyDown={event => {

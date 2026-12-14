@@ -232,13 +232,20 @@ try {
     }
     await tapReply('c');
     if (name === 'phone') {
+      assert.ok((await wrap.boundingBox()).height < 160, 'a single file fits beside the recipient');
+      assert.equal(await page.locator('.upload-state').getAttribute('data-extension'), 'TXT');
       await page.setViewportSize({ width: 320, height: 420 });
       const summary = page.getByRole('button', {name: /^Reply details.*first.txt/});
       await summary.waitFor();
       assert.ok((await wrap.boundingBox()).height < 100, 'a short screen only needs two rows');
       assert.ok(await summary.locator('[data-files="1"]').isVisible());
       await summary.tap();
-      await page.getByRole('dialog', { name: 'Reply details' }).getByText('first.txt').waitFor();
+      const details = page.getByRole('dialog', { name: 'Reply details' });
+      await details.getByRole('button', { name: 'Preview first.txt' }).tap();
+      await page.locator('.text-preview pre').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.text-preview').waitFor({ state: 'detached' });
+      assert.ok(await details.isVisible(), 'leaving the preview keeps the draft sheet open');
       await page.keyboard.press('Escape');
       await page.setViewportSize({width, height});
     } else {
@@ -560,6 +567,15 @@ try {
     holdUpload = new Promise(resolve => { finishUpload = resolve; });
     await retryFile.click();
     await page.locator('.upload-progress').waitFor({ state: 'attached' });
+    // The local preview must work before an upload gets an attachment id.
+    const previewFile = page.getByRole('button', { name: 'Preview notes.txt' });
+    const filePreview = page.getByRole('dialog', { name: 'File preview' });
+    await previewFile.click();
+    assert.equal(await filePreview.locator('pre').textContent(), 'notes.txt');
+    assert.equal(await filePreview.getByRole('link').count(), 0);
+    await captureUpload('local-text');
+    await page.keyboard.press('Escape');
+    await filePreview.waitFor({ state: 'detached' });
     if (name === 'phone') {
       await details.getByRole('button', { name: 'Close reply details' }).tap();
       await page.setViewportSize({ width, height });
@@ -582,6 +598,16 @@ try {
     await page.locator('.upload-preview img').evaluate(el => el.decode());
     assert.equal(await input.inputValue(), 'Please review these two files together.');
     await captureUpload('restored-files');
+    await page.getByRole('button', { name: 'Preview icon-192.png' }).click();
+    const localImage = page.getByRole('dialog', { name: 'Image viewer' });
+    const displayed = localImage.locator('.viewer-slide img');
+    await displayed.evaluate(el => el.decode());
+    assert.ok((await displayed.getAttribute('src')).startsWith('blob:'));
+    await localImage.getByRole('button', { name: 'Zoom in' }).click();
+    await captureUpload('local-image');
+    await page.keyboard.press('Escape');
+    await localImage.waitFor({ state: 'detached' });
+    assert.equal(await input.inputValue(), 'Please review these two files together.');
     await send.click();
     await page.locator('.upload-item').first().waitFor({ state: 'detached' });
     assert.deepEqual(sent.at(-1).attachments, ['file4', 'file5']);

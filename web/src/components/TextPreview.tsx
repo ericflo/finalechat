@@ -10,17 +10,26 @@ import "./text-preview.css";
 const maxBytes = 1024 * 1024;
 const textExtension = /\.(txt|log|md|mdx|csv|tsv|json|jsonl|toml|ya?ml|xml|ini|conf|diff|patch|sql|sh|py|go|rs|rb|java|c|h|cpp|hpp|cs|swift|kt|[cm]?[jt]sx?|html?|css|scss)$/i;
 
-export function canPreviewText(file: Attachment) {
-  return file.kind === "file" && file.size <= maxBytes &&
-    (file.content_type?.startsWith("text/") || file.content_type === "application/json" || textExtension.test(file.filename));
+type Source = Attachment | File;
+
+const filename = (file: Source) => file instanceof File ? file.name : file.filename;
+
+export function canPreviewText(file: Source) {
+  if (file.size > maxBytes || (!(file instanceof File) && file.kind !== "file")) return false;
+  const type = file instanceof File ? file.type : file.content_type;
+  return type?.startsWith("text/") || type === "application/json" || textExtension.test(filename(file));
 }
 
 type Result = { text: string } | { error: string; retry?: boolean };
 
 // The extension only controls whether Preview is offered. Interpret the
 // downloaded bytes as plain text, never as HTML, Markdown, or a document.
-async function readFile(url: string, signal: AbortSignal): Promise<Result> {
-  const response = await fetch(url, { signal, mode: "same-origin", redirect: "error" });
+async function readFile(source: string | File, signal: AbortSignal): Promise<Result> {
+  if (source instanceof File) {
+    if (!canPreviewText(source)) return { error: "This file cannot be previewed." };
+    return decode(new Uint8Array(await source.arrayBuffer()), true);
+  }
+  const response = await fetch(source, { signal, mode: "same-origin", redirect: "error" });
   if (response.status === 404) return { error: "This file is no longer available." };
   if (!response.ok || !response.body) throw new Error("Could not fetch file");
   const reader = response.body.getReader();
@@ -36,28 +45,33 @@ async function readFile(url: string, signal: AbortSignal): Promise<Result> {
     bytes.set(value, length);
     length += value.length;
   }
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length));
-    if (!text.includes("\0")) return { text };
-  } catch { /* An invalid sequence is not a network failure. */ }
-  return { error: "Only UTF-8 text files can be previewed. Download the original to open it." };
+  return decode(bytes.subarray(0, length), false);
 }
 
-type PreviewProps = ComponentPropsWithoutRef<"button"> & { file: Attachment };
+function decode(bytes: Uint8Array, local: boolean): Result {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!text.includes("\0")) return { text };
+  } catch { /* An invalid sequence is not a network failure. */ }
+  return { error: "Only UTF-8 text files can be previewed." + (local ? "" : " Download the original to open it.") };
+}
+
+type PreviewProps = ComponentPropsWithoutRef<"button"> & { file: Source };
 
 export function TextPreviewButton({ file, children, ...props }: PreviewProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button {...props} type="button" aria-label={`Preview ${file.filename}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button {...props} type="button" aria-label={`Preview ${filename(file)}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {children}
       </button>
-      {open && createPortal(<TextPreview key={file.id} file={file} onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<TextPreview key={file instanceof File ? file.name : file.id} file={file} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
 
-function TextPreview({ file, onClose }: { file: Attachment; onClose: () => void }) {
+function TextPreview({ file, onClose }: { file: Source; onClose: () => void }) {
+  const source = file instanceof File ? file : file.url;
   const dialog = useRef<HTMLDialogElement>(null);
   const [result, setResult] = useState<Result>();
   const [attempt, setAttempt] = useState(0);
@@ -75,14 +89,14 @@ function TextPreview({ file, onClose }: { file: Attachment; onClose: () => void 
     const controller = new AbortController();
     const { signal } = controller;
     const timer = window.setTimeout(() => {
-      void readFile(file.url, signal).then(value => {
+      void readFile(source, signal).then(value => {
         if (!signal.aborted) setResult(value);
       }).catch(() => {
         if (!signal.aborted) setResult({ error: "Couldn’t load this preview.", retry: true });
       });
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [file.url, attempt]);
+  }, [source, attempt]);
 
   return (
     <dialog ref={dialog} className="code-reader text-preview" aria-label="File preview"
@@ -92,11 +106,11 @@ function TextPreview({ file, onClose }: { file: Attachment; onClose: () => void 
         <div className="reader-heading">
           <IconFile aria-hidden />
           <div>
-            <h2 dir="auto" title={file.filename}>{file.filename}</h2>
+            <h2 dir="auto" title={filename(file)}>{filename(file)}</h2>
             {text && <span>{count.toLocaleString()} {count === 1 ? "line" : "lines"} · UTF-8</span>}
           </div>
           {text && <CopyButton text={text} className="reader-copy" label="Copy file contents" onResult={ok => setCopyFailed(!ok)} />}
-          <a href={file.url} download={file.filename} target="_blank" rel="noopener" aria-label="Download original" title="Download original"><IconDownload /></a>
+          {!(file instanceof File) && <a href={file.url} download={file.filename} target="_blank" rel="noopener" aria-label="Download original" title="Download original"><IconDownload /></a>}
           <button aria-label="Close file preview" type="button" onClick={onClose}><IconClose aria-hidden /></button>
         </div>
         {copyFailed && <div className="file-copy-error" role="alert">Couldn’t copy. Select the text to copy it manually.</div>}

@@ -82,6 +82,28 @@
 /* One attachment can sit beside a quote in a reading pane, even during
    upload. Keep the full tray for multiple files and retry messages. */
 @media (height > 600px) {
+  /* On phones one file fits between the destination and editor tools.
+     An upload error or incoming-message action gets the full toolbar. */
+  @container reply (340px <= width < 620px) {
+    .composer.routed .composer-tools[data-single-file] {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; reading-flow: flex-visual;
+      & .extras-inline, & .composer-routing { display: contents; }
+      & .reply-preview { order: -2; flex: 0 0 100%; margin-bottom: 0; min-width: 0; }
+      & .route-picker { order: -1; flex: none; max-width: 30%; }
+      & .route-pip { min-height: 40px; gap: 4px; padding-inline: 6px; }
+      & .route-pip .avatar { display: none; }
+      & .upload-drafts { flex: 1; min-width: 0; }
+      & .upload-tray { padding: 0; }
+      & .upload-item { flex: 1; max-width: 100%; gap: 5px; padding: 0 0 0 4px; border-radius: 11px; }
+      & .upload-preview, & .upload-preview img { width: 32px; height: 32px; }
+      & .upload-state { font-size: 11px; }
+      & .upload-state[data-extension]::before { content: attr(data-extension) " · "; }
+      & .upload-info { flex: 1; }
+      & .upload-remove { width: 36px; }
+      & :is(.delivery-options, .expand-reply) { width: 40px; justify-content: center; padding: 0; }
+      & :is(.delivery-options, .expand-reply) span { display: none; }
+    }
+  }
   @container reply (min-width: 620px) {
     .extras-inline .upload-tray { padding-top: 0; }
     .extras-inline[data-paired] {

@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useId, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PendingUpload } from "../lib/uploads";
 import type { ImagePoint } from "../lib/messageQuote";
 import type { Attachment } from "../lib/types";
@@ -265,7 +266,8 @@ interface Gesture {
  * release the strip glides to whichever image it should rest on. Pinch,
  * double-tap and wheel zoom, drag to pan, and a swipe down to dismiss.
  * Terminal screenshots need the zoom. */
-export function ImageViewer({ items, index, point, onClose, onReply }: {
+export function ImageViewer({ items, index, point, onClose, onReply, draft }: {
+  draft?: boolean;
   items: Attachment[]; index: number; point?: ImagePoint; onClose: () => void; onReply?: (line: string) => void;
 }) {
   const [i, setI] = useState(Math.min(index, items.length - 1));
@@ -610,7 +612,7 @@ export function ImageViewer({ items, index, point, onClose, onReply }: {
       else onClose();
     }}>
       {panel === "compare" && <ImageComparison items={items} index={i} onDone={finishPanel} />}
-      {panel === "read" && <ScreenshotReader item={item} onDone={finishPanel} />}
+      {panel === "read" && <ScreenshotReader draft={draft} item={item} onDone={finishPanel} />}
       <div className="viewer-bar" hidden={hideViewer} inert={replying}>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
           <IconClose />
@@ -633,9 +635,9 @@ export function ImageViewer({ items, index, point, onClose, onReply }: {
             <IconCompare /><span>Compare</span>
           </button>
         )}
-        <a className="icon-btn" href={item.url} download={item.filename} target="_blank" rel="noopener" aria-label="Download" title="Download original">
+        {!draft && <a className="icon-btn" href={item.url} download={item.filename} target="_blank" rel="noopener" aria-label="Download" title="Download original">
           <IconDownload />
-        </a>
+        </a>}
       </div>
       <div ref={bodyRef} hidden={hideViewer} inert={replying} className={`viewer-body${view.scale > 1 ? " zoomed" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div
@@ -695,19 +697,59 @@ export function ImageViewer({ items, index, point, onClose, onReply }: {
   );
 }
 
-/** Pending uploads shown above the composer. */
-function UploadPreview({ file }: { file: File }) {
+/** A draft preview reads the local file. It stays available during an
+ * upload or after a failure, without starting a second request. */
+function UploadPreview({ item, threadId }: { item: PendingUpload; threadId: string }) {
+  const { file, progress, error, attachment } = item;
+  const status = useId();
   const [url, setURL] = useState<string>();
+  const [preview, setPreview] = useState<Attachment>();
+  const thumb = useRef<HTMLImageElement>(null);
+  const isImage = file.type.startsWith("image/");
   useEffect(() => {
-    if (!file.type.startsWith("image/")) return;
+    if (!isImage) return;
     const src = URL.createObjectURL(file);
     setURL(src);
     return () => URL.revokeObjectURL(src);
-  }, [file]);
-  return url ? <img src={url} alt="" /> : <IconFile aria-hidden />;
+  }, [file, isImage]);
+  const percent = Math.round(progress * 100);
+  const extension = /\.([a-z0-9]{1,5})$/i.exec(file.name)?.[1]?.toUpperCase();
+  const label = (
+    <>
+      <span className="upload-preview">{url ? <img ref={thumb} src={url} alt="" /> : <IconFile aria-hidden />}</span>
+      <span className="upload-info">
+        <span dir="auto" className="upload-name">{file.name}</span>
+        <span id={status} className="upload-state" data-extension={attachment ? extension : undefined}>
+          {error ? "Failed" : attachment ? humanSize(file.size) : percent >= 100 ? "Processing…" : `Uploading ${percent}%`}
+        </span>
+      </span>
+    </>
+  );
+  const title = `Preview ${file.name}`;
+  if (isImage) {
+    const open = () => {
+      if (!url) return;
+      setPreview({
+        id: item.key, thread_id: threadId, message_id: null, kind: "image", url,
+        filename: file.name, content_type: file.type, size: file.size, created_at: new Date(file.lastModified).toISOString(),
+        width: thumb.current?.naturalWidth, height: thumb.current?.naturalHeight,
+      });
+    };
+    return (
+      <>
+        <button type="button" className="upload-file" aria-haspopup="dialog" aria-label={title}
+          title={title} aria-describedby={status} disabled={!url} onClick={open}>{label}</button>
+        {preview && createPortal(<ImageViewer draft items={[preview]} index={0} onClose={() => setPreview(undefined)} />, document.body)}
+      </>
+    );
+  }
+  return canPreviewText(file)
+    ? <TextPreviewButton className="upload-file" file={file} title={title} aria-describedby={status}>{label}</TextPreviewButton>
+    : <span className="upload-file">{label}</span>;
 }
 
-export function UploadTray({ items, onRemove, onRetry }: {
+export function UploadTray({ threadId, items, onRemove, onRetry }: {
+  threadId: string;
   items: PendingUpload[];
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
@@ -742,12 +784,7 @@ export function UploadTray({ items, onRemove, onRetry }: {
           const percent = Math.round(u.progress * 100);
           return (
             <div key={u.key} className={`upload-item${u.error ? " error" : ""}`} title={u.error ?? u.file.name}>
-              <div className="upload-preview"><UploadPreview file={u.file} /></div>
-              <div className="upload-info">
-                <span dir="auto" className="upload-name">{u.file.name}</span>
-                <span className="upload-state">{u.error ? "Failed" : u.attachment ? humanSize(u.file.size) :
-                  percent >= 100 ? "Processing…" : `Uploading ${percent}%`}</span>
-              </div>
+              <UploadPreview item={u} threadId={threadId} />
               {!u.attachment && !u.error && <div className="upload-progress" style={{ width: `${percent}%` }} />}
               <button type="button" className="upload-remove" aria-label={`Remove ${u.file.name}`} onClick={() => onRemove(u.key)}>
                 <IconClose aria-hidden />

@@ -1459,6 +1459,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
   // textarea mounted when the first keystroke reveals delivery controls.
   const routed = live && !ended && !offline;
   const compact = routed && !quote && !uploads.length && !text && !attempt;
+  const singleFile = uploads.length === 1 && !uploads[0]?.error && !navigation && !undo;
   const recipient = toAgent ? agent : host;
   const placeholder = offline ? "Offline. Your reply is kept until you're back."
     : !live ? "Write a reply…"
@@ -1567,7 +1568,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
           void send();
         }}
       >
-        <div className="composer-tools">
+        <div className="composer-tools" data-single-file={singleFile || undefined}>
           {(quote || uploads.length > 0) && (
             <ReplyExtras threadId={threadId} quote={quote} replyTo={replyTo} uploads={uploads}
               onOpen={replyTo ? () => onQuote({ quote, replyTo }) : undefined}

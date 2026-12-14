@@ -79,7 +79,7 @@ export function ReplyExtras({ threadId, quote, replyTo, uploads, onOpen, onEdit,
           </button>
         </div>
       )}
-      <UploadTray items={uploads} onRemove={key => removeUploads(threadId, new Set([key]))}
+      <UploadTray threadId={threadId} items={uploads} onRemove={key => removeUploads(threadId, new Set([key]))}
         onRetry={key => void upload(threadId, key)} />
     </>
   );
