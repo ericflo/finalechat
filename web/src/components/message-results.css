@@ -10,6 +10,7 @@
   .inbox-tools .search kbd { display: none; }
 }
 
+.saved-page:not([data-scoped]) { --page-width: 1020px; }
 .saved-page .topbar { background: var(--bg); }
 .saved-search { padding: 2px 14px 12px; }
 .saved-list {
@@ -19,18 +20,27 @@
 .saved-list li { display: flex; flex-wrap: wrap; align-items: flex-start; }
 .saved-list li + li { border-top: 1px solid var(--border); }
 .saved-list li:hover { background: var(--surface-2); }
-.saved-entry { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 16px 4px 16px 16px; color: var(--text); }
+.saved-entry {
+  flex: 1; min-width: 0; display: flex; align-items: flex-start;
+  gap: 16px; padding: 9px 4px 9px 14px; color: var(--text);
+}
 .saved-list mark { background: color-mix(in srgb, var(--amber) 30%, transparent); color: var(--text); border-radius: 3px; }
 .saved-entry:hover { text-decoration: none; }
 .saved-entry:focus-visible { outline-offset: -3px; border-radius: 14px; }
-.saved-entry .avatar { flex: none; }
 .saved-content { flex: 1; min-width: 0; container: excerpt / inline-size; font-size: var(--chat-size); }
-.saved-heading { display: flex; align-items: baseline; gap: 8px; }
-.saved-heading strong, .saved-files bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.saved-heading strong { font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
-.saved-from { display: block; overflow-wrap: anywhere; font-size: 12.5px; color: var(--text-2); }
+.saved-heading { display: flex; flex: none; flex-direction: column; width: clamp(176px, 26%, 234px); gap: 2px; }
+.saved-author, .saved-files bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-heading strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 15px; line-height: 20px; font-weight: 650; letter-spacing: -.015em;
+}
+.saved-from { display: flex; align-items: baseline; font-size: 12px; color: var(--text-2); line-height: 17px; }
+.saved-author { font-weight: 550; }
+.saved-from[data-sender="user"] .saved-author { color: var(--accent-strong); }
+.saved-from time { flex: none; font-variant-numeric: tabular-nums; }
+.saved-from time::before { content: "·"; margin: 0 5px; }
 .saved-preview {
-  margin-top: 8px; font-size: calc(var(--chat-size) - .5px); line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical;
+  font-size: calc(var(--chat-size) - .5px); line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere;
 }
 /* Keep the hit inside three lines even with large chat text. Only the
@@ -45,9 +55,9 @@
   .saved-preview .match-compact { display: none; }
 }
 .saved-files {
-  display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; margin-top: 8px;
+  display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; margin-top: 4px;
   font-size: 13px; font-weight: 550; background: var(--accent-soft); color: var(--accent-strong);
-  padding: 5px 9px; border-radius: 9px;
+  padding: 3px 7px; border-radius: 8px;
 }
 .saved-files > span { flex: none; padding-left: 5px; border-left: 1px solid var(--border-strong); }
 .saved-files.full bdi { white-space: normal; overflow-wrap: anywhere; }
@@ -56,11 +66,13 @@
 .saved-list .bookmark svg { width: 20px; height: 20px; }
 .saved-status { margin: 18px auto; text-align: center; color: var(--text-2); font-size: 15px; }
 .saved-page .empty .btn { margin-top: 12px; }
-@media (max-width: 500px) {
+@media (max-width: 659px) {
   .saved-page .page-body { padding-inline: 10px; }
   .saved-search { padding-inline: 10px; }
-  .saved-entry { padding: 13px 0 14px 12px; gap: 9px; }
-  .saved-entry .avatar { width: 32px; height: 32px; border-radius: 10px; font-size: 14px; }
+  .saved-list:not(.thread-results) .saved-entry { flex-direction: column; align-items: stretch; padding: 9px 0 10px 11px; gap: 3px; }
+  .saved-heading { width: 100%; flex-direction: row; align-items: baseline; gap: 7px; }
+  .saved-heading strong { flex: 1; }
+  .saved-from { max-width: 45%; }
   .saved-list .bookmark { margin: 2px 2px 0 0; }
 }
 
@@ -113,6 +125,7 @@
 
 /* Inside a single thread the title appears once in the header. Keep
    times and authors aligned so the results read like a transcript. */
+.thread-results { container: results / inline-size; font-size: var(--chat-size); }
 .thread-results .result-day {
   flex: 0 0 100%; padding: 4px 10px; font-size: 12px; font-weight: 650;
   background: var(--surface-2); color: var(--text-2);
@@ -130,4 +143,12 @@
 @media (max-width: 500px) {
   .thread-results .result-byline { width: 56px; font-size: 11.5px; }
   .thread-results .saved-entry { padding-left: 7px; gap: 5px; }
+}
+/* A fixed author column can leave only a few words per line with
+   large chat text. Give those excerpts the full width of the link. */
+@container results (width < 22em) {
+  .thread-results .saved-entry { flex-direction: column; align-items: stretch; gap: 2px; padding-inline: 10px 0; }
+  .thread-results .result-byline { width: auto; flex-direction: row; gap: 8px; font-size: 12px; }
+  .result-byline time { flex: none; }
+  .thread-results .saved-preview { -webkit-line-clamp: 4; }
 }

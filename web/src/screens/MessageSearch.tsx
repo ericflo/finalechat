@@ -37,7 +37,7 @@ export function MessageSearchScreen({ thread }: { thread: string | null }) {
   };
 
   return (
-    <div className="page saved-page">
+    <div className="page saved-page" data-scoped={!!thread || undefined}>
       <TopBar title={thread ? "Search this thread" : "Search messages"}
         subtitle={thread ? title || result.messages[0]?.title || "Messages and filenames" : "All threads, including archived"}
         backTo={thread ? `/t/${encodeURIComponent(thread)}` : "/"} below={

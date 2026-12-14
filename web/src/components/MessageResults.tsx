@@ -1,10 +1,10 @@
 import { useId } from "react";
 import { replySource } from "../lib/inbox";
 import { useSearchPattern } from "../lib/useSearchPattern";
-import { dayLabel, fullDateTime, relativeTime, sameDay, shortTime, useNow } from "../lib/time";
+import { compactTime, dayLabel, fullDateTime, sameDay, shortTime, useNow } from "../lib/time";
 import type { MessageFilters, MessageHit, SavedMessage } from "../lib/types";
 import { BookmarkButton } from "./BookmarkButton";
-import { Avatar, Link } from "./Common";
+import { Link } from "./Common";
 import { FileName } from "./FileName";
 import { IconAttach } from "./Icons";
 import { highlightMatch } from "./highlightMatch";
@@ -40,6 +40,11 @@ export function MessageFilterBar({ filters, onChange }: { filters: MessageFilter
   );
 }
 
+// Saves are ordered by the bookmark, even for messages sent years ago.
+function resultDate(message: SavedMessage | MessageHit) {
+  return "saved_at" in message ? message.saved_at : message.created_at;
+}
+
 export function MessageResults({ messages, term, showFiles = false, singleThread = false }: {
   messages: SavedMessage[] | MessageHit[]; term: string; showFiles?: boolean; singleThread?: boolean;
 }) {
@@ -55,33 +60,35 @@ export function MessageResults({ messages, term, showFiles = false, singleThread
         const savedList = "saved_at" in m;
         const source = savedList ? "saved" : "search";
         const href = messagePath(m.thread_id, m.id) + "&from=" + source;
-        const date = savedList ? m.saved_at : m.created_at;
+        const date = resultDate(m);
+        const timestamp = savedList ? `Saved ${fullDateTime(date)} · Sent ${fullDateTime(m.created_at)}` : fullDateTime(date);
         const label = m.title || m.agent || "Untitled thread";
         const file = m.filenames.find(name => match?.test(name)) ?? m.filenames[0];
         const attachments = showFiles && m.attachments?.length ? m.attachments : null;
         return (
           <li key={m.id} data-scroll-anchor={`/${source}#${m.id}`}>
-            {singleThread && (!index || !sameDay(m.created_at, messages[index - 1]!.created_at)) && (
-              <div className="result-day">{dayLabel(m.created_at)}</div>
+            {singleThread && (!index || !sameDay(date, resultDate(messages[index - 1]!))) && (
+              <div className="result-day">{savedList && "Saved · "}{dayLabel(date)}</div>
             )}
             <Link className="saved-entry" data-search-result="" href={href} passage={term}>
               {singleThread ? (
                 <span className="result-byline" data-sender={m.sender}>
-                  <bdi title={from}>{from}</bdi>
-                  <time dateTime={m.created_at} title={fullDateTime(m.created_at)} aria-label={fullDateTime(m.created_at)}>{shortTime(m.created_at)}</time>
+                  <bdi title={from}>{savedList ? highlight(from, true) : from}</bdi>
+                  <time dateTime={date} title={timestamp} aria-label={timestamp}>{shortTime(date)}</time>
                 </span>
-              ) : <Avatar name={from} />}
+              ) : (
+                <span className="saved-heading">
+                  <strong dir="auto" title={label}>{highlight(label, true)}</strong>
+                  <span className="saved-from" data-sender={m.sender}>
+                    <span className="saved-author" title={from}>
+                      <bdi>{highlight(from, true)}</bdi>
+                      {m.sender === "user" && match?.test(m.agent) && <> · <bdi>{highlight(m.agent, true)}</bdi></>}
+                    </span>
+                    <time dateTime={date} title={timestamp} aria-label={timestamp}>{compactTime(date, now)}</time>
+                  </span>
+                </span>
+              )}
               <span className="saved-content">
-                {!singleThread && <>
-                  <span className="saved-heading">
-                    <strong dir="auto" title={label}>{highlight(label, true)}</strong>
-                  </span>
-                  <span className="saved-from">
-                    <bdi title={`Sent ${fullDateTime(m.created_at)}`}>{highlight(from, true)}</bdi>
-                    {m.sender === "user" && match?.test(m.agent) && <> · <bdi>{highlight(m.agent, true)}</bdi></>}
-                    {" · "}<time dateTime={date} title={fullDateTime(date)}>{savedList && "Saved "}{relativeTime(date, now)}</time>
-                  </span>
-                </>}
                 {m.preview && <span className="saved-preview" dir="auto">{highlight(m.preview)}</span>}
                 {!attachments && file && (showFiles ? m.filenames : [file]).map((name, index) => (
                   <span key={index} className={showFiles ? "saved-files full" : "saved-files"}

@@ -69,7 +69,18 @@ try {
         const threadId = url.searchParams.get('thread_id');
         const q = (url.searchParams.get('q') || '').toLowerCase();
         const from = url.searchParams.get('from');
-        const rows = savedRows().filter(m => (!threadId || threadId === m.thread_id) &&
+        // A bookmarked conversation is sorted by save date, even when
+        // the messages were originally written in a different order.
+        const source = savedRows();
+        if (threadId === '2') {
+          const sample = source.find(m => m.id === 'm2');
+          sample.created_at = '2024-02-01T10:00:00';
+          sample.saved_at = '2025-04-05T11:00:00';
+          source.push({ ...sample, id: 'second', filenames: [], sender: 'user', origin: 'session',
+            preview: 'Use the rounded version for the phone.', created_at: '2025-04-01T09:00:00', saved_at: '2025-04-05T10:00:00' },
+          { ...sample, id: 'third', filenames: [], preview: 'The export is ready.', saved_at: '2025-04-04T11:00:00' });
+        }
+        const rows = source.filter(m => (!threadId || threadId === m.thread_id) &&
           (!from || (from === 'agent' ? m.sender === 'agent' : m.origin === (from === 'me' ? 'session' : 'token'))) &&
           (!url.searchParams.has('with_files') || (url.searchParams.get('with_files') === '1' && m.filenames.length > 0)) &&
           [m.title, m.agent, m.preview, ...m.filenames].join(' ').toLowerCase().includes(q));
@@ -267,8 +278,34 @@ try {
     await button('Thread options').click();
     await button('Saved messages').click();
     await rows.first().waitFor();
-    assert.equal(await rows.count(), 1);
+    assert.equal(await rows.count(), 3);
+    assert.equal(await page.locator('.result-day').count(), 2);
+    assert.equal(await rows.locator('.saved-heading').count(), 0);
+    assert.equal(await rows.nth(1).locator('.result-byline bdi').textContent(), 'You');
+    const time = rows.first().locator('time');
+    assert.equal(await time.getAttribute('datetime'), '2025-04-05T11:00:00');
+    assert.match(await time.getAttribute('aria-label'), /^Saved .*2025.*Sent .*2024/);
     await capture('thread');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const list = page.locator('.thread-results');
+      await list.evaluate(el => el.style.setProperty('--chat-size', '21px'));
+      assert.ok(await rows.first().evaluate(el => {
+        const body = el.querySelector('.saved-preview');
+        const byline = el.querySelector('.result-byline');
+        return body.getBoundingClientRect().top >= byline.getBoundingClientRect().bottom &&
+          body.scrollHeight <= body.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+      }));
+      await capture('thread-large');
+      await list.evaluate(el => el.style.removeProperty('--chat-size'));
+      await page.setViewportSize({ width, height });
+    }
+    await event('message.saved', { thread_id: '2', message_id: 'm2', saved: false });
+    await rows.filter({ hasText: 'rounded corners' }).waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.result-day').count(), 2, 'day label follows the first surviving save');
+    await selectSender('You');
+    await page.waitForFunction(() => document.querySelectorAll('.saved-entry').length === 1);
+    assert.equal(await page.locator('.result-day').count(), 1);
     await page.getByRole('link', { name: 'Show all' }).click();
     await rows.nth(4).waitFor();
     await page.close();

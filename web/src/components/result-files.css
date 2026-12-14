@@ -1,5 +1,5 @@
 .result-files {
-  flex: 1 0 100%; min-width: 0; padding: 0 16px 16px 72px;
+  flex: 1 0 100%; min-width: 0; padding: 0 14px 12px;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); gap: 9px;
 }
 .result-files :is(.result-image, .result-file) {

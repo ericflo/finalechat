@@ -118,9 +118,9 @@ export function SavedScreen({ thread }: { thread: string | null }) {
     search.current?.focus();
   };
   return (
-    <div className="page saved-page">
+    <div className="page saved-page" data-scoped={!!thread || undefined}>
       <TopBar title="Saved messages" backTo={thread ? `/t/${encodeURIComponent(thread)}` : "/"}
-        subtitle={thread ? title || "This thread" : "All threads · Newest saves first"}
+        subtitle={thread ? title || result.messages[0]?.title || "This thread" : "All threads · Newest saves first"}
         right={thread && <Link href="/saved" className="btn small">Show all</Link>}
         below={
           <div className="saved-search">
@@ -142,7 +142,7 @@ export function SavedScreen({ thread }: { thread: string | null }) {
       <main className="page-body" aria-label="Saved messages" aria-busy={loading}
         data-scroll-pending={loading && !result.messages.length ? "" : undefined}>
         {result.messages.length > 0 && (
-          <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} />
+          <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} singleThread={!!thread} />
         )}
         {loading && <div className="saved-status" role="status">Loading saved messages…</div>}
         {error && <p role="alert" className="saved-status">Couldn’t load saved messages.</p>}
