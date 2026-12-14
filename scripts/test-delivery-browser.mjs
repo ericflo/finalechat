@@ -98,6 +98,26 @@ try {
     const input = page.locator('.composer textarea');
     await latest.getByText('→ Codex').waitFor();
     await input.fill('Keep this draft');
+    if (name === 'tablet' || name === 'desktop') {
+      const bar = page.locator('.topbar');
+      const checkControls = async () => {
+        await bar.locator('.topbar-inner .relay-badge').waitFor();
+        assert.ok((await bar.boundingBox()).height <= 58, 'the agent controls fit in the title row');
+        for (const control of ['.relay-badge', '.relay-bell']) {
+          assert.equal(await bar.locator(control).count(), 1);
+          await bar.locator(control).click({ trial: true });
+        }
+      };
+      await checkControls();
+      if (name === 'tablet') {
+        await page.getByRole('button', { name: 'Show thread list' }).tap();
+        await bar.locator('.thread-overview .relay-bell').waitFor();
+        await capture('pin-list');
+        await page.getByRole('button', { name: 'Hide thread list' }).tap();
+        await checkControls();
+        assert.equal(await input.inputValue(), 'Keep this draft');
+      }
+    }
     await capture('sent');
     receipts.latest = 'delivered';
     work.updated_at = ago(0);

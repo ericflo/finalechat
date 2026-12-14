@@ -527,6 +527,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     void attempt();
   }, [id, handleSending]);
   const short = useWideLayout("short");
+  const desktop = useWideLayout();
   const relayTarget = relay?.target || relay?.agent || relay?.name || "";
   const retryReceipt = useCallback((m: Message) => retryRelayMessage(m, relayTarget), [relayTarget]);
   const reuseText = useCallback((text: string) => composer.current?.reuse(text), [composer]);
@@ -605,6 +606,9 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   // Keep pending questions in reach. Otherwise the agent controls can
   // use the byline when the keyboard or landscape leaves little height.
   const compact = short && !!relay && !pending?.length && !finding && !adjusting;
+  // A desktop split reserves room for the controls. On tablets the title
+  // only has that room when the thread list is collapsed.
+  const besideTitle = !short && (desktop || !!showList);
   const controls = controlRelay && <>
     <RelayBadge relay={controlRelay} onOpen={() => setRelayMenu(true)} />
     <NotifyBell relay={controlRelay} onSend={sendCommand} />
@@ -650,6 +654,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         switcher={{ current: id, open: () => setSwitching("pointer") }}
         right={
           <>
+            {besideTitle && controls && <div className="title-controls">{controls}</div>}
             {thread && <ThreadArtifacts key={id} thread={id} onAvailable={setHasArtifacts} />}
             {filesLink}
             <FindButton button={findButton} items={items} finding={finding} onJump={jumpToMessage}
@@ -664,10 +669,10 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         ) : thread && !compact ? (
           <ThreadOverview thread={thread} projectPath={project?.path} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
             mobileFiles={mobileGallery && hasArtifacts && filesLink}
-            lead={pending?.length || relay ? (
+            lead={pending?.length || (!besideTitle && relay) ? (
               <>
                 {!!pending?.length && <PendingQuestions questions={pending} />}
-                {controls}
+                {!besideTitle && controls}
               </>
             ) : null} />
         ) : null}

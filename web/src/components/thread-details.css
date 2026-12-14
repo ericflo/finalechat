@@ -133,6 +133,15 @@
 /* A pending question can sit many pages above the live conversation. */
 .thread-page .meta-strip:empty { display: none; }
 
+.title-controls { display: flex; align-items: center; gap: 4px; flex: none; max-width: min(33%, 230px); }
+.title-controls .relay-badge { flex-shrink: 1; min-width: 0; min-height: 32px; padding-inline: 8px; gap: 4px; }
+.title-controls .relay-badge.working { color: var(--accent-strong); }
+.title-controls .relay-bell { width: 32px; height: 32px; }
+@media (any-pointer: coarse) {
+  .title-controls .relay-badge { min-height: 40px; }
+  .title-controls .relay-bell { width: 40px; height: 40px; }
+}
+
 /* Two independent targets fit the 56px title row. If the bell doesn't
    fit, the same notification action lives in the agent controls. */
 .topbar-title:has(.short-controls) .thread-heading { min-height: 26px; }
