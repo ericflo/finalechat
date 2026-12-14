@@ -134,7 +134,7 @@ function Keyboard() {
 }
 
 const tips = [
-  { Icon: IconBack, title: "Return to the list", detail: "Swipe right on the background or empty reply box. Pull back before lifting to stay in the conversation." },
+  { Icon: IconBack, title: "Return to the list", detail: "Swipe right anywhere in a conversation, including on messages. Pull back before lifting to stay in the conversation." },
   { Icon: IconInbox, title: "Switch threads", detail: "Pull down from Back and release on a thread. The previous thread comes first. Hold Back for the full list." },
   { Icon: IconSearch, title: "Skim a conversation", detail: "Hold Find and slide down to preview your messages and the replies. Amber dots mark important exchanges. Lift to jump." },
   { Icon: IconInbox, title: "Preview without marking read", detail: "Hold the three dots in the inbox or a thread title in the sidebar. Slide sideways to see images. Lift to close." },
@@ -156,15 +156,15 @@ function Gestures() {
   return <>
     <section className="practice" ref={list}>
       <div className="practice-copy">
-        <h3>Swipe right to reply</h3>
+        <h3>Swipe left to reply</h3>
         <p>Start on message text or a folded report. Try it here without sending.</p>
       </div>
       <div className="msg agent">
         <div className="bubble"><div className="body">{sample}</div></div>
         <svg className="swipe-hint" aria-hidden viewBox="0 0 74 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round">
-          <path d="M9 12H69" strokeDasharray="1 5" />
-          <path d="M62 5l7 7-7 7" />
-          <circle cx="9" cy="12" r="6" fill="currentColor" />
+          <path d="M65 12H5" strokeDasharray="1 5" />
+          <path d="M12 5l-7 7 7 7" />
+          <circle cx="65" cy="12" r="6" fill="currentColor" />
         </svg>
         <button type="button" className="practice-button" data-reply onClick={() => setQuoted(true)}>
           <IconReply aria-hidden />Reply

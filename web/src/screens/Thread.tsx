@@ -798,7 +798,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         <div ref={bottomRef} />
       </div>
       {loaded && !finding && <PromptNavigation items={items} list={listRef} onJump={jumpToMessage} />}
-      <SwipeBack list={listRef} to={backTo} />
+      <SwipeBack list={listRef} />
       <SwipeReply key={`swipe-${id}`} list={listRef} onReply={quoteReply} />
       {original && <OriginalMessage thread={id} source={original} onJump={showInThread} onClose={() => setOriginal(null)} />}
       {messageMenu && <MessageActionSheet menu={messageMenu} backTo={backTo} onClose={closeMessageMenu} />}
@@ -1270,6 +1270,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
   // Keep the recipient visible even after the placeholder disappears.
   const [routeOpen, setRouteOpen] = useState(false);
   const routeRef = useRef<HTMLDivElement>(null);
+  const pressOrigin = useRef({ x: 0, y: 0 });
   const pressTimer = useRef<number | undefined>(undefined);
   const suppressClick = useRef(false);
   useEffect(() => {
@@ -1519,7 +1520,8 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
     </button>
   );
 
-  const startPress = () => {
+  const startPress = (event: React.PointerEvent) => {
+    pressOrigin.current = { x: event.clientX, y: event.clientY };
     window.clearTimeout(pressTimer.current);
     if (!toAgent || !canSend) return;
     pressTimer.current = window.setTimeout(() => {
@@ -1698,6 +1700,10 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
           aria-busy={busy || uploading}
           onKeyDown={() => { suppressClick.current = false; }}
           onPointerDown={startPress}
+          onPointerMove={e => {
+            const { x, y } = pressOrigin.current;
+            if (Math.hypot(e.clientX - x, e.clientY - y) >= 10) endPress();
+          }}
           onPointerUp={endPress}
           onPointerLeave={endPress}
           onPointerCancel={endPress}

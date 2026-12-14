@@ -141,27 +141,27 @@ try {
     });
     // A swipe must start horizontally, away from navigation edges, and
     // stay committed through release. Native cancel and pinch abort it.
-    for (const [x, dx, dy, end] of [[8, 90, 0, 'cancel'], [96, 15, 60], [96, -25, 0], [96, 80, 0, 'cancel'], [96, 80, 0, 'pinch'], [96, 80, 0, 'reverse']]) {
+    for (const [x, dx, dy, end] of [[width-8, -90, 0, 'cancel'], [196, -15, 60], [196, -25, 0], [196, -80, 0, 'cancel'], [196, -80, 0, 'pinch'], [196, -80, 0, 'reverse']]) {
       await pointer('pointerdown', x);
       await pointer('pointermove', x + dx, 200 + dy);
       if (end === 'pinch') await pointer('pointerdown', 160, 240, { pointerId: 2, isPrimary: false });
-      if (end === 'reverse') await pointer('pointermove', x + 20);
-      await pointer(end === 'cancel' ? 'pointercancel' : 'pointerup', x + (end === 'reverse' ? 20 : 100));
+      if (end === 'reverse') await pointer('pointermove', x - 20);
+      await pointer(end === 'cancel' ? 'pointercancel' : 'pointerup', end === 'reverse' ? x - 20 : x + dx, 200 + dy);
       if (end === 'pinch') await pointer('pointerup', 160, 240, { pointerId: 2, isPrimary: false });
       assert.equal(await quote.count(), 0);
       assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
     }
     if (name === 'desktop') {
-      await pointer('pointerdown', 80);
-      await pointer('pointermove', 180);
-      await pointer('pointerup', 180);
+      await pointer('pointerdown', 180);
+      await pointer('pointermove', 80);
+      await pointer('pointerup', 80);
       assert.equal(await quote.count(), 0, 'mouse text selection must still work');
     } else {
       await page.emulateMedia({ colorScheme: name === 'tablet' ? 'dark' : 'light', reducedMotion: name === 'tablet' ? 'reduce' : 'no-preference' });
       await body.evaluate(el => window.getSelection().selectAllChildren(el));
-      await pointer('pointerdown', 80);
-      await pointer('pointermove', 180);
-      await pointer('pointerup', 180);
+      await pointer('pointerdown', 180);
+      await pointer('pointermove', 80);
+      await pointer('pointerup', 80);
       assert.equal(await quote.count(), 0, 'a text selection takes precedence');
       await page.evaluate(() => window.getSelection().removeAllRanges());
       await input.fill('Try it on staging');
@@ -176,13 +176,13 @@ try {
         type: { pointerdown: 'touchStart', pointermove: 'touchMove', pointerup: 'touchEnd' }[type],
         touchPoints: type === 'pointerup' ? [] : [{ x, y }],
       }) : pointer(type, x, y);
-      await touch('pointerdown', 80);
-      for (const x of [98, 120, 150, 162]) await touch('pointermove', x);
+      await touch('pointerdown', 180);
+      for (const x of [162, 140, 110, 98]) await touch('pointermove', x);
       await page.locator('.swipe-reply.ready').waitFor();
       const bounds = await page.locator('#message-c .bubble').boundingBox();
-      assert.ok(bounds.x + bounds.width <= width, 'swiping should never clip message text');
+      assert.ok((await body.boundingBox()).x >= 0 && bounds.x + bounds.width <= width, 'swiping should never clip message text');
       await page.screenshot({ path: path.join(shots, name + '-swipe.png'), animations: 'disabled' });
-      await touch('pointerup', 162);
+      await touch('pointerup', 98);
       await quote.waitFor();
       if (name === 'tablet') assert.equal(await body.evaluate(el => el.closest('.bubble').getAnimations().length), 0);
       assert.equal(await quote.innerText(), 'All 42 tests passed.');

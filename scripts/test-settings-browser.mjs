@@ -224,7 +224,7 @@ try {
     await capture('guide');
     if (name === 'desktop') await guide.getByRole('button', { name: 'Touch' }).click();
     const example = practice.locator('.body');
-    for (const [type, clientX] of [['pointerdown', 68], ['pointermove', 150], ['pointerup', 150]]) {
+    for (const [type, clientX] of [['pointerdown', 150], ['pointermove', 68], ['pointerup', 68]]) {
       await example.dispatchEvent(type, { pointerType: 'touch', isPrimary: true, pointerId: 5, clientX, clientY: 300 });
     }
     await practice.getByText('Quote added').waitFor();

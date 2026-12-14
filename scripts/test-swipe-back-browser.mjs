@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Swipe right on the background and composer for Back. Message text belongs to Reply.
+// Right reveals the inbox anywhere in a thread. Left on agent messages quotes.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -146,15 +146,38 @@ try {
     });
     const preview = page.locator('.swipe-back');
     const dist = Math.round(width * .57);
+    const pullAndReturn = async (target, dx = 80) => {
+      const rect = await target.boundingBox();
+      const from = Math.round(rect.x + Math.min(48, rect.width / 2));
+      const at = Math.round(rect.y + rect.height / 2);
+      await drag(dx, from, at, target);
+      await preview.waitFor();
+      assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
+      await send('pointermove', from + 5, at, target);
+      await send('pointerup', from + 5, at, target);
+      await preview.waitFor({state:'hidden'});
+      assert.equal(page.url(), base + '/t/16');
+      assert.equal(await page.locator('#quoted-text, [role=dialog]:visible').count(), 0);
+    };
     if (cdp) {
       const code = page.locator('#message-m21 pre');
       await code.evaluate(el => el.scrollIntoView({block:'center'}));
       await page.waitForTimeout(150);
-      const codeX = Math.round(width * .77);
+      await pullAndReturn(code);
+      const codeBox = await code.boundingBox();
+      const codeX = Math.round(codeBox.x + codeBox.width * .77);
       await drag(-150, codeX);
+      await page.waitForTimeout(120);
       await send('pointerup', codeX-150);
       await page.waitForTimeout(360);
       assert.ok(await code.evaluate(el => el.scrollLeft > 0), 'overflowing code receives native horizontal scroll');
+      const scrolled = await code.evaluate(el => el.scrollLeft);
+      const panFrom = Math.round(codeBox.x + 85);
+      await drag(72, panFrom);
+      await send('pointerup', panFrom + 72);
+      await page.waitForTimeout(300);
+      assert.ok(await preview.isHidden());
+      assert.ok(await code.evaluate(el => el.scrollLeft) < scrolled, 'a scrolled line can pan back');
       assert.equal(page.url(), base + '/t/16');
       await row.evaluate(el => el.scrollIntoView({block:'center'}));
       await page.waitForTimeout(150);
@@ -203,12 +226,13 @@ try {
     assert.ok(await prose.evaluate(el => el.clientHeight <= el.parentElement.clientHeight + 1));
     await capture('brief');
     if (name !== 'desktop') {
+      await pullAndReturn(prose.getByRole('link'), 54);
       const rect = await prose.boundingBox();
-      const start = Math.round(rect.x + 54), at = Math.round(rect.y + 12);
-      await drag(84, start, at, prose);
+      const start = Math.round(rect.x + 135), at = Math.round(rect.y + 12);
+      await drag(-84, start, at, prose);
       await page.locator('.swipe-reply.ready').waitFor();
       assert.ok(await preview.isHidden());
-      await send('pointerup', start + 84, at, prose);
+      await send('pointerup', start - 84, at, prose);
       assert.equal(await page.locator('#quoted-text').innerText(), await prose.innerText());
       await page.getByRole('button', { name: 'Remove quote' }).click();
       await field.blur();
@@ -220,19 +244,26 @@ try {
       const line = toggle.locator('.report-line');
       await toggle.evaluate(el => el.scrollIntoView({ block: 'center' }));
       const bounds = await line.boundingBox();
-      const from = Math.round(bounds.x + 38), top = Math.round(bounds.y + 9);
-      await drag(92, from, top, line);
+      const from = Math.round(bounds.x + 145), top = Math.round(bounds.y + 9);
+      await drag(75, from, top, line);
+      await preview.waitFor();
+      await send('pointermove', from+3, top, line);
+      await send('pointerup', from+3, top, line);
+      if (!cdp) await line.dispatchEvent('click', { detail: 1 });
+      await preview.waitFor({state:'hidden'});
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'reversing a pull right does not expand a report');
+      await drag(-92, from, top, line);
       const cue = page.locator('.swipe-reply.ready');
       await cue.waitFor();
       await cue.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
       assert.ok(await preview.isHidden());
       const moved = await line.boundingBox();
       const icon = await cue.boundingBox();
-      assert.ok(moved.x >= icon.x + icon.width && moved.x + moved.width <= width, 'cue clears the report and text stays visible');
+      assert.ok(moved.x + moved.width <= icon.x && icon.x + icon.width <= width && moved.x >= 0, 'cue clears the report and text stays visible');
       assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1));
       assert.equal(await folded.locator('.message-actions').evaluate(el => getComputedStyle(el).opacity), '0');
       await capture('folded-reply');
-      await send('pointerup', from+92, top, line);
+      await send('pointerup', from-92, top, line);
       assert.equal(await page.locator('#quoted-text').innerText(), 'Dark mode is ready.');
       assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
       await toggle.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
@@ -242,10 +273,10 @@ try {
       await toggle.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
       await toggle.evaluate(el => el.scrollIntoView({ block: 'center' }));
       const again = Math.round((await line.boundingBox()).y + 9);
-      await drag(88, from, again, line);
+      await drag(-88, from, again, line);
       await cue.waitFor();
-      await send('pointermove', from+3, again, line);
-      await send('pointerup', from+3, again, line);
+      await send('pointermove', from-3, again, line);
+      await send('pointerup', from-3, again, line);
       if (!cdp) await line.dispatchEvent('click', { detail: 1 });
       assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'reversing does not expand');
       assert.equal(await page.locator('#quoted-text').count(), 0);
@@ -324,19 +355,28 @@ try {
       const original = document.startViewTransition.bind(document);
       document.startViewTransition = fn => { window.extraTransition = true; return original(fn); };
     });
-    // A reply wins even on the first few characters, which used to
-    // be in the Back zone. Reverse before release to cancel the quote.
+    // The same message supports two independent directions. A reversal
+    // never switches gestures halfway through or leaves a quote.
+    await pullAndReturn(page.locator('#message-m32 .body'));
     const text = await row.boundingBox();
-    const textX = Math.ceil(text.x + 12);
+    const textX = Math.ceil(text.x + 140);
     const textY = Math.round(text.y + text.height / 2);
-    await drag(98, textX, textY, row);
+    await drag(Math.round(width * .43), textX, textY, row);
+    await preview.waitFor();
+    assert.equal(await page.locator('.swipe-reply.dragging').count(), 0);
+    await capture('message-right');
+    await send('pointermove', textX + 14, textY, row);
+    await send('pointerup', textX + 14, textY, row);
+    await preview.waitFor({state:'hidden'});
+    assert.equal(await page.locator('#quoted-text').count(), 0);
+    await drag(-98, textX, textY, row);
     await page.locator('.swipe-reply.ready').waitFor();
     const footer = page.locator('#message-m33 .message-footer');
     assert.equal(await footer.evaluate(el => getComputedStyle(el).opacity), '0');
     await capture('reply');
     assert.ok(await preview.isHidden());
-    await send('pointermove', textX + 16, textY, row);
-    await send('pointerup', textX + 16, textY, row);
+    await send('pointermove', textX - 16, textY, row);
+    await send('pointerup', textX - 16, textY, row);
     assert.equal(await page.locator('#quoted-text').count(), 0);
     await page.waitForFunction(el => getComputedStyle(el).opacity === '1', await footer.elementHandle());
 
@@ -356,8 +396,7 @@ try {
     await send('pointerup', mid + 16, gap);
     await preview.waitFor({state:'hidden'});
 
-    // The whole idle field is a surface. An active caret and any draft
-    // take precedence over Back, even after the field loses focus.
+    // The same pull works inside the composer, even with a draft.
     const fieldY = Math.round((await field.boundingBox()).y + 20);
     await drag(dist, mid, fieldY, field);
     await preview.waitFor();
@@ -373,8 +412,11 @@ try {
         await field.blur();
       }
       await drag(100, mid, fieldY, field);
-      assert.ok(await preview.isHidden(), state);
-      await send('pointerup', mid + 100, fieldY, field);
+      await preview.waitFor();
+      await send('pointermove', mid + 10, fieldY, field);
+      await send('pointerup', mid + 10, fieldY, field);
+      await preview.waitFor({state:'hidden'});
+      assert.equal(await field.inputValue(), state === 'draft' ? 'Keep my draft' : '');
     }
     // The padding around a field is still available with a draft.
     const padding = Math.round((await page.locator('.composer-wrap').boundingBox()).y + 4);
@@ -409,7 +451,10 @@ try {
     const count = requests.length;
     const headerHeight = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--topbar-h'));
     const initial = await headerHeight();
-    await drag(dist);
+    const direct = await row.boundingBox();
+    const origin = Math.round(direct.x + 48);
+    const center = Math.round(direct.y + direct.height / 2);
+    await drag(dist, origin, center, row);
     const first = preview.locator('.thread-row').first();
     await first.waitFor();
     assert.ok(await preview.evaluate(el => el.inert));
@@ -420,7 +465,7 @@ try {
     await capture('direct');
     assert.equal(await headerHeight(), initial);
     assert.deepEqual(requests.slice(count), [], 'peeking is local and does not refresh or mark threads read');
-    await send('pointerup', x+dist);
+    await send('pointerup', origin+dist, center, row);
     await page.waitForURL(base+'/');
     await link.waitFor();
     assert.equal(await page.evaluate(() => scrollY), 0);
@@ -433,10 +478,10 @@ try {
       await row.evaluate(el => el.scrollIntoView({block:'center'}));
       await page.waitForTimeout(240);
       await drag(dist);
-      await preview.locator('.saved-entry').waitFor();
+      await preview.locator('.inbox').waitFor();
       await send('pointerup', x+dist);
-      await page.waitForURL(base+'/saved');
-      await page.locator('#root .saved-entry').waitFor();
+      await page.waitForURL(base+'/');
+      await link.waitFor();
 
       await page.goto(base + '/');
       const search = page.getByPlaceholder('Search threads');

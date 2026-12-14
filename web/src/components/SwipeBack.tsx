@@ -5,36 +5,24 @@ import { listenForDrag, dragOrigin, settleTiming, trackDrag } from "../lib/drag"
 import { goBack } from "../lib/router";
 import { showListPreview } from "../lib/listPreview";
 import { sheetsOpen } from "./Common";
-import { IconActivity, IconBookmark, IconInbox, IconSearch } from "./Icons";
+import { IconInbox } from "./Icons";
 import "./swipe-back.css";
 
-const destinations = {
-  "/": ["Inbox", IconInbox],
-  "/board": ["Watchlist", IconActivity],
-  "/saved": ["Saved messages", IconBookmark],
-  "/search": ["Message search", IconSearch],
-} as const;
-
-type Destination = keyof typeof destinations;
-
-// Decide once at touch-down. Crossing a message during a pull must
-// never turn Back into Reply. An idle composer is a large, easy target,
-// while a focused field or a draft keeps native caret and selection gestures.
+// Direction decides the gesture, including on links, folded reports,
+// attachments and the composer. Leave horizontal scrolling to a scroller
+// already partway through a line, and never pull a sheet or sidebar.
 function canStart(target: Element | null) {
-  if (!target) return false;
-  if (target instanceof HTMLTextAreaElement) {
-    return target.matches(".composer textarea") && !target.value && target !== document.activeElement;
+  if (!target || target.closest(".thread-sidebar, [role=dialog], [role=menu], [role=slider], input[type=range]")) return false;
+  if (target instanceof HTMLTextAreaElement && target.selectionStart !== target.selectionEnd) return false;
+  for (let node: Element | null = target; node && !node.matches(".thread-layout"); node = node.parentElement) {
+    if (node.scrollLeft > 0 && node.scrollWidth > node.clientWidth) return false;
   }
-  return !target.closest(
-    "a, button, input, select, label, summary, [contenteditable], [role=button], [role=dialog], [role=menu], " +
-    ".thread-sidebar, img, pre, table, .code-block, .table-block, .meta-strip, .bubble:not(.activity), .relay-bubble, .report-card, .screen-card",
-  );
+  return true;
 }
 
-export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>; to: Destination }) {
+export function SwipeBack({ list }: { list: RefObject<HTMLDivElement | null> }) {
   const [liveInbox, setLiveInbox] = useState(false);
   const preview = useRef<HTMLDivElement>(null);
-  const [label, Icon] = destinations[to];
 
   useLayoutEffect(() => {
     const transcript = list.current;
@@ -44,7 +32,20 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
     if (!transcript || !thread || !under || !listPreview) return;
 
     let cancel: (() => void) | undefined;
+    // An aborted pull can finish over its starting button. Suppress only
+    // the compatibility click from that gesture, never the next tap.
+    let pulled = false;
+    const click = (event: MouseEvent) => {
+      if (!pulled || !event.detail) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pulled = false;
+    };
+    const claim = (event: TouchEvent) => {
+      if (pulled && event.cancelable && event.touches.length === 1) event.preventDefault();
+    };
     const start = (down: PointerEvent) => {
+      pulled = false;
       if (cancel || !down.isPrimary || down.pointerType !== "touch" || sheetsOpen ||
           innerWidth >= 960 || !canStart(dragOrigin(down)) ||
           (visualViewport?.scale ?? 1) > 1 || window.getSelection()?.toString()) return;
@@ -57,6 +58,7 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
       const animations: Animation[] = [];
       const reset = () => {
         stop();
+        thread.removeEventListener("touchmove", claim);
         for (const animation of animations) {
           animation.onfinish = null;
           animation.cancel();
@@ -87,11 +89,13 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
           if (Math.max(Math.abs(dx), dy) < 10) return;
           if (dx < 1.65 * dy || event.timeStamp - down.timeStamp > 400 || window.getSelection()?.toString()) return reset();
           dragging = true;
+          pulled = true;
+          thread.addEventListener("touchmove", claim, { passive: false });
           thread.classList.add("swiping-back");
           under.hidden = false;
           under.style.setProperty("--touch-y", down.clientY + "px");
-          showListPreview(listPreview, to);
-          if (!listPreview.firstChild && to === "/") setLiveInbox(true);
+          showListPreview(listPreview);
+          if (!listPreview.firstChild) setLiveInbox(true);
         }
         drag.move(event.clientX, event.timeStamp);
         distance = Math.min(width, Math.max(dx, 0));
@@ -108,7 +112,7 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
         const commit = released.commit && Math.abs(event.clientY - down.clientY) < event.clientX - down.clientX &&
           !window.getSelection()?.toString();
         const finish = () => {
-          if (commit && path === location.href && !sheetsOpen) goBack(to, { alreadyAnimated: true });
+          if (commit && path === location.href && !sheetsOpen) goBack("/", { alreadyAnimated: true });
           else reset();
         };
         if (reduced) return finish();
@@ -121,15 +125,17 @@ export function SwipeBack({ list, to }: { list: RefObject<HTMLDivElement | null>
       const stop = listenForDrag(down, move, end, reset);
     };
     thread.addEventListener("pointerdown", start, { passive: true });
+    thread.addEventListener("click", click, true);
     return () => {
       cancel?.();
       thread.removeEventListener("pointerdown", start);
+      thread.removeEventListener("click", click, true);
     };
-  }, [list, to]);
+  }, [list]);
 
   return createPortal(
     <div ref={preview} hidden inert aria-hidden className="swipe-back">
       <div className="swipe-list" />
-      {liveInbox ? <InboxPreview /> : <div className="swipe-label"><Icon />{label}</div>}
+      {liveInbox ? <InboxPreview /> : <div className="swipe-label"><IconInbox />Inbox</div>}
     </div>, document.body);
 }

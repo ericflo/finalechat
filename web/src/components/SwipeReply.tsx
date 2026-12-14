@@ -35,8 +35,6 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
       const toggle = target.closest<HTMLElement>(".report-toggle[data-quote]");
       if (!toggle && (!target.closest(".msg.agent .body") ||
           target.closest("a, button, img, input, pre, table, .code-block, .table-block"))) return;
-      // Move a compact report's text into the space normally used by its
-      // time and actions. Expanded reports can span both columns.
       const bubble = target.closest<HTMLElement>(".bubble, .report-content, .report-card");
       const reply = bubble?.closest(".msg")?.querySelector<HTMLButtonElement>("button[data-reply]");
       if (!bubble || !reply) return;
@@ -59,7 +57,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
       };
       cancel = reset;
       const move = (event: PointerEvent) => {
-        const dx = event.clientX - down.clientX;
+        const dx = down.clientX - event.clientX;
         const dy = Math.abs(event.clientY - down.clientY);
         if (!dragging) {
           if (Math.max(Math.abs(dx), dy) < 10) return;
@@ -68,11 +66,13 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
           dragged = toggle;
           toggle?.addEventListener("touchmove", claim, { passive: false });
           const rect = bubble.getBoundingClientRect();
-          const card = bubble.closest(".report-card");
-          const right = card && card !== bubble ? Math.min(innerWidth, card.getBoundingClientRect().right) : innerWidth;
-          room = Math.max(0, right - rect.right - 4);
+          // Agent text is already near the left edge. Use the space
+          // before its first glyph, and reveal the cue over the actions.
+          const content = toggle?.querySelector(".report-line") ?? bubble.querySelector(".body") ?? bubble;
+          const edge = bubble.closest(".report-card")?.getBoundingClientRect().left ?? 0;
+          room = Math.max(0, content.getBoundingClientRect().left - edge - 3);
           bubble.classList.add("reply-dragging");
-          icon.style.left = Math.max(4, rect.left - Math.max(0, 40 - room)) + "px";
+          icon.style.left = Math.min(innerWidth - 36, rect.right + 10) + "px";
           icon.style.top = Math.max(rect.top + 18, Math.min(down.clientY, rect.bottom - 18)) + "px";
           icon.classList.add("dragging");
         }
@@ -81,7 +81,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
         // Resist further travel after the cue lights up. On a narrow
         // phone keep even the widest bubble within the viewport.
         const offset = progress * Math.min(room, 46) + Math.min(10, Math.max(0, dx - threshold) / 5);
-        bubble.style.setProperty("--reply-offset", Math.min(room, offset) + "px");
+        bubble.style.setProperty("--reply-offset", -Math.min(room, offset) + "px");
         icon.style.setProperty("--progress", String(progress));
         icon.classList.toggle("ready", dx >= threshold);
         if (!buzzed && dx >= threshold) {
@@ -91,7 +91,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
       };
       const end = (event: PointerEvent) => {
         reset();
-        const dx = event.clientX - down.clientX;
+        const dx = down.clientX - event.clientX;
         if (dragging && dx >= threshold && Math.abs(event.clientY - down.clientY) < dx &&
             root.contains(reply) && !window.getSelection()?.toString()) {
           // A swipe bypasses the menu. The practice area has a direct

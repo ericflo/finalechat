@@ -21,7 +21,7 @@
   .msg.inline-tools .bubble:not(.reply-dragging) ~ .message-footer,
   .report-content:not(.reply-dragging) ~ .message-footer .message-actions { transition: opacity .08s .12s; }
   .swipe-reply {
-    scale: var(--progress, 0); translate: calc((var(--progress, 0) - 1) * 14px);
+    scale: var(--progress, 0); translate: calc((1 - var(--progress, 0)) * 24px);
     transition: opacity .12s;
   }
   .msg.agent :is(.bubble, .report-card, .report-content):not(.reply-dragging) { transition: translate .18s cubic-bezier(.18,.86,.32,1.14); }
