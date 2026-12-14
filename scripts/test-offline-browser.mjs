@@ -20,6 +20,21 @@ const thread = { id: 'story', title: 'Trail journal', agent: 'Claude Code', meta
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 let offline = false;
 let unavailable = false;
+// Alternate between replicas in a rolling deployment. Only the new
+// replica knows about the changed entry point.
+const stylesheet = html.match(/\/assets\/style-[\w-]+\.css/)[0];
+const nextStyle = '/assets/style-rollout.css';
+const entry = html.match(/\/assets\/main-[\w-]+\.js/)[0];
+const changed = '/assets/main-rollout.js';
+const nextHTML = html.replace(entry, changed).replace(stylesheet, nextStyle)
+  .replace(/(name="finalechat-version" content=")[^"]+"/, '$1next"');
+const clientVersion = decodeURIComponent(html.match(/name="finalechat-version" content="([^"]+)"/)[1]);
+const worker = await readFile(path.join(root, 'sw.js'), 'utf8');
+const updatedWorker = worker.replace(clientVersion, 'next');
+assert.notEqual(worker, updatedWorker);
+let upgrade = false;
+let rollout = '';
+let requests = 0;
 const server = createServer(async (req, res) => {
   if (offline) return res.destroy();
   const url = new URL(req.url, 'http://localhost');
@@ -40,7 +55,16 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (p.startsWith('/api/')) return json({ messages: [], subscriptions: [], tokens: [], questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
-  if (p === '/' || p === '/settings' || p === '/board' || p === '/saved' || p === '/search') return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(html, 'text/html');
+  if (['/', '/settings', '/board', '/saved', '/search'].includes(p)) {
+    return unavailable ? reply('Unavailable', 'text/plain', 503) : reply(rollout ? nextHTML : html, 'text/html');
+  }
+  if (p === '/sw.js' && upgrade) return reply(updatedWorker, types['.js']);
+  if (p === nextStyle) return reply(await readFile(path.join(root, stylesheet)), types['.css']);
+  if (p === changed) {
+    requests++;
+    if (rollout !== 'ready') return reply('Missing asset', 'text/plain', 404);
+    return reply(await readFile(path.join(root, entry)), types['.js']);
+  }
   if (!/^\/(?:sw\.js|manifest\.webmanifest|(?:assets|icons)\/[\w.-]+)$/.test(p)) return reply('', 'text/plain', 404);
   try {
     reply(await readFile(path.join(root, p)), types[path.extname(p)] || 'application/octet-stream');
@@ -133,12 +157,44 @@ try {
       .map(el => new URL(el.href || el.src).pathname));
     for (const path of [...required, '/manifest.webmanifest', '/icons/icon-192.png']) assert.ok(saved.includes(path), 'missing ' + path);
     assert.ok(!saved.some(path => path.startsWith('/api/')), 'account data must not enter the shell cache');
+    const version = page.locator('meta[name="finalechat-version"]');
+    const installed = await version.getAttribute('content');
+    const target = base + '/settings?section=help#about';
+    let navigations = 0;
+    const count = req => { if (req.isNavigationRequest()) navigations++; };
+    page.on('request', count);
+    requests = 0;
+    rollout = 'mixed';
+    await page.goto(target);
+    const about = page.getByRole('heading', { name: 'About' });
+    await about.waitFor();
+    assert.equal(await version.getAttribute('content'), installed);
+    assert.equal(page.url(), target);
+    assert.equal(navigations, 1, 'the old shell should render without a reload');
+    assert.ok(requests > 0, 'checked the new entry point');
+    const hasStyle = () => page.evaluate(async path => !!await caches.match(path), nextStyle);
+    assert.equal(await hasStyle(), false, 'a partial release should not enter the installed cache');
+    await capture('mixed');
+    rollout = 'ready';
+    await page.reload();
+    await about.waitFor();
+    assert.equal(await hasStyle(), true);
+    assert.equal(await version.getAttribute('content'), 'next');
+    assert.equal(navigations, 2);
+    page.off('request', count);
+    await capture('updated');
+    rollout = '';
+    await page.goto(base);
+    await item.first().waitFor();
     // An installed app should also restore this device’s theme before
     // displaying a snapshot, even without a network response.
     await page.evaluate(() => localStorage.setItem('fc.appearance', 'dark'));
+    // Test a cold start. Close the online document and its event stream
+    // before disconnecting the server during the next navigation.
+    await page.goto('about:blank');
     offline = true;
     await page.context().setOffline(true);
-    await page.reload();
+    await page.goto(base);
     await item.first().waitFor();
     await page.getByRole('button', { name: 'Showing saved inbox Retry' }).waitFor();
     assert.ok(await page.evaluate(async () => {
@@ -178,10 +234,41 @@ try {
     unavailable = false;
     await page.goto(base);
     await item.first().waitFor();
+    if (name === 'desktop') {
+      // An early service worker must be able to install on a later attempt.
+      const update = () => page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        await registration.update();
+        const worker = registration.installing || registration.waiting || registration.active;
+        const settled = () => ['activated', 'redundant'].includes(worker.state);
+        if (!settled()) await new Promise(resolve => {
+          const timeout = setTimeout(resolve, 5000);
+          worker.addEventListener('statechange', () => {
+            if (!settled()) return;
+            clearTimeout(timeout);
+            resolve();
+          });
+        });
+        return worker.state;
+      });
+      upgrade = true;
+      assert.equal(await update(), 'redundant', 'the worker is ahead of the HTML');
+      rollout = 'mixed';
+      assert.equal(await update(), 'redundant', 'the entry point is unavailable');
+      const shells = () => page.evaluate(async () => (await caches.keys()).filter(key => key.startsWith('fc-shell-')));
+      assert.deepEqual(await shells(), ['fc-shell-' + clientVersion]);
+      rollout = 'ready';
+      assert.equal(await update(), 'activated');
+      assert.deepEqual(await shells(), ['fc-shell-next']);
+      unavailable = true;
+      await page.reload();
+      await item.first().waitFor();
+      assert.equal(await version.getAttribute('content'), 'next');
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('PASS first-load offline inbox, matching assets, server errors and recovery');
+  console.log('PASS offline inbox, rolling releases, worker updates and recovery');
 } finally {
   server.closeAllConnections();
   await browser.close();

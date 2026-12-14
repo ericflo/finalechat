@@ -38,15 +38,9 @@ interface PushPayload {
 // Only return the app shell for routes the client can actually render.
 const appRoute = /^\/(?:t\/[^/]+(?:\/artifacts\/[^/]+)?|new(?:\/[^/]+)?|settings(?:\/agents|\/resources\/[^/]+)?|saved|board|search|login|register|agents|homepage|privacy|terms)?\/?$/;
 
-// On the first visit the worker doesn't control the page yet. Cache the
-// assets referenced by this exact HTML (including Vite module preloads)
-// before replacing the previous working installation. The server may be
-// rolling between two releases, so another fetch of / could name other files.
-async function installShell() {
-  const shell = await caches.open(SHELL_CACHE);
-  await shell.add("/");
-  const index = await shell.match("/");
-  const html = await index?.text() ?? "";
+const versionTag = `name="finalechat-version" content="${encodeURIComponent(VERSION)}"`;
+
+function shellAssets(html: string) {
   const paths = new Set<string>();
   for (const [, path] of html.matchAll(/(?:src|href)=["'](\/assets\/[\w.-]+\.(?:js|css))["']/g)) {
     if (path) paths.add(path);
@@ -55,11 +49,28 @@ async function installShell() {
   if (!files.some(path => path.endsWith(".js")) || !files.some(path => path.endsWith(".css"))) {
     throw new Error("Incomplete application shell");
   }
+  return files;
+}
+
+// On the first visit the worker doesn't control the page yet. Cache the
+// assets referenced by this exact HTML (including Vite module preloads)
+// before replacing the previous working installation. The server may be
+// rolling between two releases, so another fetch of / could name other files.
+async function installShell() {
+  const index = await fetch("/", { cache: "no-cache" });
+  if (!index.ok) throw new Error("Application shell unavailable");
+  const html = await index.clone().text();
+  if (!html.includes(versionTag)) throw new Error("Worker and application releases differ");
+  const files = shellAssets(html);
   const assets = await caches.open(ASSET_CACHE);
   await assets.addAll([
     "/manifest.webmanifest", "/icons/icon-192.png", "/icons/badge-96.png", "/icons/favicon.svg", "/icons/apple-touch-icon.png",
     ...files.map(path => new Request(path, { cache: "force-cache" })),
   ]);
+  // Publish the offline document last. Even a rejected installation
+  // must not leave a mismatched document for a later attempt.
+  const shell = await caches.open(SHELL_CACHE);
+  await shell.put("/", index);
   await sw.skipWaiting();
 }
 
@@ -75,6 +86,31 @@ sw.addEventListener("activate", (event) => {
     })(),
   );
 });
+
+// A new index can reach the browser while another replica still returns
+// 404 for its scripts. Stage just the missing assets before handing that
+// HTML to the browser. Never overwrite the installed offline document.
+async function navigation(req: Request) {
+  const page = await fetch(req).catch(() => null);
+  if (page && page.status < 500) {
+    if (page.status !== 200 || !page.headers.get("Content-Type")?.includes("text/html")) return page;
+    try {
+      const html = await page.clone().text();
+      if (html.includes(versionTag) || !html.includes('name="finalechat-version"')) return page;
+      const assets = await caches.open(ASSET_CACHE);
+      const files = shellAssets(html);
+      const present = await Promise.all(files.map(path => assets.match(path)));
+      const missing = files.filter((_, i) => !present[i]);
+      // Cache.addAll commits the batch only when every fetch succeeds.
+      if (missing.length) await assets.addAll(missing.map(path => new Request(path, { cache: "no-cache" })));
+      return page;
+    } catch {
+      // Try the known working release below, keeping the requested URL.
+    }
+  }
+  const installed = await caches.open(SHELL_CACHE).then(cache => cache.match("/")).catch(() => null);
+  return installed ?? page ?? Response.error();
+}
 
 sw.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -127,17 +163,8 @@ sw.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Online navigations always get the current app. Keep the installed
-  // fallback paired with its assets until an entire new version is ready.
   if (req.mode === "navigate" && appRoute.test(url.pathname)) {
-    event.respondWith(
-      (async () => {
-        const res = await fetch(req).catch(() => null);
-        if (res && res.status < 500) return res;
-        const shell = await caches.open(SHELL_CACHE);
-        return (await shell.match("/")) ?? res ?? Response.error();
-      })(),
-    );
+    event.respondWith(navigation(req));
   }
 });
 
