@@ -132,15 +132,23 @@ try {
     const more = actions.getByRole('button', { name: 'More message actions' });
     const hover = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))').matches);
     const position = await (hover ? save : more).boundingBox();
+    const bubble = page.locator('#message-m2 .bubble');
+    const bounds = await bubble.boundingBox();
+    const messageTime = page.locator('#message-m2 .msg-meta time');
     if (hover) {
       await page.waitForFunction(() => getComputedStyle(document.querySelector('.message-link')).opacity === '0');
-      await page.locator('#message-m2 .bubble').hover();
+      const stamp = await messageTime.boundingBox();
+      assert.ok(stamp.x >= bounds.x + bounds.width && stamp.y + stamp.height <= bounds.y + bounds.height,
+        'the hidden toolbar pushed the timestamp onto its own row');
+      await bubble.hover();
       await page.waitForFunction(() => getComputedStyle(document.querySelector('.message-link')).opacity === '1');
+      assert.deepEqual(await bubble.boundingBox(), bounds);
       await page.mouse.move(width - 2, 2);
       await save.focus();
       await page.keyboard.press('Tab');
       await page.waitForFunction(() => getComputedStyle(document.querySelector('.message-link')).opacity === '1');
       assert.ok(await actions.evaluate(el => el.contains(document.activeElement)), 'keyboard focus left the action group');
+      assert.deepEqual(await bubble.boundingBox(), bounds);
       await capture('keyboard-actions');
     } else {
       assert.ok(await more.evaluate(el => el.offsetHeight >= 44 && el.offsetWidth >= 44 && !!el.querySelector('time')));
@@ -160,8 +168,12 @@ try {
     else await more.locator('.saved-mark').waitFor();
     assert.ok(Math.abs((await (hover ? saved : more).boundingBox()).x - position.x) < 1, 'the bookmark moved when saved');
     await page.mouse.move(width - 2, 2);
-    if (hover) await page.waitForFunction(() =>
-      getComputedStyle(document.querySelector('.bookmark[aria-pressed=true]')).opacity === '1');
+    if (hover) {
+      await page.waitForFunction(() =>
+        getComputedStyle(document.querySelector('.bookmark[aria-pressed=true]')).opacity === '1');
+      assert.deepEqual(await bubble.boundingBox(), bounds);
+      assert.ok((await messageTime.boundingBox()).x >= position.x + position.width, 'bookmark covers timestamp');
+    }
     await capture('bookmarked');
     await button('View').click();
     assert.match(await rows.filter({ hasText: 'Welcome page' }).locator('.saved-from').textContent(), /^You/);

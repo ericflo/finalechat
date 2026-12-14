@@ -36,6 +36,23 @@
   .msg.inline-tools { flex-wrap: wrap; }
   .msg.inline-tools .message-action.labeled { width: 34px; font-size: 0; gap: 0; }
 }
+/* At rest the time occupies the space used by the hover tools. Keep
+   delivery checks and the Terminal label visible beside their actions.
+   A bookmark keeps its place even when the rest of the tools are hidden. */
+@media (min-width: 700px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .msg.inline-tools:not(.mirrored, :has(.code-block, .table-block, .delivery-check)) {
+    flex-wrap: nowrap;
+    & .bubble p { text-wrap: pretty; }
+    & .message-footer { display: grid; }
+    & .message-footer > * { grid-area: 1 / 1; }
+    & .message-footer .message-action { width: 32px; }
+    & .message-footer .msg-meta { justify-self: start; pointer-events: none; white-space: nowrap; }
+    &.user .message-footer .msg-meta { justify-self: end; }
+    &.agent .message-footer:has(.bookmark:is([aria-pressed=true], [aria-busy=true])) .msg-meta { margin-left: 36px; }
+    &.user .message-footer:has(.bookmark:is([aria-pressed=true], [aria-busy=true])) .msg-meta { margin-right: 36px; }
+    &:is(:hover, :focus-within:not(:focus)) .msg-meta { opacity: 0; }
+  }
+}
 .message-options.menu { padding: 0 3px; }
 .message-options.menu header, .message-options.menu header > div {
   display: flex; align-items: center; gap: 5px 10px; min-width: 0;
