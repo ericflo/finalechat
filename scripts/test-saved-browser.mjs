@@ -258,6 +258,7 @@ try {
     await page.getByText('No matching messages').waitFor();
     await button('Undo').click();
     await rows.locator('mark').waitFor();
+    assert.equal(await button('View').count(), 0, 'Undo inside Saved should not offer to reopen the same list');
     await field.press('Escape');
     await rows.nth(4).waitFor();
     if (name === 'phone') {
@@ -308,14 +309,24 @@ try {
     assert.equal(await page.locator('.result-day').count(), 1);
     await page.getByRole('link', { name: 'Show all' }).click();
     await rows.nth(4).waitFor();
-    await rows.nth(2).press('Space');
+    // Step past the visible rows while the sheet holds the page still.
+    if (name === 'phone') await page.setViewportSize({ width, height: 520 });
+    await button('Load more').click();
+    await rows.nth(6).waitFor();
+    await rows.first().press('Space');
     const reader = page.getByRole('region', { name: 'Message reader' });
-    await reader.getByText(bodies[2]).waitFor();
+    for (let i = 0; i < 6; i++) await button('Next result').click();
+    await reader.getByText(bodies[6]).waitFor();
     await reader.getByRole('link', { name: 'Show in thread' }).click();
-    await page.locator('#message-m2').waitFor();
+    await page.locator('#message-m6').waitFor();
     assert.match(await button('Back').getAttribute('title'), /Saved messages/);
     await button('Back').click();
-    await rows.nth(2).waitFor();
+    await page.waitForFunction(() => {
+      const active = document.querySelectorAll('.saved-entry')[6];
+      return active && active === document.activeElement && active.getBoundingClientRect().bottom <= innerHeight &&
+        active.getBoundingClientRect().top >= document.querySelector('.topbar').getBoundingClientRect().bottom;
+    });
+    await capture('reader-return');
     assert.equal(await reader.count(), 0);
     assert.equal(await page.evaluate(() => document.body.style.position), '');
     await page.close();

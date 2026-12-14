@@ -87,11 +87,27 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
     else return;
     e.preventDefault();
   };
+  const pager = (
+    <div className="reader-pager">
+      <button type="button" className="icon-btn" aria-label="Previous result" aria-disabled={!index} onClick={() => move(-1)}>
+        <IconBack aria-hidden />
+      </button>
+      <span role="status">{index + 1} / {messages.length}</span>
+      <button type="button" className="icon-btn" aria-label="Next result" aria-disabled={index === messages.length - 1} onClick={() => move(1)}>
+        <IconChevron aria-hidden />
+      </button>
+    </div>
+  );
   const panel = (
     <section className="result-reader" aria-label="Message reader" onKeyDown={keys}>
       <header>
-        <div aria-live="polite" aria-atomic="true">
-          <h2 dir="auto" title={heading}>{heading}</h2>
+        {split && pager}
+        <div className="result-reader-title" aria-live="polite" aria-atomic="true">
+          <h2 title={heading}>{split ? (
+            <Link href={path} passage={term} occurrence={occurrence} aria-label="Show in thread" title="Show in thread">
+              <bdi>{heading}</bdi><IconChevron aria-hidden />
+            </Link>
+          ) : <bdi>{heading}</bdi>}</h2>
           <p><bdi>{from}</bdi> · <time dateTime={current.created_at} title={when} aria-label={when}>
             <span>{when}</span><span>{compactTime(current.created_at)}</span>
           </time></p>
@@ -99,18 +115,12 @@ export function ResultReader({ reader, messages, term }: { reader: Reader; messa
         <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
       </header>
       <ReaderBody key={current.id} hit={current} term={term} occurrence={occurrence} onOccurrence={setOccurrence} />
-      <footer>
-        <button type="button" className="icon-btn" aria-label="Previous result" aria-disabled={!index} onClick={() => move(-1)}>
-          <IconBack aria-hidden />
-        </button>
-        <span role="status">{index + 1} / {messages.length}</span>
-        <button type="button" className="icon-btn" aria-label="Next result" aria-disabled={index === messages.length - 1} onClick={() => move(1)}>
-          <IconChevron aria-hidden />
-        </button>
+      {!split && <footer>
+        {pager}
         <Link href={path} passage={term} occurrence={occurrence} aria-label="Show in thread">
           <span>Show in thread</span><span>Thread</span><IconChevron aria-hidden />
         </Link>
-      </footer>
+      </footer>}
     </section>
   );
   return split ? panel : createPortal(

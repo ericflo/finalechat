@@ -227,6 +227,7 @@ try {
     await reader.getByText(originals[0].body).waitFor();
     assert.equal(await reader.locator('.reader-hits').count(), 0);
     await capture('reader');
+    const shortNext = await button('Next result').boundingBox();
     await reader.getByRole('button', { name: 'Next result' }).click();
     await reader.getByText(originals[2].body).waitFor();
     await page.keyboard.press('ArrowRight');
@@ -255,9 +256,12 @@ try {
       const rect = body.querySelector('strong mark').getBoundingClientRect();
       const box = body.getBoundingClientRect();
       return body.scrollTop > 0 && rect.top >= box.top && rect.bottom <= box.bottom &&
-        document.querySelector('.result-reader footer').getBoundingClientRect().bottom <= innerHeight;
+        document.querySelector('.reader-pager').getBoundingClientRect().bottom <= innerHeight;
     });
     await capture('reader-long');
+    const longNext = await button('Next result').boundingBox();
+    assert.ok(Math.abs(shortNext.y - longNext.y) < 2 && Math.abs(shortNext.x - longNext.x) < 2,
+      'paging from a note to a report keeps Next under the pointer');
     const passage = reader.locator('.original-content');
     const text = await passage.textContent();
     const firstTop = await passage.evaluate(el => el.scrollTop);

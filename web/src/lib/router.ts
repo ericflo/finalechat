@@ -74,17 +74,23 @@ function scrollPosition(): number {
 function remember(leaving?: string) {
   rememberReading(currentKey);
   const spot: Spot = { y: scrollPosition() };
-  // A keyboard user returning to a result needs the same link under
-  // focus, even after the list moves or a saved page has to be refetched.
-  const focused = document.activeElement;
-  if (leaving && focused?.matches("a[data-search-result]:focus-visible") && focused.getAttribute("href") === leaving) {
-    const row = focused.closest<HTMLElement>("[data-scroll-anchor]");
+  const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 0;
+  // A sheet pins the list while the reader pages through messages. Its
+  // current link may be several screens away from the one that opened it.
+  const result = leaving && (location.pathname === "/saved" || location.pathname === "/search") &&
+    (document.querySelector("a[data-search-result][aria-current=true]") ??
+      document.querySelector("a[data-search-result]:focus-visible"));
+  if (result && result.getAttribute("href") === leaving) {
+    const row = result.closest<HTMLElement>("[data-scroll-anchor]");
     if (row?.dataset.scrollAnchor) {
-      positions.set(currentKey, { ...spot, anchor: row.dataset.scrollAnchor, offset: row.getBoundingClientRect().top, focusResult: true });
+      const rect = row.getBoundingClientRect();
+      const offset = result.hasAttribute("aria-current") && (rect.top < header || rect.bottom > window.innerHeight)
+        ? Math.max(header + 8, (header + window.innerHeight - rect.height) / 2)
+        : rect.top;
+      positions.set(currentKey, { ...spot, anchor: row.dataset.scrollAnchor, offset, focusResult: true });
       return;
     }
   }
-  const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 0;
   const skip = leaving ? pathOf(leaving) : null;
   for (const el of document.querySelectorAll<HTMLElement>("[data-scroll-anchor]")) {
     const r = el.getBoundingClientRect();

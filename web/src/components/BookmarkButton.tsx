@@ -22,9 +22,14 @@ export function BookmarkButton({ id, saved, onChoose }: { id: string; saved?: bo
     setBusy(true);
     try {
       if (!await saveMessage(id, next)) return;
-      toast(next ? "Message saved" : "Removed from saved messages", "success", next
-        ? { label: "View", onClick: () => navigate("/saved") }
-        : { label: "Undo", onClick: () => void change(true) });
+      if (next) {
+        // Undo in Saved already restores the row. A second View action
+        // would cover the list and reset its filters if pressed.
+        const view = location.pathname === "/saved" ? undefined : { label: "View", onClick: () => navigate("/saved") };
+        toast("Message saved", "success", view);
+      } else {
+        toast("Removed from saved messages", "success", { label: "Undo", onClick: () => void change(true) });
+      }
     } catch {
       toast(next ? "Couldn’t save this message." : "Couldn’t remove this bookmark.", "error",
         { label: "Retry", onClick: () => void change(next) });
