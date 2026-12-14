@@ -646,7 +646,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         }
         status={loaded && !boundary ? <ThreadRefresh failed={load === "error"} retry={retry} /> : undefined}
         below={finding ? (
-          <ThreadSearch items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
+          <ThreadSearch thread={id} items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
         ) : thread ? (
           <ThreadOverview thread={thread} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
             mobileFiles={mobileGallery && hasArtifacts && filesLink}
@@ -662,7 +662,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
       <div ref={listRef} className={transcriptAgent ? "messages transcript" : "messages"} onClick={markdown.onClick}
         onKeyDown={moveMessageAction} aria-keyshortcuts="Alt+ArrowUp"
         data-visited-thread={loaded ? id : undefined}
-        data-reading-thread={!atBottom && !finding && !highlightMessage && !highlightQuestion ? "" : undefined}
+        data-reading-thread={!atBottom && !highlightMessage && !highlightQuestion ? "" : undefined}
         data-reading-end={items.length ? itemKey(items[items.length - 1]!) : undefined}>
         <MessageActionProvider open={setMessageMenu} reuse={reuseText}>
           {focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id) && (
@@ -682,7 +682,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
           )}
           {questionNotice}
           {held.map((q) => <QuestionCard key={q.id} q={q} searchHit={finding && match === q.id} highlight={highlightQuestion === q.id} />)}
-          {hasOlder && !moreUnread && (
+          {hasOlder && !moreUnread && !finding && (
             <button type="button" className="btn small" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={() => void loadOlder()}>
               {loadingOlder ? "Loading…" : "Load earlier messages"}
             </button>

@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { replySource } from "../lib/inbox";
 import { useSearchPattern } from "../lib/useSearchPattern";
-import { fullDateTime, relativeTime, useNow } from "../lib/time";
+import { dayLabel, fullDateTime, relativeTime, sameDay, shortTime, useNow } from "../lib/time";
 import type { MessageFilters, MessageHit, SavedMessage } from "../lib/types";
 import { BookmarkButton } from "./BookmarkButton";
 import { Avatar, Link } from "./Common";
@@ -40,16 +40,16 @@ export function MessageFilterBar({ filters, onChange }: { filters: MessageFilter
   );
 }
 
-export function MessageResults({ messages, term, showFiles = false }: {
-  messages: SavedMessage[] | MessageHit[]; term: string; showFiles?: boolean;
+export function MessageResults({ messages, term, showFiles = false, singleThread = false }: {
+  messages: SavedMessage[] | MessageHit[]; term: string; showFiles?: boolean; singleThread?: boolean;
 }) {
   const now = useNow(60000);
   const match = useSearchPattern(term);
   const highlight = (text: string, compact = false) => highlightMatch(text, match, compact ? { before: 10 } : undefined);
 
   return (
-    <ul className="saved-list">
-      {messages.map(m => {
+    <ul className={singleThread ? "saved-list thread-results" : "saved-list"}>
+      {messages.map((m, index) => {
         const from = m.sender === "user" ? replySource(m.origin) : m.sender === "system" ? "System" : m.agent || "Agent";
         const savedList = "saved_at" in m;
         const source = savedList ? "saved" : "search";
@@ -60,17 +60,27 @@ export function MessageResults({ messages, term, showFiles = false }: {
         const attachments = showFiles && m.attachments?.length ? m.attachments : null;
         return (
           <li key={m.id} data-scroll-anchor={`/${source}#${m.id}`}>
+            {singleThread && (!index || !sameDay(m.created_at, messages[index - 1]!.created_at)) && (
+              <div className="result-day">{dayLabel(m.created_at)}</div>
+            )}
             <Link className="saved-entry" data-search-result="" href={href} passage={term}>
-              <Avatar name={from} />
+              {singleThread ? (
+                <span className="result-byline" data-sender={m.sender}>
+                  <bdi title={from}>{from}</bdi>
+                  <time dateTime={m.created_at} title={fullDateTime(m.created_at)} aria-label={fullDateTime(m.created_at)}>{shortTime(m.created_at)}</time>
+                </span>
+              ) : <Avatar name={from} />}
               <span className="saved-content">
-                <span className="saved-heading">
-                  <strong dir="auto" title={label}>{highlight(label, true)}</strong>
-                </span>
-                <span className="saved-from">
-                  <bdi title={`Sent ${fullDateTime(m.created_at)}`}>{highlight(from, true)}</bdi>
-                  {m.sender === "user" && match?.test(m.agent) && <> · <bdi>{highlight(m.agent, true)}</bdi></>}
-                  {" · "}<time dateTime={date} title={fullDateTime(date)}>{savedList && "Saved "}{relativeTime(date, now)}</time>
-                </span>
+                {!singleThread && <>
+                  <span className="saved-heading">
+                    <strong dir="auto" title={label}>{highlight(label, true)}</strong>
+                  </span>
+                  <span className="saved-from">
+                    <bdi title={`Sent ${fullDateTime(m.created_at)}`}>{highlight(from, true)}</bdi>
+                    {m.sender === "user" && match?.test(m.agent) && <> · <bdi>{highlight(m.agent, true)}</bdi></>}
+                    {" · "}<time dateTime={date} title={fullDateTime(date)}>{savedList && "Saved "}{relativeTime(date, now)}</time>
+                  </span>
+                </>}
                 {m.preview && <span className="saved-preview" dir="auto">{highlight(m.preview)}</span>}
                 {!attachments && file && (showFiles ? m.filenames : [file]).map((name, index) => (
                   <span key={index} className={showFiles ? "saved-files full" : "saved-files"}

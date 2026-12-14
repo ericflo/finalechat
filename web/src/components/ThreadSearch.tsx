@@ -3,6 +3,8 @@ import { useSearchPattern } from "../lib/useSearchPattern";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThreadMatches, snippet, type ThreadMatch } from "./ThreadMatches";
 import { stripANSI } from "../lib/markdown";
+import { navigate } from "../lib/router";
+import { fullDateTime, shortTime } from "../lib/time";
 import type { Message, Question } from "../lib/types";
 import { IconClose, IconDown, IconList, IconSearch } from "./Icons";
 
@@ -43,6 +45,7 @@ function reveal(id: string, question: boolean, pattern: RegExp) {
 }
 
 type Props = {
+  thread: string;
   items: ThreadItem[];
   held: Question[];
   hasOlder: boolean;
@@ -52,7 +55,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatch, onClose }: Props) {
+export function ThreadSearch({ thread, items, held, hasOlder, loading, onEarlier, onMatch, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [showList, setShowList] = useState(false);
   const [jump, setJump] = useState(0);
@@ -63,6 +66,8 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
   // while live messages arrive and when earlier pages are prepended.
   const entries = useMemo(() => [...held.map(questionEntry), ...items.map(entry)].reverse(), [items, held]);
   const term = query.trim();
+  const canSearch = !!term && term.length <= 400 && Array.from(term).length <= 200;
+  const searchHistory = () => navigate(`/search?thread=${encodeURIComponent(thread)}`, { searchQuery: term });
   const pattern = useSearchPattern(term);
   const matches = useMemo(() => pattern ? entries.filter(it => pattern.test(it.text)) : [], [entries, pattern]);
   const index = Math.max(0, matches.findIndex(it => it.id === selected));
@@ -141,6 +146,11 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
             onChange={e => change(e.target.value)}
             onKeyDown={e => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSearch) {
+                e.preventDefault();
+                searchHistory();
+                return;
+              }
               if (e.key === "Enter" || e.key === "ArrowUp" || e.key === "ArrowDown") {
                 e.preventDefault();
                 move(e.key === "ArrowDown" || e.shiftKey ? -1 : 1);
@@ -163,11 +173,21 @@ export function ThreadSearch({ items, held, hasOlder, loading, onEarlier, onMatc
             <span role="status">{count}</span>
           </button>
         ) : <span role="status">{term ? count : scope}</span>}
-        {current && pattern && <span className="find-excerpt">{snippet(current.text, pattern)}</span>}
-        {hasOlder && <button type="button" disabled={loading} onClick={() => {
+        {current && pattern && (
+          <div className="find-context">
+            <span className="find-excerpt">{snippet(current.text, pattern)}</span>
+            <time dateTime={current.at} title={fullDateTime(current.at)}>
+              <span>{current.source} · </span>{shortTime(current.at)}
+            </time>
+          </div>
+        )}
+        {hasOlder && <button type="button" disabled={loading} title="Load the preceding page of messages and questions" onClick={() => {
           previous.current = { before: items[0]?.at ?? "", seen: new Set(entries.map(it => it.id)) };
           void onEarlier();
-        }}>{loading ? "Loading…" : "Search earlier"}</button>}
+        }}>{loading ? "Loading…" : "Load earlier"}</button>}
+        {canSearch && <button className="find-history" type="button" aria-label="Search full thread"
+          title="Search this thread’s messages and filenames (Ctrl/⌘ + Enter)" aria-keyshortcuts="Control+Enter Meta+Enter"
+          onClick={searchHistory}>Full thread</button>}
       </div>
       {showList && pattern && (
         <ThreadMatches matches={matches} current={index} pattern={pattern} recent={hasOlder}

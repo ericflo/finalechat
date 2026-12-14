@@ -7,14 +7,16 @@ import { useMessageSearch } from "../lib/useMessageSearch";
 import { historyEntryKey } from "../lib/router";
 import { rememberSearch, searchPosition } from "../lib/searchMemory";
 import { fullDateTime } from "../lib/time";
+import { useStore } from "../lib/store";
 
-export function MessageSearchScreen() {
+export function MessageSearchScreen({ thread }: { thread: string | null }) {
+  const title = useStore(s => thread ? s.threads[thread]?.title : "");
   const [key] = useState(historyEntryKey);
   const [term, setTerm] = useState(() => searchPosition(key).query);
   const [filters, setFilters] = useState(() => searchPosition(key).filters);
   const [input, setInput] = useState(term);
   const [attempt, setAttempt] = useState(0);
-  const { result, busy, error, loadMore } = useMessageSearch(term, filters, key, attempt);
+  const { result, busy, error, loadMore } = useMessageSearch(term, filters, { key, attempt, thread: thread ?? undefined });
   const field = useRef<HTMLInputElement>(null);
   const count = result.messages.length;
 
@@ -36,7 +38,9 @@ export function MessageSearchScreen() {
 
   return (
     <div className="page saved-page">
-      <TopBar title="Search messages" subtitle="All threads, including archived" backTo="/" below={
+      <TopBar title={thread ? "Search this thread" : "Search messages"}
+        subtitle={thread ? title || result.messages[0]?.title || "Messages and filenames" : "All threads, including archived"}
+        backTo={thread ? `/t/${encodeURIComponent(thread)}` : "/"} below={
         <form className="saved-search" role="search" onSubmit={e => {
           e.preventDefault();
           search(input);
@@ -76,7 +80,7 @@ export function MessageSearchScreen() {
             <p className="message-count" role="status">
               {count} {count === 1 ? "match" : "matches"} for <bdi>“{term}”</bdi>
             </p>
-            <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} />
+            <MessageResults messages={result.messages} term={term} showFiles={filters.with_files} singleThread={!!thread} />
           </>}
           {busy && <p className="saved-status" role="status">Searching messages…</p>}
           {error && <p className="saved-status" role="alert">Couldn’t search messages. Try again.</p>}

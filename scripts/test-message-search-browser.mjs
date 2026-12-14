@@ -58,6 +58,30 @@ try {
       preview: m.body, filenames: m.id === 'm2' ? ['icon.svg', 'mobile-installation steps.png'] : [],
     }));
     const searches = [];
+    let fullThread = false;
+    const recent = Array.from({ length: 50 }, (_, i) => ({
+      ...originals[6], id: 'newer' + i, created_at: ago(80-i),
+      body: ['Did we check the phone layout?', 'The list keeps your place when you rotate the screen.'][i%2],
+      sender: i%2 ? 'agent' : 'user', origin: i%2 ? 'token' : 'session',
+    }));
+    const earlier = [
+      'The inbox now fits eleven threads on a phone.',
+      'Can you show me the inbox on a tablet?',
+      'I moved the filters above the inbox and kept the selected conversation visible.',
+      'The inbox list stays in place after a reply.',
+      'The screenshots are ready for review.',
+      'What does the inbox look like with larger text?',
+      'The new inbox keeps the first unread reply in view.',
+      'Try the inbox with longer titles.',
+      'I shortened the inbox labels on the narrowest screens.',
+      'Could we make archived threads easier to find in the inbox?',
+      'The archive is now a tab in the inbox.',
+      'All inbox tests passed on the three browsers.',
+    ].map((body, i) => ({
+      ...originals[6], id: 'earlier' + i, created_at: ago(2600 + i*220), title: entries[6].title, agent: 'Codex',
+      sender: [1, 5, 7, 9].includes(i) ? 'user' : 'agent', origin: [1, 5, 7].includes(i) ? 'session' : 'token',
+      preview: body, body, filenames: i === 4 ? ['inbox-tablet.png'] : [], saved: i === 3,
+    }));
     let failPage = false;
     let refresh;
     const holdRefresh = () => {
@@ -78,8 +102,19 @@ try {
       if (p === '/messages/search') {
         assert.equal(req.method(), 'POST');
         assert.equal(url.search, '');
-        const { q, cursor, from, with_files } = req.postDataJSON();
+        const { q, cursor, from, with_files, thread_id } = req.postDataJSON();
         searches.push(q);
+        if (fullThread) {
+          assert.equal(thread_id, '6');
+          if (q === 'legacy') return json({ messages: hits() });
+          if (q === 'mixed') return json({ thread_id, messages: hits() });
+          if (q === 'inbox' && !from && !with_files && !cursor) {
+            return json({ thread_id, messages: [], next_cursor: 'prior', searched_through: ago(2500) });
+          }
+          return json({ thread_id, messages: earlier.filter(m =>
+            (!from || (from === 'me' ? m.origin === 'session' : from === 'agent' ? m.sender === 'agent' : m.sender === 'user' && m.origin === 'token')) &&
+            (!with_files || m.filenames.length) && [m.body, ...m.filenames].join(' ').toLowerCase().includes(q)) });
+        }
         if (cursor && failPage) return json({ error: { message: 'Offline.' } }, 503);
         const matches = hits().filter(m => {
           if (from === 'me' && m.origin !== 'session') return false;
@@ -96,6 +131,11 @@ try {
       }
       const selected = entries.find(t => p === '/threads/' + t.id);
       if (selected) return json({ thread: selected });
+      if (fullThread && p === '/threads/6/messages') {
+        const batch = url.searchParams.has('after') ? [] : [originals[6], ...recent];
+        return json({ messages: batch, has_more: batch.length > 0 });
+      }
+      if (fullThread && p.startsWith('/messages/earlier')) return json({ message: earlier.find(m => p === '/messages/' + m.id) });
       const msg = originals.find(m => p === '/messages/' + m.id || p === '/messages/' + m.id + '/saved');
       if (msg && req.method() === 'PUT') {
         msg.saved = req.postDataJSON().saved;
@@ -425,6 +465,72 @@ try {
     await page.reload();
     await page.locator('#message-m1[tabindex="-1"]').waitFor();
     assert.equal(await highlight(), undefined, 'copied links and reloads have no private search hint');
+
+    fullThread = true;
+    await page.goto(base + '/t/6');
+    await page.locator('#message-m6').waitFor();
+    await draft.fill('Check these on a phone.');
+    await button('Find in thread').click();
+    const find = page.getByRole('searchbox', { name: 'Find in thread' });
+    const fullSearch = button('Search full thread');
+    const beforeFind = searches.length;
+    await find.fill('inbox');
+    await page.getByText('No matches loaded').waitFor();
+    assert.equal(searches.length, beforeFind, 'typing in Find stays local');
+    if (name === 'phone') await page.setViewportSize({ width: 320, height: 580 });
+    assert.ok(await page.locator('.find-info').evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await button('Load earlier messages').count(), 0);
+    const anchor = page.locator('#message-newer18');
+    const place = () => anchor.evaluate(el => el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom);
+    await anchor.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
+    await page.waitForFunction(() => document.querySelector('[data-reading-thread]'));
+    const offset = await place();
+    await capture('find-history');
+    if (name === 'desktop') await find.press('Control+Enter');
+    else await fullSearch.tap();
+    await page.getByText('No matches so far').waitFor();
+    assert.equal(await field.inputValue(), 'inbox');
+    assert.equal(page.url(), base + '/search?thread=6');
+    await button('Search older messages').click();
+    await rows.nth(11).waitFor();
+    assert.equal(await rows.locator('mark').count(), 12);
+    assert.equal(await rows.locator('.saved-heading').count(), 0);
+    assert.match(await rows.nth(1).innerText(), /Can you show me the inbox/);
+    assert.ok(await page.locator('.thread-results').evaluate(el => el.scrollWidth <= el.clientWidth));
+    if (name === 'phone') {
+      await capture('narrow-history');
+      await page.setViewportSize({ width, height });
+    }
+    await capture('history');
+    await field.press('ArrowDown');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.locator('#message-earlier11[tabindex="-1"]').waitFor();
+    await button('Show context').waitFor();
+    if (await page.evaluate(() => !!CSS.highlights)) await page.waitForFunction(() => CSS.highlights.get('linked-hit')?.size);
+    await capture('history-arrival');
+    await button('Back').click();
+    await rows.nth(11).waitFor();
+    assert.equal(await field.inputValue(), 'inbox');
+    assert.equal(page.url(), base + '/search?thread=6');
+    await files.click();
+    await page.waitForFunction(() => document.querySelectorAll('.saved-entry').length === 1);
+    assert.equal(await rows.locator('.saved-files bdi').innerText(), 'inbox-tablet.png');
+    await selectSender('You');
+    await page.getByText('No matching messages').waitFor();
+    await button('Clear filters').click();
+    await page.getByText('No matches so far').waitFor();
+    for (const q of ['legacy', 'mixed']) {
+      await search(q);
+      await page.getByRole('alert').waitFor();
+      assert.equal(await rows.count(), 0);
+    }
+    await button('Back').click();
+    await page.locator('#message-m6').waitFor();
+    assert.equal(page.url(), base + '/t/6');
+    assert.equal(await draft.inputValue(), 'Check these on a phone.');
+    await page.waitForFunction(() => !document.querySelector('.thread-refresh'));
+    assert.ok(Math.abs(offset - await place()) < 2, 'Back to the original conversation restores the reading position');
     await page.close();
   }
   assert.deepEqual(errors, []);

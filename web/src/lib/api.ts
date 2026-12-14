@@ -102,8 +102,9 @@ export const api = {
     request<{ message: Message; thread: Thread; created: boolean }>("POST", `${base}/messages/${id}/retry`, { target }),
   setMessageSaved: (id: string, saved: boolean) =>
     request<{ message_id: string; thread_id: string; saved: boolean }>("PUT", `${base}/messages/${encodeURIComponent(id)}/saved`, { saved }),
-  searchMessages: (q: string, filters: MessageFilters, cursor: string | undefined, signal: AbortSignal) =>
-    request<{ messages: MessageHit[]; next_cursor?: string; searched_through?: string }>("POST", `${base}/messages/search`, { q, ...filters, cursor }, { signal }),
+  searchMessages: (q: string, filters: MessageFilters, cursor: string | undefined, signal: AbortSignal, thread?: string) =>
+    request<{ messages: MessageHit[]; next_cursor?: string; searched_through?: string; thread_id?: string }>(
+      "POST", `${base}/messages/search`, { q, ...filters, cursor, thread_id: thread }, { signal }),
   savedMessages: (thread: string | null, query: string, filters: MessageFilters, cursor: string | undefined, signal: AbortSignal, limit = 40) => {
     const params = new URLSearchParams({ limit: String(limit) });
     if (thread) params.set("thread_id", thread);

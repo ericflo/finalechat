@@ -4,6 +4,18 @@
 }
 .open-matches svg { width: 16px; height: 16px; }
 .open-matches:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.find-info .find-history { padding-inline: 8px; min-height: 32px; border-radius: 9px; background: var(--accent-soft); }
+.find-info button:not(.open-matches) + .find-history { margin-left: 2px; }
+.find-info .find-history:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.find-context { flex: 1; min-width: 0; container: find-context / inline-size; white-space: nowrap; }
+.find-context .find-excerpt { display: block; }
+.find-context time { display: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+@container find-context (width < 155px) {
+  .find-context .find-excerpt { display: none; }
+  .find-context time { display: block; text-align: center; }
+}
+@container find-context (width < 111px) { .find-context time span { display: none; } }
+@container find-context (width < 56px) { .find-context time { display: none; } }
 .thread-matches .sheet { display: flex; flex-direction: column; overflow: hidden; max-width: 600px; }
 .thread-matches .sheet-title { font-size: 17px; color: var(--text); border: 0; padding: 0 0 8px 6px; margin: 0; }
 .thread-matches .sheet-title button { margin-left: auto; }

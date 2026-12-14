@@ -97,6 +97,7 @@ function Keyboard() {
     { title: "Thread search", Icon: IconSearch, rows: [
       ["Older match", "Enter"],
       ["Newer match", "Shift", "Enter"],
+      ["Search the full thread", mod, "Enter"],
       ["Close search", "Esc"],
     ] },
     { title: "Files and images", Icon: IconMaximize, rows: [

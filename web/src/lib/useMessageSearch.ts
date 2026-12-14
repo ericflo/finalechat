@@ -5,11 +5,12 @@ import { onBookmarkChange, onMessageRemoved, onThreadRemoved } from "./store";
 import type { MessageFilters, MessageHit } from "./types";
 
 type Results = { messages: MessageHit[]; next?: string; through?: string };
+type SearchOptions = { key?: string; attempt?: number; thread?: string };
 const empty: Results = { messages: [] };
 
 // Only the full search screen restores pages from navigation history.
 // An embedded list owns its results for as long as it stays mounted.
-export function useMessageSearch(term: string, filters: MessageFilters, key?: string, attempt = 0) {
+export function useMessageSearch(term: string, filters: MessageFilters, { key, attempt = 0, thread }: SearchOptions = {}) {
   const [result, setResult] = useState<Results>(empty);
   const [busy, setBusy] = useState(!!term);
   const [error, setError] = useState(false);
@@ -43,8 +44,13 @@ export function useMessageSearch(term: string, filters: MessageFilters, key?: st
       setError(false);
       try {
         do {
-          const response = await api.searchMessages(term, filters, cursor, signal);
+          const response = await api.searchMessages(term, filters, cursor, signal, thread);
           if (signal.aborted) return;
+          // A server from before thread search may ignore the extra field.
+          // Never show or paginate account-wide hits in a single thread.
+          if (thread !== undefined && (response.thread_id !== thread || response.messages.some(m => m.thread_id !== thread))) {
+            throw new Error("Unexpected message search scope");
+          }
           if (cursor && response.next_cursor === cursor) throw new Error("Repeated message search cursor");
           cursor = response.next_cursor;
           pages++;
@@ -72,7 +78,7 @@ export function useMessageSearch(term: string, filters: MessageFilters, key?: st
       offThread();
       offSave();
     };
-  }, [key, term, filters, attempt]);
+  }, [key, term, filters, attempt, thread]);
 
   return { result, busy, error, loadMore: () => load.current() };
 }

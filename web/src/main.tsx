@@ -89,7 +89,7 @@ function SignedIn({ route }: { route: ReturnType<typeof useRoute> }) {
   const draft = match("/new/:resource", path);
   if (draft || path === "/new" || path === "/new/") return <ErrorBoundary key="draft"><DraftSessionScreen resourceId={draft?.resource ?? null} /></ErrorBoundary>;
   if (path === "/board") return <Board />;
-  if (path === "/search") return <MessageSearchScreen key={historyEntryKey()} />;
+  if (path === "/search") return <MessageSearchScreen key={historyEntryKey()} thread={route.search.get("thread") || null} />;
   if (path === "/saved") return <SavedScreen key={historyEntryKey()} thread={route.search.get("thread")} />;
   const thread = match("/t/:id", path);
   if (thread) {

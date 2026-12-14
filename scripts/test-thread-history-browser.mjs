@@ -211,6 +211,10 @@ try {
   await search.fill('keyboard');
   await expectHit('m0350');
   assert.equal(await page.locator('.find-info [role=status]').innerText(), '1 of 3');
+  const context = page.locator('.find-context');
+  if (name === 'phone') await context.locator('time').waitFor();
+  else await context.locator('mark').waitFor();
+  assert.ok(await context.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await current.locator('.report-body').waitFor();
   await page.waitForFunction(() => document.querySelector('[data-find-match]').getBoundingClientRect().top > document.querySelector('.topbar').getBoundingClientRect().bottom);
   const shot = path.join(shots, `${name}-find.png`);
@@ -311,7 +315,7 @@ try {
   await matchDialog.getByRole('button', { name: 'Close matches' }).click();
   await search.fill('earlier page');
   await page.getByText('No matches loaded').waitFor();
-  await page.getByRole('button', { name: 'Search earlier' }).click();
+  await page.getByRole('button', { name: 'Load earlier', exact: true }).click();
   await expectHit('m0212');
   assert.equal(await page.locator('#message-m0157').count(), 1);
   assert.equal(await page.locator('#message-m0156').count(), 0, 'one page per request');
