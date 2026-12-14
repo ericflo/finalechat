@@ -69,6 +69,8 @@ try {
     }));
     messages[35].meta = { kind: 'relay_report', agent: 'codex', mid_turn: true };
     messages[35].body = 'At **820 pixels** the list shows 19 sessions. I moved the latest update next to the [title](/settings).';
+    messages[39].meta = { kind: 'relay_report', agent: 'codex', duration_ms: 128000, tools: 5 };
+    messages[39].body = '**Dark mode is ready.**\n\nThe colors follow your system settings.\n\n- Choose a different accent in Appearance.\n- Try the new night theme.';
     let questions = [];
     const requests = [];
     await page.route('**/*', route => {
@@ -180,6 +182,59 @@ try {
       assert.equal(await page.locator('#quoted-text').innerText(), await prose.innerText());
       await page.getByRole('button', { name: 'Remove quote' }).click();
       await field.blur();
+
+      // A folded report has no .body yet. It quotes the same first line
+      // as Reply, preserving the tap target for expanding the full text.
+      const folded = page.locator('#message-m39');
+      const toggle = folded.locator('.report-toggle');
+      const line = toggle.locator('.report-line');
+      await toggle.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      const bounds = await line.boundingBox();
+      const from = Math.round(bounds.x + 38), top = Math.round(bounds.y + 9);
+      await drag(92, from, top, line);
+      const cue = page.locator('.swipe-reply.ready');
+      await cue.waitFor();
+      await cue.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      assert.ok(await preview.isHidden());
+      const moved = await line.boundingBox();
+      const icon = await cue.boundingBox();
+      assert.ok(moved.x >= icon.x + icon.width && moved.x + moved.width <= width, 'cue clears the report and text stays visible');
+      assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1));
+      assert.equal(await folded.locator('.message-actions').evaluate(el => getComputedStyle(el).opacity), '0');
+      await capture('folded-reply');
+      await send('pointerup', from+92, top, line);
+      assert.equal(await page.locator('#quoted-text').innerText(), 'Dark mode is ready.');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      await toggle.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      await capture('folded-quote');
+      await page.getByRole('button', { name: 'Remove quote' }).click();
+      await field.blur();
+      await toggle.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      await toggle.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      const again = Math.round((await line.boundingBox()).y + 9);
+      await drag(88, from, again, line);
+      await cue.waitFor();
+      await send('pointermove', from+3, again, line);
+      await send('pointerup', from+3, again, line);
+      if (!cdp) await line.dispatchEvent('click', { detail: 1 });
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'reversing does not expand');
+      assert.equal(await page.locator('#quoted-text').count(), 0);
+      await line.tap();
+      await folded.locator('.report-body').waitFor();
+      await toggle.press('Enter');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      if (cdp) {
+        await toggle.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        const startY = Math.round((await line.boundingBox()).y + 8);
+        const before = await page.evaluate(() => scrollY);
+        await send('pointerdown', from, startY);
+        for (const dy of [12, 25, 44, 60]) await send('pointermove', from+2, startY+dy);
+        await page.waitForTimeout(120);
+        await send('pointerup', from+2, startY+60);
+        await page.waitForFunction(y => scrollY < y - 10, before);
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        assert.equal(await page.locator('#quoted-text').count(), 0);
+      }
     }
     await row.evaluate(el => el.scrollIntoView({block:'center'}));
     const reading = await page.evaluate(() => scrollY);

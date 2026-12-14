@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readReplies, storeReply } from "../src/lib/replyStorage.ts";
 import { linkedQuote, replySummary, retryState } from '../src/lib/reply.ts';
+import { quoteLine } from '../src/lib/messageQuote.ts';
+
+describe('reply excerpts', () => {
+  it('keeps a folded report quote short without splitting surrogate pairs', () => {
+    assert.equal(quoteLine('  Ready.\n   All tests pass.  '), 'Ready. All tests pass.');
+    assert.equal(quoteLine('🌱'.repeat(120)), '🌱'.repeat(120));
+    assert.equal(quoteLine('🌱'.repeat(121)), '🌱'.repeat(119) + '…');
+    assert.equal(quoteLine('a'.repeat(118) + ' ' + 'b'.repeat(100000)), 'a'.repeat(118) + '…');
+  });
+});
 
 describe('failed message recovery', () => {
   const routing = { route: 'agent', delivery: 'after_turn' };

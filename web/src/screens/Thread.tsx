@@ -29,6 +29,7 @@ import { renderMarkdown, renderText } from "../lib/markdown";
 import { isBriefReport, reportMidTurn, reportPart, reportPreview, reportText } from "../lib/reports";
 import { capturePlace, readingPosition, restorePlace } from "../lib/threadPlace";
 import { focusVisibleMessage, moveMessageAction } from "../lib/messageNavigation";
+import { quoteLine } from "../lib/messageQuote";
 import { goBack, historyEntryKey, match as matchPath, navigate } from "../lib/router";
 import { AlreadyPostedError, confirmReply, deleteThread, editReply, emptyReply, getState, loadOlderMessages, loadThread, markRead, refreshThread, retryRelayMessage, saveReplyText, sendMessage, setCurrentThread, toast, useStore, type ThreadLoad } from "../lib/store";
 import { compareTimestamps, dayLabel, sameDay } from "../lib/time";
@@ -970,7 +971,8 @@ function RelayReportBubble({ m, transcriptAgent, grouped, showMeta, inspectThrea
             <div className="report-line md body" dangerouslySetInnerHTML={{ __html: html }} />
           </div>
         ) : (
-          <button ref={toggle} type="button" className="report-content report-toggle" aria-expanded={open} onClick={() => change(!open)}>
+          <button ref={toggle} type="button" className="report-content report-toggle" aria-expanded={open}
+            data-quote={open ? undefined : quoteLine(lead)} onClick={() => change(!open)}>
             {header}
             {!open && preview && <span dir="auto" className="report-line">{preview}</span>}
           </button>

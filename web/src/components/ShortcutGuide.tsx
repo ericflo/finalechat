@@ -151,7 +151,7 @@ function Gestures() {
     <section className="practice" ref={list}>
       <div className="practice-copy">
         <h3>Swipe right to reply</h3>
-        <p>Start on the message text. Try it here without sending.</p>
+        <p>Start on message text or a folded report. Try it here without sending.</p>
       </div>
       <div className="msg agent">
         <div className="bubble"><div className="body">{sample}</div></div>

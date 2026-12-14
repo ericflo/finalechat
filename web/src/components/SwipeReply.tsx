@@ -16,21 +16,43 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
     if (!root || !icon) return;
 
     let cancel: (() => void) | undefined;
+    // A touch can still produce a click when a drag ends near its origin.
+    // Keep a reversed pull from opening the report. A new tap or a
+    // keyboard activation must still work immediately.
+    let dragged: HTMLElement | null = null;
+    const click = (event: MouseEvent) => {
+      if (event.detail && event.target instanceof Node && dragged?.contains(event.target)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      dragged = null;
+    };
     const start = (down: PointerEvent) => {
+      dragged = null;
       if (down.pointerType !== "touch" || !down.isPrimary || down.clientX < 24 || down.clientX > innerWidth - 24) return;
       const target = dragOrigin(down);
-      if (!target?.closest(".msg.agent .body") ||
-          target.closest("a, button, img, input, pre, table, .code-block, .table-block") || window.getSelection()?.toString()) return;
-      const bubble = target.closest<HTMLElement>(".bubble, .report-card");
+      if (!target || window.getSelection()?.toString()) return;
+      const toggle = target.closest<HTMLElement>(".report-toggle[data-quote]");
+      if (!toggle && (!target.closest(".msg.agent .body") ||
+          target.closest("a, button, img, input, pre, table, .code-block, .table-block"))) return;
+      // Move a compact report's text into the space normally used by its
+      // time and actions. Expanded reports can span both columns.
+      const bubble = target.closest<HTMLElement>(".bubble, .report-content, .report-card");
       const reply = bubble?.closest(".msg")?.querySelector<HTMLButtonElement>("button[data-reply]");
       if (!bubble || !reply) return;
 
       let dragging = false;
       let room = 0;
       let buzzed = false;
+      // After a quick reversal Chromium can treat the next tap as a
+      // request to stop a fling. Claim only a confirmed horizontal drag.
+      const claim = (event: TouchEvent) => {
+        if (event.cancelable && event.touches.length === 1) event.preventDefault();
+      };
       const reset = () => {
         stop();
         cancel = undefined;
+        toggle?.removeEventListener("touchmove", claim);
         bubble.classList.remove("reply-dragging");
         bubble.style.removeProperty("--reply-offset");
         icon.classList.remove("dragging", "ready");
@@ -43,8 +65,12 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
           if (Math.max(Math.abs(dx), dy) < 10) return;
           if (dx < dy * 1.5 || event.timeStamp - down.timeStamp > 400 || window.getSelection()?.toString()) return reset();
           dragging = true;
+          dragged = toggle;
+          toggle?.addEventListener("touchmove", claim, { passive: false });
           const rect = bubble.getBoundingClientRect();
-          room = Math.max(0, innerWidth - rect.right - 4);
+          const card = bubble.closest(".report-card");
+          const right = card && card !== bubble ? Math.min(innerWidth, card.getBoundingClientRect().right) : innerWidth;
+          room = Math.max(0, right - rect.right - 4);
           bubble.classList.add("reply-dragging");
           icon.style.left = Math.max(4, rect.left - Math.max(0, 40 - room)) + "px";
           icon.style.top = Math.max(rect.top + 18, Math.min(down.clientY, rect.bottom - 18)) + "px";
@@ -71,7 +97,7 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
           // A swipe bypasses the menu. The practice area has a direct
           // reply button and manages its own sample quote.
           if (onReply) {
-            const quote = messageQuote(reply, "");
+            const quote = messageQuote(reply, toggle?.dataset.quote ?? "");
             if (quote && reply.dataset.reply) onReply(quote, reply.dataset.reply);
           } else reply.click();
         }
@@ -79,9 +105,11 @@ export function SwipeReply({ list, onReply }: { list: RefObject<HTMLDivElement |
       const stop = listenForDrag(down, move, end, reset);
     };
     root.addEventListener("pointerdown", start, { passive: true });
+    root.addEventListener("click", click, true);
     return () => {
       cancel?.();
       root.removeEventListener("pointerdown", start);
+      root.removeEventListener("click", click, true);
     };
   }, [list, onReply]);
 

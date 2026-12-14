@@ -1,5 +1,6 @@
 /* Leave horizontal overflow to the code and table readers. */
-.msg.agent .body:not(:has(pre, table)), .msg.agent .body p { touch-action: pan-y pinch-zoom; }
+.msg.agent .body:not(:has(pre, table)), .msg.agent .body p,
+.report-toggle[data-quote] { touch-action: pan-y pinch-zoom; }
 .swipe-reply {
   position: fixed; z-index: 1; pointer-events: none; display: grid; place-items: center;
   width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; opacity: 0;
@@ -8,15 +9,20 @@
 .swipe-reply svg { width: 20px; height: 20px; }
 .swipe-reply.dragging { opacity: var(--progress); }
 .swipe-reply.ready { background: var(--accent); color: var(--accent-text); }
-.msg.agent > .reply-dragging { translate: var(--reply-offset); }
+.msg.agent .reply-dragging { translate: var(--reply-offset); }
 /* Inline actions share the space a message moves into. Hide them
    immediately, then bring them back as the bubble settles. */
-.msg.inline-tools .reply-dragging ~ .message-footer { opacity: 0; pointer-events: none; }
+.msg.inline-tools .reply-dragging ~ .message-footer,
+.report-content.reply-dragging ~ .message-footer .message-actions { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .swipe-reply, .msg.agent > :is(.bubble, .report-card) { transition-property: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .msg.inline-tools .bubble:not(.reply-dragging) ~ .message-footer { transition: opacity .08s .12s; }
-  .swipe-reply { scale: var(--progress, 0); transition: opacity .12s; }
-  .msg.agent > :is(.bubble, .report-card):not(.reply-dragging) { transition: translate .18s cubic-bezier(.18,.86,.32,1.14); }
+  .msg.inline-tools .bubble:not(.reply-dragging) ~ .message-footer,
+  .report-content:not(.reply-dragging) ~ .message-footer .message-actions { transition: opacity .08s .12s; }
+  .swipe-reply {
+    scale: var(--progress, 0); translate: calc((var(--progress, 0) - 1) * 14px);
+    transition: opacity .12s;
+  }
+  .msg.agent :is(.bubble, .report-card, .report-content):not(.reply-dragging) { transition: translate .18s cubic-bezier(.18,.86,.32,1.14); }
 }
