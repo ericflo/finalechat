@@ -42,7 +42,7 @@ import { ThreadSettingsPanel } from "../components/ThreadSettings";
 import { SessionMark, StopSessionSheet } from "../components/Session";
 import { ThreadArtifacts } from "./Artifacts";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
-import { relayBlocked, replySource } from "../lib/inbox";
+import { relayBlocked, replySource, sessionProject } from "../lib/inbox";
 import { useWideLayout } from "../lib/useWideLayout";
 import { useChatLayout } from "../lib/appearance";
 import "./transcript.css";
@@ -594,6 +594,12 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   const title = thread?.title || thread?.agent || "Thread";
   const agent = thread?.title && thread.agent;
   const who = agent || thread?.external_id;
+  const project = thread && sessionProject(thread);
+  const projectLabel = project && (
+    <span className="thread-project" title={project.path}>
+      <IconFolder role="img" aria-label="Project" /><bdi>{project.name}</bdi>
+    </span>
+  );
   const archived = focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id);
   const canLoadRecent = hasOlder && !moreUnread && !finding;
   // Keep pending questions in reach. Otherwise the agent controls can
@@ -626,9 +632,10 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
             <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
               <span dir="auto" className="thread-heading-name">{title}</span>
               <IconChevron aria-hidden />
-              {(who || session || thread.starred || thread.muted) && (
+              {(who || project || session || thread.starred || thread.muted) && (
                 <small className="thread-byline">
                   {who && <bdi className={agent ? undefined : "thread-external"}>{who}</bdi>}
+                  {!compact && projectLabel}
                   {thread.starred && <ThreadStar />}
                   {thread.muted && <IconBellOff aria-label="Muted" />}
                   {session && <SessionMark relay={null} stopping={stopping} />}
@@ -638,7 +645,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
           ) : title
         }
         backTo={backTo}
-        subtitle={compact && <span className="short-controls">{controls}</span>}
+        subtitle={compact && <span className="short-controls">{controls}{projectLabel}</span>}
         navigation={showList}
         switcher={{ current: id, open: () => setSwitching("pointer") }}
         right={
@@ -655,7 +662,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         below={finding ? (
           <ThreadSearch thread={id} items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
         ) : thread && !compact ? (
-          <ThreadOverview thread={thread} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
+          <ThreadOverview thread={thread} projectPath={project?.path} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
             mobileFiles={mobileGallery && hasArtifacts && filesLink}
             lead={pending?.length || relay ? (
               <>

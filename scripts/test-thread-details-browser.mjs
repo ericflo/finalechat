@@ -47,6 +47,7 @@ try {
       };
     });
     let fail = false;
+    let hasOlder = true;
     let thread = { ...original, muted: true, starred: true };
     const writes = [];
     let release;
@@ -82,7 +83,7 @@ try {
       }
       assert.equal(req.method(), 'GET');
       if (p === '/threads/thread') return json({ thread });
-      if (p === '/threads/thread/messages') return json({ messages, has_more: true });
+      if (p === '/threads/thread/messages') return json({ messages, has_more: hasOlder });
       return json({ questions: [], sessions: [], connectors: [], resources: [], artifacts: [] });
     });
     const capture = async state => {
@@ -95,6 +96,8 @@ try {
     await page.getByRole('button', { name: 'Session explorer' }).waitFor();
     const header = page.locator('.topbar-inner');
     await header.locator('.session-mark').waitFor();
+    assert.equal(await header.locator('.thread-project').innerText(), 'design');
+    assert.ok((await page.locator('.meta-chip').allTextContents()).some(pair => pair.includes('web')));
     await capture('header');
     const files = page.locator('.topbar').getByRole('button', { name: 'Files and images' });
     const crowded = async () => {
@@ -137,6 +140,8 @@ try {
     const copySession = 'Copy eagent session ID';
     await detail(copySession).click();
     assert.equal(await page.evaluate(() => window.copied), '1794096000123');
+    await detail('Copy project folder').click();
+    assert.equal(await page.evaluate(() => window.copied), original.meta.project);
     await detail('Copy working folder').click();
     assert.equal(await page.evaluate(() => window.copied), original.meta.cwd);
     await detail('Copy thread link').click();
@@ -227,6 +232,28 @@ try {
     assert.equal(await rename.count(), 0);
     await page.locator('.meta-chip').first().click();
     await detail('Close thread details').click();
+    // With only the project to show, let the messages take the extra
+    // height unless Files still shares that row with Session explorer.
+    await update({ title: 'Check CI', description: '', summary: '', meta: { project: '/src/finalechat' } });
+    await header.getByText('finalechat', { exact: true }).waitFor();
+    await crowded();
+    if (name === 'phone') {
+      for (const w of [320, 375, width]) {
+        await page.setViewportSize({ width: w, height });
+        await crowded();
+        assert.ok((await header.locator('.thread-heading-name').boundingBox()).width >= 60);
+        assert.equal(await header.getByRole('button', { name: 'Files and images' }).isVisible(), w >= 375);
+        assert.ok(await header.locator('.thread-project bdi').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await capture('project-gallery-' + w);
+      }
+    }
+    hasOlder = false;
+    await page.reload();
+    await page.locator('#message-m0').waitFor();
+    await header.getByText('finalechat', { exact: true }).waitFor();
+    await page.locator('.thread-overview').waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('.topbar').evaluate(el => el.offsetHeight <= 58));
+    await capture('project');
     if (name === 'phone') {
       await page.setViewportSize({ width: 320, height: 568 });
       await update({ title: 'long'.repeat(73), description: 'Report '.repeat(200),

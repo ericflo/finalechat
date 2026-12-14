@@ -1,17 +1,31 @@
 .thread-page .topbar-title { container-type: inline-size; }
 .thread-heading {
-  display: grid; grid-template-columns: minmax(0, auto) 14px; align-items: center; align-content: center;
+  display: grid; grid-template-columns: minmax(0, max-content) 14px minmax(0, 1fr); align-items: center; align-content: center;
   gap: 1px 3px; max-width: 100%; min-height: 44px; text-align: left;
   font: inherit; letter-spacing: inherit; border-radius: 5px;
 }
 .thread-heading:hover { color: var(--accent-strong); }
-.thread-heading-name, .thread-byline bdi, .meta-chip bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thread-heading-name, .thread-byline bdi, .thread-project bdi, .meta-chip bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .thread-heading > svg { width: 14px; height: 14px; color: var(--text-3); }
 .thread-byline {
   grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; min-width: 0;
   font-size: 12.5px; line-height: 16px; font-weight: 400; color: var(--text-2); letter-spacing: normal;
 }
 .thread-external { font-family: var(--mono); }
+.thread-project { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 550; }
+.thread-project svg { width: 13px; height: 13px; color: var(--text-3); flex: none; }
+.thread-byline:has(.thread-project) > bdi { flex: none; max-width: 34%; }
+.thread-byline:has(.thread-project) .session-mark:not(.stopping, .last-seen) { flex: none; }
+@container (max-width: 205px) {
+  .thread-byline:has(.thread-project) .session-mark:not(.stopping, .last-seen) { width: 6px; }
+}
+@container (max-width: 150px) {
+  .thread-byline:has(.thread-project) > bdi { display: none; }
+}
+@container (max-width: 120px) {
+  .thread-byline:has(.thread-project) { gap: 3px; }
+  .thread-byline:has(> svg) .thread-project svg { display: none; }
+}
 .thread-byline > svg { flex: none; width: 13px; height: 13px; }
 .thread-byline .session-mark { min-width: 0; overflow: hidden; }
 @container (max-width: 365px) {
@@ -125,6 +139,10 @@
 .topbar-title:has(.short-controls) .thread-heading-name { display: block; white-space: nowrap; }
 .topbar-title:has(.short-controls) .thread-byline { display: none; }
 .short-controls { display: flex; gap: 2px; padding-bottom: 2px; }
+.short-controls .thread-project { align-self: center; margin-left: 6px; max-width: 38%; }
+@container (width < 280px) {
+  .short-controls .thread-project { display: none; }
+}
 .short-controls :focus-visible { outline-offset: -2px; }
 .short-controls .relay-badge { flex-shrink: 1; min-width: 0; padding: 1px 4px; font-size: 12px; gap: 3px; }
 .short-controls .relay-badge.working { color: var(--accent-strong); }

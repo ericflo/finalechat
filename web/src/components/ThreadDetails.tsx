@@ -44,18 +44,22 @@ function sessionFields({ meta }: Thread) {
 
 type Props = { thread: Thread; onRename: () => void };
 
-export function ThreadOverview({ thread, lead, mobileFiles, onRename, onDetails }: Props & {
-  lead?: ReactNode; mobileFiles?: ReactNode; onDetails: () => void;
+export function ThreadOverview({ thread, projectPath, lead, mobileFiles, onRename, onDetails }: Props & {
+  projectPath?: string; lead?: ReactNode; mobileFiles?: ReactNode; onDetails: () => void;
 }) {
   const summary = thread.description || thread.summary;
-  // Each pair opens the same details. Share one full-height tap target
-  // rather than making each line of metadata a tiny separate button.
-  const items = sessionFields(thread).filter(c => c.key !== "project" || !thread.meta.cwd);
+  // The byline already names the starting folder. Keep a different working
+  // directory here. On phones the last folder can share a row with Files.
+  const fields = sessionFields(thread).filter(c => c.key !== "project" || !thread.meta.cwd);
+  const other = fields.filter(c => (c.key !== "project" && c.key !== "cwd") || c.value !== projectPath);
+  const galleryOnly = !!mobileFiles && !summary && !lead && !other.length;
+  const items = galleryOnly ? fields : other;
+  // Each pair opens the same details. Share one full-height tap target.
   const chips = [];
   for (let i = 0; i < items.length; i += 2) chips.push(items.slice(i, i + 2));
   if (!summary && !chips.length && !lead) return null;
   return (
-    <div className="thread-overview">
+    <div className="thread-overview" data-gallery-only={galleryOnly || undefined}>
       <div className="meta-strip">
         {lead}
         {summary && (

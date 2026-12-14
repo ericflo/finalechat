@@ -7,6 +7,12 @@
   }
   .thread-overview > .thread-files-link svg { width: 19px; height: 19px; }
 }
+/* A project-only header needs no separate strip when all five actions
+   fit beside the title. Keep the gallery at the edge on smaller phones. */
+@media (min-width: 375px) {
+  .thread-overview[data-gallery-only] { display: none; }
+  .topbar:has(.thread-overview[data-gallery-only]) .topbar-inner .thread-files-link { display: inline-flex; }
+}
 html:has(.thread-files[open]) { overflow: hidden; }
 .thread-files {
   background: var(--bg); color: var(--text); width: min(960px, 94vw); height: min(860px, 90dvh);
