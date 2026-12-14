@@ -1762,6 +1762,22 @@ func TestDeleteMessage(t *testing.T) {
 	if !sawTombstone {
 		t.Fatalf("catch-up page should include the tombstone: %v", catchup)
 	}
+	// While reading older history the very same anchor should lead straight
+	// to the next live message, even with a page size of one.
+	history := "/api/v1/threads/" + thread + "/messages?tombstones=false&limit=1&after="
+	for _, anchor := range []string{str(first, "id"), str(leaked, "id")} {
+		batch := b.must(200, "GET", history+anchor, nil)
+		items := batch["messages"].([]any)
+		if len(items) != 1 || str(items[0].(map[string]any), "body") != "after the delete" || batch["has_more"] != true {
+			t.Fatalf("unexpected history from %q: %v", anchor, batch)
+		}
+		batch = b.must(200, "GET", history+str(items[0].(map[string]any), "id"), nil)
+		items = batch["messages"].([]any)
+		if len(items) != 1 || str(items[0].(map[string]any), "body") != "user reply after the delete" || batch["has_more"] != false {
+			t.Fatalf("unexpected end of history: %v", batch)
+		}
+	}
+	b.must(422, "GET", "/api/v1/threads/"+thread+"/messages?tombstones=unknown", nil)
 	for _, m := range a.must(http.StatusOK, "GET", "/api/v1/threads/"+thread+"/messages", nil)["messages"].([]any) {
 		if m.(map[string]any)["deleted"] == true {
 			t.Fatalf("a normal page must not show tombstones: %v", m)

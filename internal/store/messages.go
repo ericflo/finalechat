@@ -377,6 +377,9 @@ type MessagePage struct {
 	Limit int
 	// Sender, when set, filters by sender.
 	Sender string
+	// OmitTombstones lets a reader page forward through visible history
+	// without receiving deletions meant for clients syncing a local copy.
+	OmitTombstones bool
 }
 
 // ListMessages returns messages in ascending order. Without a cursor it
@@ -405,7 +408,8 @@ func (s *Store) ListMessages(ctx context.Context, userID, threadID uuid.UUID, p 
 	// A catch-up page (after=<id>, no sender filter) includes tombstones so
 	// a client that held the message learns it is gone; everything else
 	// shows live messages only.
-	if p.After == nil || anchorUnknown || p.Sender != "" {
+	catchUp := p.After != nil && !anchorUnknown && p.Sender == "" && !p.OmitTombstones
+	if !catchUp {
 		where += " AND m.deleted_at IS NULL"
 	}
 	order := "ORDER BY m.created_at DESC, m.id DESC"
@@ -413,10 +417,13 @@ func (s *Store) ListMessages(ctx context.Context, userID, threadID uuid.UUID, p 
 	if p.After != nil {
 		if !anchorUnknown {
 			args = append(args, anchorAt, *p.After)
-			// Besides what came after the anchor, the page carries the
-			// tombstone of any older message deleted since the anchor existed,
-			// which is exactly the set a client that holds the anchor may hold.
-			where += " AND ((m.created_at, m.id) > ($4::timestamptz, $5::uuid) OR (m.deleted_at IS NOT NULL AND m.deleted_at > $4::timestamptz))"
+			where += " AND ((m.created_at, m.id) > ($4::timestamptz, $5::uuid)"
+			if catchUp {
+				// Also carry older messages deleted since the anchor existed
+				// so a client that holds the anchor can prune its local copy.
+				where += " OR (m.deleted_at IS NOT NULL AND m.deleted_at > $4::timestamptz)"
+			}
+			where += ")"
 		}
 		order = "ORDER BY m.created_at ASC, m.id ASC"
 		reverse = false

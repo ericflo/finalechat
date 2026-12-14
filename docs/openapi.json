@@ -2000,7 +2000,16 @@
               "format": "uuid",
               "description": "UUID."
             },
-            "description": "Return messages newer than this id (ascending). Required with wait."
+            "description": "Return messages newer than this id (ascending). Unfiltered catch-up pages can include tombstones."
+          },
+          {
+            "name": "tombstones",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "description": "Set to false when browsing history with after to omit deletions before applying the page limit. Only unfiltered after requests can return tombstones."
           },
           {
             "name": "before",

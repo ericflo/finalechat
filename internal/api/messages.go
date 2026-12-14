@@ -376,6 +376,14 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	page := store.MessagePage{Sender: q.Get("sender")}
+	switch q.Get("tombstones") {
+	case "false", "0":
+		page.OmitTombstones = true
+	case "", "true", "1":
+	default:
+		writeError(w, errValidation("tombstones must be true or false."))
+		return
+	}
 	if page.Sender != "" && page.Sender != store.SenderAgent && page.Sender != store.SenderUser && page.Sender != store.SenderSystem {
 		writeError(w, errValidation("sender must be \"agent\", \"user\" or \"system\"."))
 		return

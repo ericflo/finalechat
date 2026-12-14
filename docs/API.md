@@ -287,7 +287,8 @@ tombstone: it keeps its `id` and position, `body` is empty, `deleted` is
 `true` and `deleted_at` says when; tombstones appear only on catch-up pages
 (`after=<id>` without a `sender` filter), for the anchor itself, anything
 after it, and any older message deleted since the anchor existed, so a
-client that holds the anchor can prune everything it may hold.
+client that holds the anchor can prune everything it may hold. When paging
+forward to read history, pass `tombstones=false` to skip deletions entirely.
 
 ### Attachment
 
@@ -825,6 +826,7 @@ thread, or is already attached is a `422`.
 | Parameter | Meaning |
 | --- | --- |
 | `after` | Message id; return newer messages, ascending (with tombstones, see above). An id the thread does not hold pages from the start and sets `anchor_unknown` |
+| `tombstones` | Set to `false` to omit deleted messages before applying the page limit on an unfiltered `after` request. Leave enabled when syncing a local copy. |
 | `after_time` | RFC 3339 instant; return messages created after it, ascending. For waits without a message to anchor on; take it from a previous response's `waited_from` |
 | `before` | Message id; return older messages, ascending |
 | `limit` | 1 to 500, default 100 |
