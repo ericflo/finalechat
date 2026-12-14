@@ -43,6 +43,10 @@
   font-variant-numeric: tabular-nums; text-align: center;
 }
 .reader-pager > span { min-width: 5ch; }
+.reader-pager [data-arrival] {
+  background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-weight: 650;
+}
+.reader-pager [data-arrival]:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .result-split .reader-pager { flex: none; margin-left: -6px; }
 .result-split .reader-pager::after { content: ""; height: 28px; border-right: 1px solid var(--border); }
 .result-split .result-reader-title { margin-left: 12px; }

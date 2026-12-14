@@ -79,10 +79,10 @@ type ReaderProps = {
   index: number;
   select: (id: string) => void;
   close: () => void;
-} & ({ source: "preview"; cached: Message; term?: never } |
-  { source: "search" | "saved"; cached?: never; term: string });
+} & ({ source: "preview"; cached: Message; newer?: { message: MessageExcerpt; jump: boolean }; term?: never } |
+  { source: "search" | "saved"; cached?: never; newer?: never; term: string });
 
-export function MessageReader({ messages, split, index, select, close, source, cached, term = "" }: ReaderProps) {
+export function MessageReader({ messages, split, index, select, close, source, cached, newer, term = "" }: ReaderProps) {
   const current = messages[index];
   const pagerRef = useRef<HTMLDivElement>(null);
   const [occurrence, setOccurrence] = useState(0);
@@ -92,8 +92,10 @@ export function MessageReader({ messages, split, index, select, close, source, c
   const when = fullDateTime(current.created_at);
   const from = current.sender === "user" ? replySource(current.origin) : current.sender === "system" ? "System" : current.agent || "Agent";
   const path = messagePath(current.thread_id, current.id) + (source === "preview" ? "" : "&from=" + source);
+  const arrival = index === messages.length - 1 ? newer : undefined;
+  const neighbor = (by: number) => messages[index + by] ?? (by === 1 ? arrival?.message : undefined);
   const move = (by: number) => {
-    const next = messages[index + by];
+    const next = neighbor(by);
     if (next) select(next.id);
   };
   const keys = (e: KeyboardEvent) => {
@@ -105,7 +107,7 @@ export function MessageReader({ messages, split, index, select, close, source, c
       const by = e.key === "ArrowLeft" ? -1 : 1;
       // The message (including Copy and Save) unmounts when paging.
       // Keep subsequent arrows in this reader on a persistent control.
-      if (messages[index + by] && target.closest(".reader-slot")) {
+      if (neighbor(by) && target.closest(".reader-slot")) {
         const buttons = pagerRef.current?.querySelectorAll("button");
         buttons?.[by < 0 ? 0 : 1]?.focus({ preventScroll: true });
       }
@@ -119,15 +121,17 @@ export function MessageReader({ messages, split, index, select, close, source, c
         <IconBack aria-hidden />
       </button>
       <span role="status">{index + 1} / {messages.length}</span>
-      <button type="button" className="icon-btn" aria-label="Next result" aria-disabled={index === messages.length - 1} onClick={() => move(1)}>
-        <IconChevron aria-hidden />
+      <button type="button" className="icon-btn" data-arrival={arrival ? "" : undefined}
+        aria-label={arrival ? (arrival.jump ? "Jump to latest message" : "Read first new message") : "Next result"}
+        aria-disabled={!neighbor(1)} onClick={() => move(1)}>
+        {arrival ? (arrival.jump ? "Latest" : "New") : <IconChevron aria-hidden />}
       </button>
     </div>
   );
   const panel = (
     <section className="result-reader" aria-label="Message reader" onKeyDown={keys}>
       <header>
-        {split && (source !== "preview" || messages.length > 1) && pager}
+        {split && (source !== "preview" || messages.length > 1 || newer) && pager}
         <div className="result-reader-title" aria-live="polite" aria-atomic="true">
           <h2 title={heading}>{split ? (
             <Link href={path} passage={term} occurrence={occurrence} aria-label="Show in thread" title="Show in thread">
@@ -140,7 +144,7 @@ export function MessageReader({ messages, split, index, select, close, source, c
         </div>
         <button type="button" className="icon-btn" aria-label="Close reader" onClick={close}><IconClose aria-hidden /></button>
       </header>
-      {!split && <ReaderSwipe previous={messages[index - 1]} next={messages[index + 1]} select={select} />}
+      {!split && <ReaderSwipe previous={messages[index - 1]} next={arrival?.jump ? undefined : neighbor(1)} select={select} />}
       <ReaderBody key={current.id} hit={current} cached={cached} term={term} occurrence={occurrence}
         onOccurrence={setOccurrence} beside={split && source === "preview"} />
       {!split && <footer>

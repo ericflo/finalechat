@@ -615,6 +615,17 @@ try {
       }
       await sendPin('message.created', { thread: latest, message: update });
       await pinnedReader.getByText('The tablet and phone checks passed.').waitFor();
+      const advance = pinnedReader.getByRole('button', { name: 'Next result' });
+      for (let i = 0; i < 4; i++) await advance.click();
+      const arrival = pinnedReader.getByRole('button', { name: 'Read first new message' });
+      await arrival.waitFor();
+      await capture('preview-new');
+      await arrival.press('ArrowRight');
+      await pinnedReader.getByText(update.body).waitFor();
+      assert.equal(await advance.getAttribute('aria-disabled'), 'true');
+      await page.keyboard.press('ArrowLeft');
+      await pinnedReader.getByText(subject.preview).waitFor();
+      await pinnedReader.getByText('4 / 5').waitFor();
       await page.keyboard.press('Escape');
       await pinnedReader.waitFor({ state: 'detached' });
       if (name === 'desktop') {

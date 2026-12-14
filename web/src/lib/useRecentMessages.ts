@@ -5,11 +5,23 @@ import { compareTimestamps } from "./time";
 import type { Message } from "./types";
 
 const limit = 5;
+function compare(a: Message, b: Message) {
+  return compareTimestamps(a.created_at, b.created_at) || a.id.localeCompare(b.id);
+}
+
+// Never silently skip a gap. If a burst pushed the whole open window out
+// of the preview, offer an explicit jump to the newest message instead.
+export function previewArrival(snapshot: Message[], live: Message[]) {
+  const end = snapshot.at(-1);
+  const newest = live.at(-1);
+  if (!end || !newest || end.id === newest.id || compare(end, newest) >= 0) return;
+  const from = live.findIndex(m => m.id === end.id);
+  return { message: from < 0 ? newest : live[from + 1]!, jump: from < 0 };
+}
+
 function latest(messages: Message[]) {
   const unique = new Map(messages.map(m => [m.id, m]));
-  return Array.from(unique.values())
-    .sort((a, b) => compareTimestamps(a.created_at, b.created_at) || a.id.localeCompare(b.id))
-    .slice(-limit);
+  return Array.from(unique.values()).sort(compare).slice(-limit);
 }
 
 // Both the live tail and a reader's snapshot can outlive a bookmark

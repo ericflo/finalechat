@@ -7,7 +7,7 @@ import { messageExcerpt } from "../lib/messageExcerpt";
 import { onMessageRemoved, useStore } from "../lib/store";
 import { compactTime, sameDay, shortTime, serverNow } from "../lib/time";
 import { useLiveActivity } from "../lib/activity";
-import { usePreviewRows, useRecentMessages } from "../lib/useRecentMessages";
+import { previewArrival, usePreviewRows, useRecentMessages } from "../lib/useRecentMessages";
 import type { Attachment, Message, Thread } from "../lib/types";
 import { ImageViewer } from "./Attachments";
 import { ImagePeek, peekStep } from "./FilePeek";
@@ -265,7 +265,7 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
   thread: Thread; delay?: number; pinnedRevision?: number; onOpen?: OpenImage; target?: Target;
   reader?: HTMLElement | null;
 }) {
-  const [reading, read] = useState<{ messages: Message[]; start: string; id: string; beside: boolean }>();
+  const [reading, read] = useState<{ messages: Message[]; revision: number; id: string; beside: boolean }>();
   const tail = useRef<HTMLDivElement>(null);
   const question = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const { messages, state, retry } = useRecentMessages(thread.id, { delay, revision: pinnedRevision });
@@ -276,7 +276,7 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
   return (
     <>
       {summary && pinnedRevision === undefined && <p className="preview-summary" dir="auto">{summary}</p>}
-      {reading && <PreviewReader key={reading.start} thread={thread} initial={reading.messages} id={reading.id}
+      {reading && <PreviewReader key={reading.revision} thread={thread} initial={reading.messages} live={messages} id={reading.id}
         beside={reading.beside} reader={reading.beside ? reader : null}
         select={id => read({ ...reading, id })}
         close={() => {
@@ -300,7 +300,7 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
                 aria-pressed={reader ? reading?.id === m.id : undefined}
                 title={reader ? "Read beside conversation" : "Read full message"}
                 onClick={() => read(reader && reading?.id === m.id ? undefined
-                  : { messages, start: m.id, id: m.id, beside: !!reader })}>
+                  : { messages, revision: (reading?.revision ?? 0) + 1, id: m.id, beside: !!reader })}>
                 <span dir="auto">{messageExcerpt(m)}</span>
               </button>
             )}
@@ -319,8 +319,8 @@ export function PreviewContent({ thread, delay = 0, onOpen, target, pinnedRevisi
 
 // Keep the five messages in place while reading. New arrivals continue
 // to update the preview underneath. A deletion still takes effect at once.
-function PreviewReader({ thread, initial, id, select, close, reader, beside }: {
-  thread: Thread; initial: Message[]; id: string; select: (id: string) => void; close: () => void;
+function PreviewReader({ thread, initial, live, id, select, close, reader, beside }: {
+  thread: Thread; initial: Message[]; live: Message[]; id: string; select: (id: string) => void; close: () => void;
   reader?: HTMLElement | null; beside: boolean;
 }) {
   const [messages, setMessages] = usePreviewRows(thread.id, initial);
@@ -344,13 +344,24 @@ function PreviewReader({ thread, initial, id, select, close, reader, beside }: {
     if (id === key) close();
     else setMessages(rows => rows.filter(m => m.id !== key));
   }), [thread.id, id, close]);
-  const items = useMemo(() => messages.map(m => ({
-    ...m, preview: messageExcerpt(m), title: thread.title, agent: thread.agent,
-    filenames: m.attachments?.map(file => file.filename) ?? [],
-  })), [messages, thread.title, thread.agent]);
+  const { items, newer } = useMemo(() => {
+    const excerpt = (m: Message) => ({
+      ...m, preview: messageExcerpt(m), title: thread.title, agent: thread.agent,
+      filenames: m.attachments?.map(file => file.filename) ?? [],
+    });
+    const arrival = previewArrival(messages, live);
+    return {
+      items: messages.map(excerpt),
+      newer: arrival && { message: excerpt(arrival.message), jump: arrival.jump },
+    };
+  }, [messages, live, thread.title, thread.agent]);
   // A resize must never open a modal over a live conversation. Keep the
   // selection while the third column is temporarily too narrow to show.
   if (!current || (beside && !reader)) return null;
-  const panel = <MessageReader source="preview" split={!!reader} cached={current} messages={items} index={index} select={select} close={close} />;
+  const panel = <MessageReader source="preview" split={!!reader} cached={current} messages={items} index={index}
+    newer={newer} close={close} select={next => {
+      if (next === newer?.message.id) setMessages(live);
+      select(next);
+    }} />;
   return reader ? createPortal(panel, reader) : panel;
 }
