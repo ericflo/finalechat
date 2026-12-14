@@ -12,18 +12,23 @@
   font-size: 12.5px; line-height: 16px; font-weight: 400; color: var(--text-2); letter-spacing: normal;
 }
 .thread-external { font-family: var(--mono); }
-.thread-project { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 550; }
-.thread-project svg { width: 13px; height: 13px; color: var(--text-3); flex: none; }
-.thread-byline:has(.thread-project) > bdi { flex: none; max-width: 34%; }
-.thread-byline:has(.thread-project) .session-mark:not(.stopping, .last-seen) { flex: none; }
+.thread-project, .byline-field { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.thread-project { font-weight: 550; }
+/* Keep the identifying end of a branch visible without changing the
+   direction of its text, including slashes and numbers. */
+.byline-field .branch-name { direction: rtl; }
+.thread-project svg, .byline-field svg { width: 13px; height: 13px; color: var(--text-3); flex: none; }
+.thread-byline:has(.thread-project, .byline-field) > bdi { flex: none; max-width: 34%; }
+.thread-byline:has(.thread-project, .byline-field) .session-mark:not(.stopping, .last-seen) { flex: none; }
 @container (max-width: 205px) {
-  .thread-byline:has(.thread-project) .session-mark:not(.stopping, .last-seen) { width: 6px; }
+  .thread-byline:has(.thread-project, .byline-field) .session-mark:not(.stopping, .last-seen) { width: 6px; }
+  .thread-byline:has(.byline-field):has(> svg, .thread-project) > bdi { display: none; }
 }
 @container (max-width: 150px) {
-  .thread-byline:has(.thread-project) > bdi { display: none; }
+  .thread-byline:has(.thread-project, .byline-field) > bdi { display: none; }
 }
 @container (max-width: 120px) {
-  .thread-byline:has(.thread-project) { gap: 3px; }
+  .thread-byline:has(.thread-project, .byline-field) { gap: 3px; }
   .thread-byline:has(> svg) .thread-project svg { display: none; }
 }
 .thread-byline > svg { flex: none; width: 13px; height: 13px; }
@@ -64,6 +69,7 @@
   display: flex; flex-direction: column; justify-content: center; flex: none; min-height: 36px; max-width: 160px;
   padding-inline: 5px; border-radius: 8px; font: 12px var(--mono); color: var(--text-2);
 }
+.meta-chip:only-child { max-width: 100%; }
 .meta-chip span { display: flex; align-items: center; gap: 5px; height: 17px; min-width: 0; }
 .meta-chip svg { width: 13px; height: 13px; color: var(--text-3); flex: none; }
 .meta-chip:hover { background: var(--accent-soft); color: var(--accent-strong); }

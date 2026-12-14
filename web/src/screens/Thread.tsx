@@ -49,7 +49,7 @@ import { useChatLayout } from "../lib/appearance";
 import "./transcript.css";
 import { useLinkedQuestion } from "../components/LinkedQuestion";
 import { LinkedMessage, locateMessage, messagePath, useLinkedMessage } from "../components/LinkedMessage";
-import { RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
+import { BylineFields, overviewFields, RenameSheet, ThreadDetails, ThreadOverview } from "../components/ThreadDetails";
 import { ThreadFiles } from "../components/ThreadFiles";
 import { ReplyEditor, type SelectionRange } from "../components/ReplyEditor";
 import { ThreadSwitcher } from "../components/ThreadSidebar";
@@ -544,6 +544,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   }, [id, handleSending]);
   const short = useWideLayout("short");
   const desktop = useWideLayout();
+  const smallPhone = useWideLayout("smallPhone");
   const relayTarget = relay?.target || relay?.agent || relay?.name || "";
   const retryReceipt = useCallback((m: Message) => retryRelayMessage(m, relayTarget), [relayTarget]);
   const reuseText = useCallback((text: string) => composer.current?.reuse(text), [composer]);
@@ -639,6 +640,15 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   // On phones, share the fourth toolbar slot with Session explorer. If
   // both are useful, pin the gallery beside the scrollable overview.
   const mobileGallery = hasFiles && (attached || hasOlder);
+  const hasLead = !!pending?.length || (!besideTitle && !!relay);
+  const metadata = thread && overviewFields(thread, project?.path);
+  // A lone field shouldn't take a second toolbar. Leave room for controls
+  // and retain the separate row when it holds other actions or a summary.
+  const crowded = smallPhone && (hasArtifacts || mobileGallery) && (thread?.starred || thread?.muted || session);
+  const inByline = thread && metadata && metadata.other.length > 0 && !crowded &&
+    !thread.description && !thread.summary && !hasLead && !compact &&
+    (besideTitle || !(mobileGallery && hasArtifacts)) &&
+    metadata.other.length + Number(!!project) <= (besideTitle ? 2 : 1);
   const filesLink = hasFiles && (
     <button type="button" className={`icon-btn thread-files-link${mobileGallery && !hasArtifacts ? " mobile" : ""}`}
       title="Files and images" aria-label="Files and images" aria-haspopup="dialog" onClick={() => setFilesOpen(true)}>
@@ -659,10 +669,11 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
             <button type="button" className="thread-heading" title="Thread details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
               <span dir="auto" className="thread-heading-name">{title}</span>
               <IconChevron aria-hidden />
-              {(who || project || session || thread.starred || thread.muted) && (
+              {(who || project || inByline || session || thread.starred || thread.muted) && (
                 <small className="thread-byline">
                   {who && <bdi className={agent ? undefined : "thread-external"}>{who}</bdi>}
                   {!compact && projectLabel}
+                  {inByline && <BylineFields items={metadata.other} />}
                   {thread.starred && <ThreadStar />}
                   {thread.muted && <IconBellOff aria-label="Muted" />}
                   {session && <SessionMark relay={null} stopping={stopping} />}
@@ -689,10 +700,10 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         status={loaded && !boundary ? <ThreadRefresh failed={load === "error"} retry={retry} /> : undefined}
         below={finding ? (
           <ThreadSearch thread={id} items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
-        ) : thread && !compact ? (
-          <ThreadOverview thread={thread} projectPath={project?.path} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
+        ) : thread && metadata && !compact && !inByline ? (
+          <ThreadOverview thread={thread} metadata={metadata} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
             mobileFiles={mobileGallery && hasArtifacts && filesLink}
-            lead={pending?.length || (!besideTitle && relay) ? (
+            lead={hasLead ? (
               <>
                 {!!pending?.length && <PendingQuestions questions={pending} />}
                 {!besideTitle && controls}

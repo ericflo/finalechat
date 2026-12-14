@@ -254,6 +254,44 @@ try {
     await page.locator('.thread-overview').waitFor({ state: 'hidden' });
     assert.ok(await page.locator('.topbar').evaluate(el => el.offsetHeight <= 58));
     await capture('project');
+
+    // A branch by itself used to cost an entire toolbar even on desktop.
+    // Verify a live agent and account flags still leave a usable label.
+    const branch = 'feature/marketplace';
+    await update({ meta: { branch } });
+    const field = header.locator('.byline-field');
+    await field.getByText(branch).waitFor();
+    assert.ok(await page.locator('.topbar').evaluate(el => el.offsetHeight <= 58));
+    assert.ok((await field.boundingBox()).width >= 44);
+    await noOverflow(page.locator('html'));
+    const active = header.locator('.session-mark');
+    const checkStatus = async () => assert.ok(await active.evaluate(el =>
+      el.clientWidth === 6 || el.scrollWidth <= el.clientWidth + 1), 'show a dot or the entire session label');
+    await checkStatus();
+    await capture('branch');
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 320, height });
+      const row = page.locator('.meta-chip').getByText(branch);
+      await row.waitFor();
+      assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await checkStatus();
+      await noOverflow(page.locator('html'));
+      await capture('branch-small');
+      await page.setViewportSize({ width, height });
+      await field.waitFor();
+    }
+    await field.click();
+    await details.getByText(branch, { exact: true }).waitFor();
+    await detail('Close thread details').click();
+    await update({ meta: { branch, project: '/src/finalechat' } });
+    await header.getByText('finalechat', { exact: true }).waitFor();
+    if (name === 'desktop') {
+      await field.getByText(branch).waitFor();
+      assert.ok(await page.locator('.topbar').evaluate(el => el.offsetHeight <= 58));
+    } else if (name === 'phone') {
+      await page.locator('.meta-chip').getByText(branch).waitFor();
+    }
+    await capture('branch-project');
     if (name === 'phone') {
       await page.setViewportSize({ width: 320, height: 568 });
       await update({ title: 'long'.repeat(73), description: 'Report '.repeat(200),

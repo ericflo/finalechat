@@ -44,14 +44,32 @@ function sessionFields({ meta }: Thread) {
 
 type Props = { thread: Thread; onRename: () => void };
 
-export function ThreadOverview({ thread, projectPath, lead, mobileFiles, onRename, onDetails }: Props & {
-  projectPath?: string; lead?: ReactNode; mobileFiles?: ReactNode; onDetails: () => void;
-}) {
-  const summary = thread.description || thread.summary;
+export function overviewFields(thread: Thread, projectPath?: string) {
   // The byline already names the starting folder. Keep a different working
   // directory here. On phones the last folder can share a row with Files.
   const fields = sessionFields(thread).filter(c => c.key !== "project" || !thread.meta.cwd);
   const other = fields.filter(c => (c.key !== "project" && c.key !== "cwd") || c.value !== projectPath);
+  return { fields, other };
+}
+
+type Overview = ReturnType<typeof overviewFields>;
+
+export function BylineFields({ items }: { items: Overview["other"] }) {
+  return items.map(({ key, value, compact, label, icon: Icon }) => (
+    <span className="byline-field" key={key} title={label + " · " + value}>
+      <Icon role="img" aria-label={label} />
+      <bdi className={key === "branch" ? "branch-name" : undefined}>
+        <bdi>{compact ? compact(value) : value}</bdi>
+      </bdi>
+    </span>
+  ));
+}
+
+export function ThreadOverview({ thread, metadata, lead, mobileFiles, onRename, onDetails }: Props & {
+  metadata: Overview; lead?: ReactNode; mobileFiles?: ReactNode; onDetails: () => void;
+}) {
+  const summary = thread.description || thread.summary;
+  const { fields, other } = metadata;
   const galleryOnly = !!mobileFiles && !summary && !lead && !other.length;
   const items = galleryOnly ? fields : other;
   // Each pair opens the same details. Share one full-height tap target.
