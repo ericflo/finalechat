@@ -372,6 +372,30 @@ try {
     await report.locator('.report-body').waitFor();
     assert.ok(await report.evaluate(el => el.querySelector('.report-body').getBoundingClientRect().bottom <=
       el.querySelector('.att-grid').getBoundingClientRect().top + 1));
+    await report.locator('.show-less').click();
+
+    // Match the space left by a tablet sidebar. In Transcript the footer
+    // has display:contents, so check the actual sender/time button.
+    if (width === 820) await page.setViewportSize({ width: 530, height });
+    for (const mode of ['Bubbles', 'Transcript']) {
+      await page.evaluate(value => {
+        localStorage.setItem('fc.chatLayout', value);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'fc.chatLayout', newValue: value }));
+      }, mode);
+      await page.locator(mode === 'Transcript' ? '.messages.transcript' : '.messages:not(.transcript)').waitFor();
+      const fits = await cards.evaluateAll((rows, side) => rows.every(row => {
+        const line = row.querySelector('.report-line').getBoundingClientRect();
+        const gallery = row.querySelector('.report-files').getBoundingClientRect();
+        if ((gallery.left >= line.right - 1) !== side || row.scrollWidth > row.clientWidth + 1) return false;
+        const targets = [...row.querySelectorAll('.message-action, .report-compare, .att-image, .report-content')];
+        const boxes = targets.map(el => el.getBoundingClientRect());
+        return boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+          a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
+      }), width >= 820);
+      assert.ok(fits, mode + ' separates byline, text, controls and previews');
+      await report.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await captureTall('gallery-' + mode);
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);
