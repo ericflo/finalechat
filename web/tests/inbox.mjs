@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -52,6 +52,19 @@ describe("recent project suggestions", () => {
     ];
     assert.deepEqual(recentProjectNames(input), ["atlas", "Studio"]);
     assert.equal(input[0].meta.project, "/work/ATLAS");
+  });
+  it("counts recent threads once across hosts and keeps incidental mentions out", () => {
+    const input = [
+      thread({ meta: { project: "/work/atlas", cwd: "/work/atlas/services" }, unread_count: 4, pending_questions: 1 }),
+      thread({ meta: { cwd: "C:\\Dev\\ATLAS" }, pending_questions: 1 }),
+      thread({ meta: { project: "tools" }, preview: "Updated atlas" }),
+      thread({ meta: { project: "/work/atlas" }, archived_at: iso(now) }),
+      thread({ title: "atlas" }),
+    ];
+    assert.deepEqual(projectGroups(input), [
+      { name: "atlas", count: 2, unread: 2 },
+      { name: "tools", count: 1, unread: 0 },
+    ]);
   });
   it("skips roots, malformed metadata and multiline text, and limits the row to six", () => {
     const input = ["/", "C:\\", "~", ".", "..", null, ["path"], "/foo\nbar", "a".repeat(205), ...Array.from("abcdefg")]

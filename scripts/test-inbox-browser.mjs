@@ -731,6 +731,37 @@ try {
     await search.press('Escape');
     await search.press('Escape');
     assert.equal(await shortcuts.count(), 0);
+    // A project filter uses the session's folder, ignoring unrelated
+    // previews, branch names and the current subdirectory.
+    await page.goto(base + '/t/a');
+    await page.locator('#message-a4').waitFor();
+    if (name === 'phone') await page.keyboard.press('Alt+ArrowDown');
+    if (name === 'tablet') await page.getByRole('button', { name: 'Show thread list' }).click();
+    const switcher = name === 'phone' ? page.getByRole('dialog', { name: 'Switch threads' }) : nav;
+    const projectButton = switcher.getByRole('button', { name: 'Filter by project' });
+    await projectButton.press('Enter');
+    const findProject = switcher.getByRole('searchbox', { name: 'Find project' });
+    assert.ok(await findProject.evaluate(el => document.activeElement === el));
+    await page.screenshot({ path: path.join(shots, name + '-pick-project.png'), animations: 'disabled' });
+    await findProject.fill('MARKET');
+    await findProject.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    const scoped = switcher.getByRole('searchbox', { name: 'Filter threads' });
+    await scoped.waitFor();
+    assert.deepEqual(await switcher.locator('.sidebar-row strong').allTextContents(), ['Checkout race fix']);
+    await switcher.getByRole('button', { name: 'Change project from marketplace' }).click();
+    const atlas = switcher.locator('.project-filter button').filter({ hasText: 'atlas' });
+    if (name === 'phone') await atlas.tap();
+    else await atlas.click();
+    assert.equal(await switcher.locator('.sidebar-row').count(), 2);
+    await page.screenshot({ path: path.join(shots, name + '-project-threads.png'), animations: 'disabled' });
+    await scoped.fill('Release');
+    assert.deepEqual(await switcher.locator('.sidebar-row strong').allTextContents(), ['Release 1.2']);
+    await scoped.press('Escape');
+    assert.equal(await switcher.locator('.sidebar-row').count(), 2);
+    await scoped.press('Escape');
+    await projectButton.waitFor();
+    assert.equal(new URL(page.url()).pathname, '/t/a');
     // Hits near the end of a clamped title, summary or preview should
     // remain visible, even when a live status takes the usual preview slot.
     threads = makeThreads();

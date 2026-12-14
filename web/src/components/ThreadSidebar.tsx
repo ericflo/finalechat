@@ -15,17 +15,18 @@ import { SidebarMessages } from "./SidebarMessages";
 import { ThreadStar } from "./ThreadStar";
 import { SidebarDivider } from "./SidebarDivider";
 import { PinnedPreview } from "./PinnedPreview";
+import { ProjectFilter } from "./ProjectFilter";
 import { ThreadPreview } from "./ThreadPreview";
 import { ShortcutButton } from "./ShortcutGuide";
 import { SessionMatch } from "./SessionMatch";
 import { highlightMatch } from "./highlightMatch";
-import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, replySource, rowState, sessionMatch, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
+import { byAttentionThenActivity, heldOrder, inView, matchesThread, needsUser, projectGroups, replySource, rowState, sessionMatch, sessionProject, threadSummary, threadTitle, type OrderHold } from "../lib/inbox";
 import { searchThreads, useDraftPreview, useStore } from "../lib/store";
 import { compactTime, useNow } from "../lib/time";
 import type { MessageFilters, Thread } from "../lib/types";
 import { LiveProblem, useLiveStatus } from "./LiveInbox";
 import { Link, Sheet } from "./Common";
-import { IconArchive, IconChevron, IconClose, IconInbox, IconMore, IconPanel, IconSearch, IconTerminal } from "./Icons";
+import { IconArchive, IconChevron, IconClose, IconFolder, IconInbox, IconMore, IconPanel, IconSearch, IconTerminal } from "./Icons";
 
 const hiddenKey = "fc.thread-list-collapsed";
 const tabletKey = "fc.tablet-thread-list";
@@ -201,6 +202,18 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
   const list = useRef<HTMLDivElement>(null);
   const hold = useRef<OrderHold | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [project, setProject] = useState<string>();
+  const [picker, setPicker] = useState<{ projects: ReturnType<typeof projectGroups>; keyboard: boolean }>();
+  const restoreFilter = useRef(false);
+  const hasProjects = useMemo(() => Object.values(threads).some(t => !t.archived_at && sessionProject(t)), [threads]);
+  const finishPick = (name: string | undefined, keyboard: boolean) => {
+    restoreFilter.current = keyboard;
+    setProject(name);
+    setPicker(undefined);
+  };
+  const pickProject = (e: React.MouseEvent) => {
+    setPicker({ projects: projectGroups(Object.values(threads)), keyboard: e.detail === 0 });
+  };
   const liveStatus = useLiveStatus(filter === "live");
   const term = query.trim();
   const pattern = useSearchPattern(term);
@@ -212,20 +225,24 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
     onQuery(value);
   };
   const messages = useMessageSearch(senders ? term : "", senders ?? noFilters);
-  const canSearch = term.length > 0 && Array.from(term).length <= 200;
+  const canSearch = !project && term.length > 0 && Array.from(term).length <= 200;
   const { page, status, load } = useOlderMatches(term);
   const more = !page || !!(page.active || page.archived);
   const latest = useMemo(() => Object.values(threads)
-    .filter(t => page?.ids.has(t.id) || ((!t.archived_at || t.id === current) &&
-      (!pattern || matchesThread(t, pattern))))
+    .filter(t => {
+      if (!project && page?.ids.has(t.id)) return true;
+      if (t.archived_at && (project || t.id !== current)) return false;
+      if (project && sessionProject(t)?.name.toLowerCase() !== project.toLowerCase()) return false;
+      return !pattern || matchesThread(t, pattern);
+    })
     .sort((a, b) => byAttentionThenActivity(a, b, now, live))
-    .map(t => t.id), [threads, current, pattern, page, now, live]);
-  const order = heldOrder(hold.current, term, latest, Date.now(), older);
+    .map(t => t.id), [threads, current, pattern, page, now, live, project]);
+  const order = heldOrder(hold.current, JSON.stringify([project, term]), latest, Date.now(), older);
   useLayoutEffect(() => { hold.current = order; });
   const touch = () => { if (hold.current) hold.current.touchedAt = Date.now(); };
   // Lift the previous thread out of its group only in the unfiltered
   // switcher. A live sidebar must not reorder every time a row is opened.
-  const visit = onPick && !term && filter === "all" ? previousThread(current) : undefined;
+  const visit = onPick && !project && !term && filter === "all" ? previousThread(current) : undefined;
   const candidate = visit && threads[visit.thread];
   const previous = candidate?.archived_at ? undefined : candidate;
   const waiting: Thread[] = [];
@@ -258,14 +275,19 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
   useLayoutEffect(() => {
     const box = list.current;
     if (!inSheet || !box || !loaded) return;
-    box.style.setProperty("--switch-height", Math.max(220, box.scrollHeight) + "px");
+    // Keep the height on the sheet while the project chooser replaces the list.
+    box.parentElement?.style.setProperty("--switch-height", Math.max(220, box.scrollHeight) + "px");
   }, [inSheet, loaded]);
 
   // Start a new filter at the top, but keep that list in place as the
   // reader opens its results. scrollIntoView would move the transcript too.
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
-  }, [term, filter, senders]);
+    if (restoreFilter.current) {
+      restoreFilter.current = false;
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [term, filter, senders, project, picker]);
   useLayoutEffect(() => {
     const box = list.current;
     if (!box || term || inSheet || filter !== "all") return;
@@ -275,6 +297,9 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
     const item = row.getBoundingClientRect();
     if (item.top < bounds.top || item.bottom > bounds.bottom) box.scrollTop += item.top - bounds.top - bounds.height / 3;
   }, [current, term, loaded, inSheet, filter]);
+
+  if (picker) return <ProjectFilter projects={picker.projects} autoFocus={picker.keyboard}
+    onCancel={() => finishPick(project, picker.keyboard)} onPick={finishPick} />;
 
   const rows = (title: string, group: Thread[]) => group.length > 0 && (
     <>
@@ -287,25 +312,31 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
   return (
     <>
       <div className="search">
-        <IconSearch aria-hidden="true" />
+        {project ? (
+          <button type="button" className="selected-project" onClick={pickProject}
+            aria-label={`Change project from ${project}`} title={`Change project from ${project}`}>
+            <IconFolder aria-hidden /><bdi>{project}</bdi>
+          </button>
+        ) : <IconSearch aria-hidden="true" />}
         <input
           type="search"
           ref={input}
           data-sheet-focus={keyboard ? "" : undefined}
           aria-label="Filter threads"
-          placeholder="Filter threads"
-          aria-keyshortcuts="Shift+Enter"
+          placeholder={project ? "Filter…" : "Filter threads"}
+          aria-keyshortcuts={project ? undefined : "Shift+Enter"}
           enterKeyHint={senders ? "next" : shown === 1 ? "go" : "search"}
           autoComplete="off"
           value={query}
           onChange={e => changeQuery(e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-            if (e.key === "Escape" && (query || filter !== "all")) {
+            if (e.key === "Escape" && (query || project || filter !== "all")) {
               e.stopPropagation();
               e.preventDefault();
               if (senders) setSenders(null);
               else if (query) changeQuery("");
+              else if (project) setProject(undefined);
               else setFilter("all");
             }
             if (e.key === "Enter" && (senders || (e.shiftKey && canSearch))) {
@@ -321,7 +352,7 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
             if (e.key === "Enter" && term && status !== "loading") {
               e.preventDefault();
               if (shown === 1) list.current?.querySelector("a")?.click();
-              else if (more && filter === "all") void load();
+              else if (!project && more && filter === "all") void load();
             }
             if (e.key === "ArrowDown") {
               e.preventDefault();
@@ -329,7 +360,15 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
             }
           }}
         />
-        {query && <button type="button" aria-label="Clear thread filter" onClick={() => { changeQuery(""); input.current?.focus(); }}><IconClose /></button>}
+        {query ? (
+          <button type="button" aria-label="Clear thread filter" onClick={() => { changeQuery(""); input.current?.focus(); }}><IconClose /></button>
+        ) : project ? (
+          <button type="button" aria-label="Clear project filter" title="Clear project filter" onClick={e => finishPick(undefined, e.detail === 0)}><IconClose /></button>
+        ) : hasProjects && (
+          <button type="button" className="project-toggle" title="Filter by project" aria-label="Filter by project" onClick={pickProject}>
+            <IconFolder aria-hidden />
+          </button>
+        )}
       </div>
       {canSearch && (
         <div className="switch-scopes" role="group" aria-label="Search in">
@@ -403,11 +442,12 @@ function RecentThreads({ current, query, onQuery, onPick, keyboard, pin, onPin }
               <p role="status">{!loaded || liveStatus === "loading" ? "Checking threads…" : term ? "No matches in this view"
                 : filter === "unread" ? "No unread threads" : filter === "working" ? "No agents working" : "No active sessions"}</p>
               <button type="button" onClick={() => { setFilter("all"); input.current?.focus(); }}>
-                {term ? "Search all threads" : "Show all threads"}
+                {project ? "Show all in project" : term ? "Search all threads" : "Show all threads"}
               </button>
             </div>}
           {filter === "all" && !order.ids.length && !term && <p role="status">{loaded ? "No recent threads" : "Loading threads…"}</p>}
-          {filter === "all" && term && <div className={order.ids.length ? "older-matches" : "older-matches empty-filter"}>
+          {filter === "all" && term && project && !shown && <p role="status">No matching threads in this project</p>}
+          {filter === "all" && term && !project && <div className={order.ids.length ? "older-matches" : "older-matches empty-filter"}>
             {!order.ids.length && <>
               <IconSearch aria-hidden />
               <strong>{page ? "No matching threads" : "No recent matches"}</strong>

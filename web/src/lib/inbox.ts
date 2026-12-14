@@ -101,20 +101,30 @@ export function sessionProject(t: Thread) {
   }
 }
 
+export type ProjectGroup = { name: string; count: number; unread: number };
+
+// Group sessions by the starting folder name across hosts, like the inbox
+// shortcuts. Mentions in other threads and subfolders don't join the group.
+export function projectGroups(threads: Thread[]) {
+  const groups = new Map<string, ProjectGroup>();
+  const recent = threads.filter(t => !t.archived_at && (t.meta?.project || t.meta?.cwd));
+  recent.sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at));
+  for (const thread of recent) {
+    const name = sessionProject(thread)?.name;
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const group = groups.get(key) ?? { name, count: 0, unread: 0 };
+    group.count++;
+    if (thread.unread_count || thread.pending_questions) group.unread++;
+    groups.set(key, group);
+  }
+  return Array.from(groups.values());
+}
+
 /** Suggestions are editable search terms, never paths sent automatically.
  * A session's starting folder is more stable than its current subfolder. */
 export function recentProjectNames(threads: Thread[]) {
-  const names = new Map<string, string>();
-  const recent = threads.filter(t => !t.archived_at && (t.meta?.project || t.meta?.cwd));
-  recent.sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at));
-  for (const t of recent) {
-    const name = sessionProject(t)?.name;
-    if (!name || name.length > 200) continue;
-    const key = name.toLowerCase();
-    if (!names.has(key)) names.set(key, name);
-    if (names.size === 6) break;
-  }
-  return Array.from(names.values());
+  return projectGroups(threads).map(group => group.name).filter(name => name.length <= 200).slice(0, 6);
 }
 
 // A token may mirror a terminal prompt with sender=user. Older cached
