@@ -27,6 +27,9 @@ button[data-pull-threads] { touch-action: pinch-zoom; -webkit-touch-callout: non
   content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--border);
 }
 .quick-pick > div { display: flex; gap: 6px; align-items: center; }
+.quick-pick > div > svg { flex: none; width: 14px; height: 14px; }
+.quick-pick .session-hint { flex: none; max-width: 32%; }
+.quick-pick .unread-count { flex: none; }
 .quick-pick strong, .quick-pick bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-pick small { margin-left: auto; font-size: 11.5px; flex: none; }
 .quick-pick b { color: var(--accent-strong); flex: none; font-weight: 600; }
@@ -35,13 +38,13 @@ button[data-pull-threads] { touch-action: pinch-zoom; -webkit-touch-callout: non
 .quick-pick > div + div { font-size: 13px; }
 .quick-all { color: var(--accent-strong); font-weight: 600; flex-direction: row; justify-content: start; align-items: center; gap: 7px; }
 .quick-all svg { width: 17px; height: 17px; }
-.quick-all svg:last-child { margin-left: auto; }
+.quick-all svg + svg { margin-left: auto; }
 /* Keep the text and fill together even when the pointer moves many rows
    per frame. Only the thumb marker travels between them. */
 .quick-pick[data-selected] {
   background: var(--accent); border-radius: 13px; box-shadow: var(--shadow); margin-inline: -3px; padding-inline: 16px;
 }
-.quick-pick[data-selected], .quick-pick[data-selected] :is(small, b, div) { color: var(--accent-text); }
+.quick-pick[data-selected], .quick-pick[data-selected] :is(small, b, div, .session-hint) { color: var(--accent-text); }
 .quick-pick[data-selected] .unread-count { background: var(--accent-text); color: var(--accent); }
 .quick-pick[data-selected] .dot { background: var(--accent-text); }
 @media (prefers-reduced-motion: no-preference) {

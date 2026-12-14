@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionHints, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, searchableProjects, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionHints, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, quickThreads, searchableProjects, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -26,6 +26,26 @@ const thread = (over = {}) => ({
   ...over,
 });
 const busy = (kind = "working", expiresIn = 60000) => ({ text: "Running tests", kind, at: iso(now - 5000), since: iso(now - 12 * 60000), expires_at: iso(now + expiresIn) });
+
+describe("pulling from Back", () => {
+  it("keeps the previous thread first, then unmuted requests and unread updates, then recent threads", () => {
+    const input = [
+      thread({ id: "current", unread_count: 8 }),
+      thread({ id: "muted", muted: true, pending_questions: 1, last_activity_at: iso(now) }),
+      thread({ id: "read", last_activity_at: iso(now - 1000) }),
+      thread({ id: "working", activity: busy(), unread_count: 2 }),
+      thread({ id: "older", unread_count: 9, last_activity_at: iso(now - 120000) }),
+      thread({ id: "archived", archived_at: iso(now), pending_questions: 1 }),
+      thread({ id: "question", pending_questions: 1, last_activity_at: iso(now - 180000) }),
+      thread({ id: "blocked", activity: busy("waiting"), meta: { relay: { state: "blocked" } } }),
+      thread({ id: "previous", last_activity_at: iso(now - 300000) }),
+    ];
+    const order = quickThreads(input, "current", "previous", now, { blocked: true });
+    assert.deepEqual(order.map(t => t.id), ["previous", "blocked", "question", "working", "older", "muted", "read"]);
+    assert.equal(quickThreads(input, "current", "archived", now, {})[0].id, "question");
+    assert.equal(input[0].id, "current");
+  });
+});
 
 describe("the Active tab", () => {
   it("requires current activity to say a session is working", () => {

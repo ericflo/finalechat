@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { listenForDrag } from "../lib/drag";
-import { byAttentionThenActivity, rowState, threadSummary, threadTitle } from "../lib/inbox";
+import { inView, quickThreads, rowState, sessionHints, threadSummary, threadTitle, type SessionHint } from "../lib/inbox";
 import { goBack, navigate } from "../lib/router";
 import { getState, useDraftPreview, useStore } from "../lib/store";
 import { lastReadingEntry, previousThread } from "../lib/threadPlace";
 import { compactTime, serverNow } from "../lib/time";
 import { sheetsOpen } from "./Common";
-import { IconBack, IconChevron, IconSearch } from "./Icons";
+import { IconBack, IconBellOff, IconChevron, IconSearch } from "./Icons";
+import { SessionLabel } from "./SessionMatch";
 import "./back-button.css";
 
 export type BackSwitcher = { current: string; open: () => void };
@@ -16,6 +17,8 @@ type Pull = {
   top: number;
   left: number;
   ids: string[];
+  hints: Map<string, SessionHint>;
+  moreUnread: number;
   previous?: string;
   selected: number;
 };
@@ -27,15 +30,17 @@ function recent(current: string, x: number, y: number): Pull {
   const previous = previousThread(current)?.thread;
   const now = serverNow();
   const top = y + 38;
-  const count = Math.max(0, Math.min(9, Math.floor((innerHeight - top - 22) / step) - 1));
-  // Freeze only the order. A new event can update a preview but must
+  const bottom = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
+  const count = Math.max(0, Math.min(9, Math.floor((bottom - top - 22) / step) - 1));
+  // Snapshot the choices. A new event can update a preview but must
   // never redirect a release to a different conversation.
-  const ids = Object.values(threads)
-    .filter(t => t.id !== current && !t.archived_at)
-    .sort((a, b) => a.id === previous ? -1 : b.id === previous ? 1 : byAttentionThenActivity(a, b, now, live))
-    .slice(0, count)
-    .map(t => t.id);
-  return { ids, previous, top, left: Math.min(x + 26, innerWidth - 246), selected: -1 };
+  const choices = quickThreads(Object.values(threads), current, previous, now, live);
+  const visible = choices.slice(0, count);
+  const moreUnread = choices.slice(count).filter(t => inView(t, "unread", now)).length;
+  return {
+    ids: visible.map(t => t.id), hints: sessionHints(visible), moreUnread,
+    previous, top, left: Math.min(x + 26, innerWidth - 246), selected: -1,
+  };
 }
 
 function pick(id: string) {
@@ -130,7 +135,7 @@ export function BackButton({ to, switcher }: { to: string; switcher?: BackSwitch
   );
 }
 
-function QuickSwitch({ top, left, ids, previous, selected }: Pull) {
+function QuickSwitch({ top, left, ids, hints, moreUnread, previous, selected }: Pull) {
   const active = selected >= 0;
   return (
     <div className="quick-switch" aria-hidden>
@@ -138,17 +143,17 @@ function QuickSwitch({ top, left, ids, previous, selected }: Pull) {
         <div className="quick-hint">{active ? "Release to open · Slide right to cancel" : "Release to cancel"}</div>
         {active && <div className="quick-cursor" style={{ height: step, transform: `translateY(${selected * step}px)` }} />}
         {ids.map((id, i) => <div key={id} className="quick-pick" data-selected={i === selected || undefined} style={{ height: step }}>
-          <QuickRow id={id} previous={id === previous} />
+          <QuickRow id={id} previous={id === previous} hint={hints.get(id)} />
         </div>)}
         <div className="quick-pick quick-all" data-selected={selected === ids.length || undefined} style={{ height: step }}>
-          <IconSearch /> All threads <IconChevron />
+          <IconSearch /> All threads {moreUnread > 0 && <small>{moreUnread} more unread</small>} <IconChevron />
         </div>
       </div>
     </div>
   );
 }
 
-function QuickRow({ id, previous }: { id: string; previous: boolean }) {
+function QuickRow({ id, previous, hint }: { id: string; previous: boolean; hint?: SessionHint }) {
   const t = useStore(s => s.threads[id]);
   const pending = useStore(s => s.pending.find(q => q.thread_id === id));
   const live = useStore(s => s.live);
@@ -159,7 +164,9 @@ function QuickRow({ id, previous }: { id: string; previous: boolean }) {
   return <>
     <div>
       <strong dir="auto">{threadTitle(t)}</strong>
-      {t.unread_count > 0 && <span className="unread-count">{t.unread_count}</span>}
+      {hint && <SessionLabel hint={hint} />}
+      {t.muted && <IconBellOff />}
+      {t.unread_count > 0 && <span className="unread-count">{t.unread_count > 99 ? "99+" : t.unread_count}</span>}
       <small>{previous ? "Previous" : compactTime(t.last_activity_at)}</small>
     </div>
     <div>

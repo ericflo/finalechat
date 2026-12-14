@@ -198,8 +198,26 @@ export function byAttentionThenActivity(a: Thread, b: Thread, now = 0, live: Rec
   const na = needsUser(a, now, live) ? 1 : 0;
   const nb = needsUser(b, now, live) ? 1 : 0;
   if (na !== nb) return nb - na;
+  return byActivity(a, b);
+}
+
+function byActivity(a: Thread, b: Thread) {
   if (a.last_activity_at !== b.last_activity_at) return a.last_activity_at < b.last_activity_at ? 1 : -1;
   return a.id < b.id ? 1 : -1;
+}
+
+// The first stop of a pull is always the way back. Use the limited
+// space after it for questions and unread conversations. Muted threads
+// remain reachable in recency order without taking priority.
+export function quickThreads(threads: Thread[], current: string, previous: string | undefined, now: number, live: Record<string, unknown>) {
+  function priority(t: Thread) {
+    if (t.id === previous) return 0;
+    if (t.muted) return 3;
+    if (needsUser(t, now, live)) return 1;
+    return t.unread_count > 0 ? 2 : 3;
+  }
+  return threads.filter(t => t.id !== current && !t.archived_at)
+    .sort((a, b) => priority(a) - priority(b) || byActivity(a, b));
 }
 
 /** The agent's name says something only when the list has more than one. */

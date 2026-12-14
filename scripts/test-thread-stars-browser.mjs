@@ -313,6 +313,12 @@ try {
       };
       const picks = page.locator('.quick-picks');
       const selected = picks.locator('[data-selected]');
+      const update = t => page.evaluate(thread => {
+        window.stream.dispatchEvent(new MessageEvent('thread.updated', { data: JSON.stringify({ thread }) }));
+      }, t);
+      // This unread conversation is much older than the quiet ones.
+      await update({ ...entries[0], last_activity_at: ago(800), meta: { project: '/work/studio' } });
+      await update({ ...entries[3], title: entries[0].title, meta: { project: '/work/store' } });
       await pull('Start', 0, 0);
       await pull('Move', 3, 68);
       await selected.getByText('Design review').waitFor();
@@ -320,17 +326,28 @@ try {
       assert.equal(await switcher.count(), 0);
       await pull('Move', 10, 122);
       await selected.getByText('Release checklist').waitFor();
+      await selected.getByText('studio').waitFor();
+      await picks.getByText('store', { exact: true }).waitFor();
+      await update({ ...entries[4], unread_count: 3, last_activity_at: ago(0), preview: 'Added the new receipt.' });
+      await picks.getByText('Added the new receipt.').waitFor();
+      assert.equal(await selected.getByText('studio').count(), 1, 'incoming message must not move the target');
       await capture('pull-unread');
       await pull('Move', 134, 120);
       await picks.getByText('Release to cancel').waitFor();
       await pull('End', 134, 120);
       await picks.waitFor({ state: 'detached' });
       assert.equal(new URL(page.url()).pathname, '/t/2');
+      await page.evaluate(() => Object.defineProperty(visualViewport, 'height', { configurable: true, value: 273 }));
       await pull('Start', 0, 0);
-      await pull('Move', 2, 70);
-      await picks.waitFor();
-      await pull('Cancel', 2, 70);
+      await pull('Move', 2, 122);
+      await selected.getByText('Billing dashboard').waitFor();
+      await picks.getByText('1 more unread').waitFor();
+      const bounds = await picks.boundingBox();
+      assert.ok(bounds.y + bounds.height <= 273, 'all choices should fit above the keyboard');
+      await capture('pull-keyboard');
+      await pull('Cancel', 2, 122);
       await picks.waitFor({ state: 'detached' });
+      await page.evaluate(() => { delete visualViewport.height; });
       assert.equal(new URL(page.url()).pathname, '/t/2');
       await pull('Start', 0, 0);
       await pull('Move', 2, 70);
