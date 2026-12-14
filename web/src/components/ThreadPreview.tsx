@@ -7,7 +7,8 @@ import { messageExcerpt } from "../lib/messageExcerpt";
 import { useStore } from "../lib/store";
 import { compactTime, sameDay, shortTime, serverNow } from "../lib/time";
 import { useRecentMessages } from "../lib/useRecentMessages";
-import type { Thread } from "../lib/types";
+import type { Attachment, Thread } from "../lib/types";
+import { IconFile } from "./Icons";
 import "./thread-preview.css";
 
 type Target = { row: HTMLElement; id: string; keyboard: boolean };
@@ -151,9 +152,45 @@ function Preview({ target: { row, id, keyboard }, inbox }: { target: Target; inb
   );
 }
 
-export function PreviewContent({ thread, delay = 0 }: { thread: Thread; delay?: number }) {
+type OpenImage = (items: Attachment[], index: number) => void;
+
+// Skimming past a conversation should never fetch original screenshots.
+// Leave a file icon in place for a missing or unavailable thumbnail.
+function PreviewImage({ file }: { file: Attachment }) {
+  const [failed, setFailed] = useState(false);
+  return file.thumb_url && !failed ? (
+    <img alt={file.filename} src={file.thumb_url} loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  ) : <IconFile role="img" aria-label={file.filename} />;
+}
+
+function PreviewImages({ items, onOpen }: { items: Attachment[]; onOpen?: OpenImage }) {
+  const start = Math.max(0, items.length - 4);
+  const count = <b>{items.length === 1 ? "1 image" : items.length + " images"}</b>;
+  return (
+    <div className="preview-images">
+      {start && onOpen ? (
+        <button type="button" className="preview-all" aria-haspopup="dialog" aria-label={`View all ${items.length} images`}
+          onClick={() => onOpen(items, 0)}>{count}<span>View all</span></button>
+      ) : count}
+      <div>
+        {items.slice(start).map((file, i) => {
+          const ratio = (file.thumb_width || file.width || 1) / (file.thumb_height || file.height || 1);
+          const style = { aspectRatio: Math.max(.55, Math.min(2, ratio)) };
+          const image = <PreviewImage file={file} />;
+          return onOpen ? (
+            <button type="button" key={file.id} style={style} title={file.filename} aria-haspopup="dialog"
+              aria-label={`Open ${file.filename}`} onClick={() => onOpen(items, start + i)}>{image}</button>
+          ) : <span key={file.id} style={style}>{image}</span>;
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function PreviewContent({ thread, delay = 0, onOpen }: { thread: Thread; delay?: number; onOpen?: OpenImage }) {
   const question = useStore(s => s.pending.find(q => q.thread_id === thread.id));
   const { messages, state } = useRecentMessages(thread.id, { delay });
+  const images = messages.flatMap(m => m.attachments?.filter(a => a.kind === "image") ?? []);
   const summary = threadSummary(thread);
   const now = serverNow();
   const activity = thread.activity && Date.parse(thread.activity.expires_at) > now ? thread.activity.text : "";
@@ -175,6 +212,7 @@ export function PreviewContent({ thread, delay = 0 }: { thread: Thread; delay?: 
       </div>
       {!messages.length && <p>{state === "loading" ? thread.preview || "Loading messages…" :
         state === "failed" ? "Couldn’t load messages." : "No messages yet"}</p>}
+      {!!images.length && <PreviewImages items={images} onOpen={onOpen} />}
       {(question || activity) && <p className={question ? "preview-question" : "preview-activity"} dir="auto">{question?.prompt || activity}</p>}
     </>
   );

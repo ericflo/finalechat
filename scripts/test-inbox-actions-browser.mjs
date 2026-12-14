@@ -31,7 +31,7 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: async s => { if (window.denyCopy) throw Error("Clipboard unavailable"); window.copied = s; } } });
-      window.EventSource = class extends EventTarget { close() {} };
+      window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } close() {} };
       localStorage.setItem('fc.setup.dismissed', '1');
     });
     // Exercise the shortest touch and mouse targets as well as the
@@ -52,10 +52,23 @@ try {
     let fail = false;
     const writes = [];
     const previews = [];
+    const gallery = process.env.FINALECHAT_GALLERY_FIXTURES;
+    const imageRequests = [];
+    const images = ['Before', 'Phone', 'Tablet', 'Desktop', 'After'].map((label, i) => ({
+      id: 'shot' + i, message_id: i < 3 ? 'first0' : 'first2', thread_id: 'first', created_at: ago(7),
+      filename: label + '.png', kind: 'image', size: 138200, content_type: 'image/png',
+      width: [390, 390, 820, 1366, 390][i], height: [844, 844, 1180, 900, 844][i],
+      url: '/og.jpg?original=' + i, thumb_url: '/og.jpg?thumb=' + i, display_url: '/og.jpg?display=' + i,
+    }));
     await page.route('**/*', route => {
       const req = route.request();
       const url = new URL(req.url());
       assert.equal(url.origin, base);
+      if (url.pathname === '/og.jpg' && url.search) {
+        const [kind, i] = [...url.searchParams][0];
+        imageRequests.push([kind, i]);
+        if (gallery) return route.fulfill({ path: path.join(gallery, i + '.png'), contentType: 'image/png' });
+      }
       if (!url.pathname.startsWith('/api/v1')) return route.continue();
       const p = url.pathname.slice(7);
       const json = (data, status = 200) => route.fulfill({ json: data, status });
@@ -87,6 +100,7 @@ try {
         ] : [recent.preview];
         return json({ messages: bodies.map((body, i) => ({
           body, thread_id: recent.id, id: recent.id + i, created_at: ago(7 - i), meta: {}, format: 'text',
+          attachments: images.filter(image => image.message_id === recent.id + i),
           sender: i % 2 ? 'user' : 'agent', origin: i % 2 ? 'session' : 'token',
         })), has_more: true });
       }
@@ -135,6 +149,7 @@ try {
     const peek = page.getByRole('status', { name: 'Thread preview' });
     const held = engine === 'chromium' && width < 960 && await page.context().newCDPSession(page);
     const target = await menu.boundingBox();
+    assert.deepEqual(imageRequests, [], 'a plain inbox never downloads images from threads');
     const point = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
     if (held) await held.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     else {
@@ -143,6 +158,21 @@ try {
     }
     await peek.locator('.preview-tail').getByText(subject.preview).waitFor();
     assert.equal(await peek.locator('.preview-tail > div').count(), 5);
+    const checkImages = async panel => {
+      await panel.getByText('5 images').waitFor();
+      const strip = panel.locator('.preview-images');
+      assert.equal(await strip.locator('img').count(), 4);
+      // A lazy image can still be selecting its source when the strip
+      // appears. Check the displayed images after loading has settled.
+      await page.waitForFunction(el => {
+        const images = [...el.querySelectorAll('img')];
+        return images.length === 4 && images.every(img => img.complete && img.naturalWidth && img.clientHeight);
+      }, await strip.elementHandle());
+      assert.ok(await strip.evaluate(el => el.scrollWidth <= el.clientWidth));
+    };
+    await checkImages(peek);
+    assert.equal(await peek.getByRole('button').count(), 0);
+    assert.deepEqual(imageRequests.map(([kind, i]) => kind+i).sort(), ['thumb1', 'thumb2', 'thumb3', 'thumb4']);
     await capture('preview');
     const bounds = await peek.boundingBox();
     assert.ok(bounds.y > frame.y + frame.height && bounds.y + bounds.height < height);
@@ -159,6 +189,7 @@ try {
     await peek.locator('.preview-tail > div').last().waitFor();
     await page.keyboard.press('ArrowDown');
     await peek.locator('.preview-tail').getByText(threads[1].preview).waitFor();
+    assert.equal(await peek.locator('img').count(), 0, 'moving to a text-only thread clears the strip');
     await page.keyboard.up('Space');
     await peek.waitFor({state:'detached'});
     assert.deepEqual(previews, ['first', 'first', 'two']);
@@ -210,7 +241,29 @@ try {
     await inline.locator('.preview-tail').getByText(subject.preview).waitFor();
     assert.equal(await inline.getByRole('link', { name: 'Open thread' }).getAttribute('href'), '/t/first');
     assert.equal(subject.unread_count, 5);
+    await checkImages(inline);
     await capture('inline');
+    assert.ok(imageRequests.every(([kind]) => kind === 'thumb'));
+    const viewer = page.getByRole('dialog', { name: 'Image viewer' });
+    const image = inline.getByRole('button', { name: 'Open Phone.png' });
+    await image.press('Enter');
+    await viewer.locator('.viewer-title').getByText('Phone.png').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await viewer.locator('.viewer-title').getByText('Before.png').waitFor();
+    assert.ok(!imageRequests.some(([kind]) => kind === 'original'));
+    await page.keyboard.press('Escape');
+    await viewer.waitFor({ state: 'detached' });
+    assert.ok(await image.evaluate(el => document.activeElement === el));
+    await inline.getByRole('button', { name: 'View all 5 images' }).click();
+    await viewer.locator('.viewer-title').getByText('Before.png').waitFor();
+    await page.evaluate(thread => window.stream.dispatchEvent(new MessageEvent('message.deleted', {
+      data: JSON.stringify({ thread, message_id: 'first0' }),
+    })), subject);
+    await viewer.waitFor({ state: 'detached' });
+    await inline.getByText('2 images').waitFor();
+    assert.equal(await image.count(), 0, 'deleting a message closes the gallery and removes its thumbnails');
+    assert.equal(subject.unread_count, 5);
+    assert.equal(new URL(page.url()).pathname, '/');
     await action('Hide').click();
     await inline.waitFor({ state: 'detached' });
     assert.equal((await entry.boundingBox()).height, frame.height);
@@ -431,6 +484,11 @@ try {
       if (name === 'desktop') {
         await target.hover();
         await capture('sidebar-hover');
+        await page.mouse.down();
+        await checkImages(peek);
+        await capture('sidebar-preview');
+        await page.mouse.up();
+        await peek.waitFor({ state: 'detached' });
         await button('Actions for Release checks').click();
       } else await target.press('ArrowRight');
       await sheet.waitFor();
@@ -441,7 +499,13 @@ try {
       await capture('sidebar-actions');
       await action('Preview').click();
       await sheet.getByText('All 71 tests passed.').waitFor();
+      await checkImages(inline);
       await capture('sidebar-expanded');
+      await inline.getByRole('button', { name: 'Open Desktop.png' }).click();
+      await viewer.locator('.viewer-title').getByText('Desktop.png').waitFor();
+      await viewer.getByRole('button', { name: 'Close', exact: true }).click();
+      await viewer.waitFor({ state: 'detached' });
+      assert.equal(await draft.inputValue(), 'Can we keep the search open?');
       await page.evaluate(() => { window.denyCopy = true; });
       await id.click();
       await sheet.getByRole('textbox').waitFor();

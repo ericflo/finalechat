@@ -1,7 +1,8 @@
 import { useLayoutEffect, useState } from "react";
 import { threadTitle } from "../lib/inbox";
 import { deleteThread, toast } from "../lib/store";
-import type { Thread } from "../lib/types";
+import type { Attachment, Thread } from "../lib/types";
+import { ImageViewer } from "./Attachments";
 import { Avatar, ConfirmSheet, Link, Sheet } from "./Common";
 import { IconChevron, IconClose } from "./Icons";
 import { RenameSheet } from "./ThreadDetails";
@@ -18,6 +19,7 @@ type Props = {
 
 export function ThreadRowActions({ thread: t, onClose, onOpen, anchor, current }: Props) {
   const [expanded, setExpanded] = useState(false);
+  const [viewing, setViewing] = useState<{ items: Attachment[]; index: number } | null>(null);
   const [panel, setPanel] = useState<"actions" | "edit" | "delete">("actions");
   const title = threadTitle(t);
   useLayoutEffect(() => anchor && restoreRowFocus(anchor), [anchor]);
@@ -50,11 +52,12 @@ export function ThreadRowActions({ thread: t, onClose, onOpen, anchor, current }
       </div>
       {expanded && (
         <div className="thread-preview inline-preview" role="region" aria-label="Thread preview">
-          <PreviewContent thread={t} />
+          <PreviewContent thread={t} onOpen={(items, index) => setViewing({ items, index })} />
           <Link href={`/t/${t.id}`} onClick={onOpen}>Open thread <IconChevron aria-hidden /></Link>
         </div>
       )}
       <InboxActions thread={t} current={current} onClose={onClose} onPanel={setPanel} />
+      {viewing && <ImageViewer {...viewing} onClose={() => setViewing(null)} />}
     </Sheet>
   );
 }
