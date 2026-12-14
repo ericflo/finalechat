@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, APIError } from "../lib/api";
 import { renderMarkdown, renderText } from "../lib/markdown";
 import { readerPassages } from "../lib/readerPassages";
-import { scrollToPassage } from "../lib/passage";
+import { matchingFiles, revealFile, scrollToPassage } from "../lib/passage";
 import type { LinkedQuote } from "../lib/reply";
 import { getState, onMessageRemoved } from "../lib/store";
 import { fullDateTime } from "../lib/time";
@@ -87,18 +87,26 @@ export function OriginalContent({ message, quote, pattern, occurrence = 0, onOcc
   const html = useMemo(() => ({
     __html: message.format === "markdown" ? renderMarkdown(message.body) : renderText(message.body),
   }), [message]);
-  const [passages, setPassages] = useState<ReturnType<typeof readerPassages>>();
-  const count = passages?.count ?? 0;
+  const [passages, setPassages] = useState<{
+    text: ReturnType<typeof readerPassages>; files: ReturnType<typeof matchingFiles>;
+  }>();
+  const count = passages ? passages.text.count + passages.files.length : 0;
   const move = (by: number) => onOccurrence?.((occurrence + by + count) % count);
   useLayoutEffect(() => {
     const needle = pattern ?? quote;
-    const body = ref.current!.querySelector<HTMLElement>(".md")!;
-    setPassages(needle ? readerPassages(body, needle) : undefined);
+    const el = ref.current!;
+    setPassages(needle ? {
+      text: readerPassages(el.querySelector<HTMLElement>(".md")!, needle),
+      files: pattern ? matchingFiles(el, pattern) : [],
+    } : undefined);
   }, [quote, pattern, html]);
 
   useLayoutEffect(() => {
     const el = ref.current!;
-    const selected = passages?.mark(occurrence);
+    if (!passages) return;
+    const file = passages.files[occurrence - passages.text.count];
+    if (file) return revealFile(file, "reader-hit", el).clear;
+    const selected = passages.text.mark(occurrence);
     if (!selected) return;
     const { first, clear } = selected;
     if (pattern) {

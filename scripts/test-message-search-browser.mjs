@@ -55,7 +55,7 @@ try {
     originals[4].origin = 'session';
     const hits = () => originals.map(m => ({
       ...m, title: entries[m.thread_id].title, agent: ['Codex', 'Claude Code', 'Codex', 'eagent'][Number(m.thread_id) % 4],
-      preview: m.body, filenames: m.id === 'm2' ? ['icon.svg', 'mobile-installation steps.png'] : [],
+      preview: m.body, filenames: m.id === 'm2' ? ['icon.svg', 'mobile-installation steps.png'] : m.attachments?.map(a => a.filename) ?? [],
     }));
     const searches = [];
     let fullThread = false;
@@ -665,6 +665,59 @@ try {
     await page.reload();
     await page.locator('#message-m1[tabindex="-1"]').waitFor();
     assert.equal(await highlight(), undefined, 'copied links and reloads have no private search hint');
+
+    // Filenames on gallery buttons are not body text. Keep the selected
+    // screenshot through a trip to the thread and a separate local Find.
+    originals[1].attachments = ['Contrast-phone.png', 'Contrast-tablet.png', 'Contrast-desktop.png', 'Contrast.log'].map((filename, i) => {
+      const url = '/api/v1/attachments/check-' + i;
+      return { id: 'check-' + i, filename, message_id: 'm1', thread_id: '1', size: 256, created_at: ago(30), url,
+        ...(i === 3 ? { kind: 'file', content_type: 'text/plain' } :
+          { kind: 'image', content_type: 'image/png', thumb_url: url + '/thumb', width: [390, 820, 1366][i], height: [844, 1180, 900][i] }) };
+    });
+    const samples = process.env.FINALECHAT_GALLERY_FIXTURES;
+    await page.route('**/api/v1/attachments/check-*/thumb', route => {
+      const index = Number(/check-(\d+)/.exec(route.request().url())[1]);
+      return route.fulfill(samples
+        ? { path: path.join(samples, (index+1) + '.png'), contentType: 'image/png' }
+        : { path: path.join(root, 'web/public/og.jpg'), contentType: 'image/jpeg' });
+    });
+    await page.goto(base + '/search');
+    await search('contrast');
+    await rows.first().waitFor();
+    await button('Read results').click();
+    const imageHit = reader.locator('.att-image[data-reader-hit]');
+    await imageHit.waitFor();
+    assert.equal(await imageHit.getAttribute('title'), 'Contrast-phone.png');
+    await reader.getByText('1/4', { exact: true }).waitFor();
+    await button('Next match in message').click();
+    await reader.locator('.att-image img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
+    assert.equal(await imageHit.getAttribute('title'), 'Contrast-tablet.png');
+    assert.ok(await imageHit.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const reader = el.closest('.original-content').getBoundingClientRect();
+      return rect.top >= reader.top && rect.bottom <= reader.bottom;
+    }));
+    await capture('reader-attachment');
+    await reader.getByRole('link', { name: 'Show in thread' }).click();
+    const linked = page.locator('#message-m1 .att-image[data-linked-hit]');
+    await linked.waitFor();
+    assert.equal(await linked.getAttribute('title'), 'Contrast-tablet.png');
+    await linked.locator('img').evaluate(el => el.decode());
+    await capture('linked-attachment');
+    await button('Find in thread').click();
+    const local = page.getByRole('searchbox', { name: 'Find in thread' });
+    await local.fill('contrast.log');
+    const log = page.locator('#message-m1 .att-file[data-thread-hit]');
+    await log.waitFor();
+    await capture('find-attachment');
+    await button('Close search').click();
+    await log.waitFor({ state: 'detached' });
+    assert.equal(await linked.getAttribute('title'), 'Contrast-tablet.png');
+    await button('Back').click();
+    await rows.first().waitFor();
+    await rows.first().click();
+    await linked.waitFor();
+    assert.equal(await linked.getAttribute('title'), 'Contrast-phone.png');
 
     fullThread = true;
     await page.goto(base + '/t/6');

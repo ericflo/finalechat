@@ -23,3 +23,27 @@
 .original-jump:hover { background: var(--accent-soft); }
 .original-jump svg { width: 16px; height: 16px; }
 .original-content mark.quoted-passage { background: #ffdf83; color: #201a09; }
+
+/* A linked file and local Find have independent lifetimes. Give the
+   filename the row's width, even on a four-across phone gallery. */
+:is(.att-image, .att-file):is([data-reader-hit], [data-thread-hit], [data-linked-hit]:not([data-find-match] *)) {
+  outline: 3px solid #ffbc29; outline-offset: -3px;
+  &.att-image::after {
+    content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    border: 8px solid transparent; border-top: 9px solid #ffbc29; pointer-events: none;
+  }
+  & .att-name { white-space: normal; overflow-wrap: anywhere; }
+  &:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+}
+.att-row:is([data-reader-hit-label], [data-thread-hit-label], [data-linked-hit-label]:not([data-find-match] *)) {
+  position: relative; margin-top: 24px;
+  &::before {
+    position: absolute; top: -24px; inset-inline: 0; text-align: center;
+    padding: 2px 7px; color: #201a09; background: #ffdf83; border-radius: 6px;
+    font-size: 12px; line-height: 17px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  }
+}
+.att-row[data-reader-hit-label]::before { content: attr(data-reader-hit-label); }
+.att-row[data-linked-hit-label]:not([data-find-match] *)::before { content: attr(data-linked-hit-label); }
+.att-row[data-thread-hit-label]::before { content: attr(data-thread-hit-label); }
