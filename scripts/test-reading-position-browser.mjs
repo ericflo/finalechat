@@ -128,6 +128,27 @@ try {
     const anchor = page.locator('#message-m77');
     const position = (row = anchor) => row.evaluate(el => el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom);
     await page.goto(base + '/t/a');
+    const rotate = async check => {
+      for (const viewport of [{ width, height: 460 }, { width: height, height: width }, { width, height }]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await check();
+      }
+    };
+    if (name === 'phone') {
+      await page.locator('#message-m239').waitFor();
+      const draft = page.locator('.composer textarea');
+      await draft.fill('Keep the previous ranking\nbehind a flag.');
+      const atEnd = () => page.waitForFunction(() => {
+        const root = document.scrollingElement;
+        return Math.abs(root.scrollHeight - root.clientHeight - root.scrollTop) < 2;
+      });
+      await atEnd();
+      await capture('before-keyboard');
+      await rotate(atEnd);
+      assert.ok(await draft.evaluate(el => document.activeElement === el));
+      await draft.fill('');
+    }
     await button('Load earlier messages').click();
     await anchor.waitFor();
     await anchor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.thread-page .topbar').getBoundingClientRect().bottom - 10));
@@ -232,6 +253,9 @@ try {
     }
     const offset = await position();
     await capture('reading');
+    if (name === 'phone') {
+      await rotate(async () => assert.ok(Math.abs(offset - await position()) < 2, 'kept the first visible message'));
+    }
     if (name === 'tablet') {
       for (const label of ['Show thread list', 'Hide thread list']) {
         await button(label).tap();

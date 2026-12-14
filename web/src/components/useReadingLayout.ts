@@ -3,9 +3,9 @@ import { capturePlace, restorePlace } from "../lib/threadPlace";
 import { sheetsOpen } from "./Common";
 
 // Keep the visible message at the same distance from the header while
-// columns, text size or the desktop window change. At the live end, follow
+// columns, text size or the viewport change. At the live end, follow
 // the last reply instead. The transcript itself remains the page scroller.
-export function useReadingWidth(listRef: RefObject<HTMLElement | null>, loaded: boolean,
+export function useReadingLayout(listRef: RefObject<HTMLElement | null>, loaded: boolean,
   atBottomRef: RefObject<boolean>, scrollToBottom: () => void) {
   useEffect(() => {
     const list = listRef.current;
@@ -13,24 +13,25 @@ export function useReadingWidth(listRef: RefObject<HTMLElement | null>, loaded: 
     let frame: number | undefined;
     let gesture: unknown;
     let width = window.innerWidth;
+    let height = window.innerHeight;
     let timer: number | undefined;
     const capture = () => atBottomRef.current ? "latest" as const : capturePlace(list);
     let place: ReturnType<typeof capture>;
     let resting: ReturnType<typeof capture>;
-    // Native resize events arrive after layout. Keep one settled position
-    // on desktop, off the scroll path. Ignore a phone keyboard changing
-    // height and never measure a transcript locked behind a sheet.
+    // On rotation WebKit can dispatch both scroll and scrollend before
+    // resize. Neither should replace the last position at the old size.
+    const sameSize = () => window.innerWidth === width && window.innerHeight === height;
     const remember = () => {
       clearTimeout(timer);
-      if (frame !== undefined) return;
-      resting = width >= 960 && !sheetsOpen ? capture() : null;
+      if (frame !== undefined || !sameSize()) return;
+      resting = !sheetsOpen ? capture() : null;
     };
     const settle = () => {
       clearTimeout(timer);
-      if (width >= 960) timer = window.setTimeout(remember, 80);
+      timer = window.setTimeout(remember, 80);
     };
     const scrolling = () => {
-      if (frame === undefined && window.innerWidth === width) resting = null;
+      if (frame === undefined && sameSize()) resting = null;
       settle();
     };
     const apply = () => {
@@ -44,9 +45,10 @@ export function useReadingWidth(listRef: RefObject<HTMLElement | null>, loaded: 
       });
     };
     const resized = () => {
-      if (window.innerWidth === width) return;
+      if (sameSize()) return;
       width = window.innerWidth;
-      if (width < 960 || sheetsOpen) resting = null;
+      height = window.innerHeight;
+      if (sheetsOpen) resting = null;
       if (resting) {
         place = resting;
         apply();

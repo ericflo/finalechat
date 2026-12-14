@@ -5,9 +5,15 @@ import { useChatSize } from "./appearance";
 // wrapping again on rotation, sidebar changes, or revealing a folded card.
 function fit(el: HTMLTextAreaElement) {
   if (!el.clientWidth) return;
+  // Measuring at one row briefly shortens the page. Firefox and WebKit
+  // can clamp the scroll position before the new height takes effect.
+  const top = window.scrollY;
   el.style.height = "auto";
   const border = el.offsetHeight - el.clientHeight;
-  el.style.height = `${el.scrollHeight + border}px`;
+  const height = el.scrollHeight + border;
+  const clamped = window.scrollY < top;
+  el.style.height = `${height}px`;
+  if (clamped) window.scrollTo({ top, behavior: "instant" });
 }
 
 export function useGrowingTextarea(ref: RefObject<HTMLTextAreaElement | null>, value: string) {

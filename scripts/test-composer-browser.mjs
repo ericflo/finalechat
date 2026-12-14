@@ -677,6 +677,33 @@ try {
     await page.getByRole('button', { name: 'Dismiss send error' }).click();
     assert.equal(await input.inputValue(), newer);
     assert.equal(sent.length, 16);
+    if (name === 'phone') {
+      fail = false;
+      const bell = page.locator('.relay-bell');
+      await bell.tap();
+      await page.locator('#message-sent17').waitFor();
+      assert.equal(sent.at(-1).body, '/notify-done');
+      await page.setViewportSize({ width: 320, height: 400 });
+      const controls = page.locator('.short-controls .relay-badge');
+      await controls.waitFor();
+      assert.ok((await page.locator('.topbar').boundingBox()).height <= 58);
+      assert.ok(await controls.evaluate(el => el.getBoundingClientRect().top >=
+        document.querySelector('.thread-heading').getBoundingClientRect().bottom));
+      await captureUpload('short-header');
+      await controls.tap();
+      const done = page.getByRole('dialog').getByRole('button', { name: /^Tell me when/ });
+      await done.waitFor();
+      assert.ok(await done.isDisabled(), 'a pending notification also disables the sheet action');
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 844, height: 390 });
+      await bell.waitFor();
+      assert.ok(await bell.isDisabled());
+      await page.setViewportSize({ width, height });
+      await page.locator('.thread-overview .relay-bell').waitFor();
+      assert.ok(await bell.isDisabled());
+      assert.equal(sent.length, 17);
+      assert.equal(await input.inputValue(), newer);
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);

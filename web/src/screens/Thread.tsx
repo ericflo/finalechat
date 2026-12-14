@@ -10,7 +10,7 @@ import { MessageActionProvider, MessageActionSheet, MessageFooter, type MessageM
 import { useMarkdownActions } from "../components/MarkdownActions";
 import { FindButton } from "../components/FindButton";
 import { PromptNavigation } from "../components/PromptNavigation";
-import { useReadingWidth } from "../components/useReadingWidth";
+import { useReadingLayout } from "../components/useReadingLayout";
 import { ReadingControls } from "../components/ReadingControls";
 import { ThreadOptions } from "../components/ThreadOptions";
 import { ThreadStar } from "../components/ThreadStar";
@@ -43,6 +43,7 @@ import { SessionMark, StopSessionSheet } from "../components/Session";
 import { ThreadArtifacts } from "./Artifacts";
 import { useGrowingTextarea } from "../lib/useGrowingTextarea";
 import { relayBlocked, replySource } from "../lib/inbox";
+import { useWideLayout } from "../lib/useWideLayout";
 import { useChatLayout } from "../lib/appearance";
 import "./transcript.css";
 import { useLinkedQuestion } from "../components/LinkedQuestion";
@@ -351,7 +352,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
-  useReadingWidth(listRef, !!loaded, atBottomRef, scrollToBottom);
+  useReadingLayout(listRef, !!loaded, atBottomRef, scrollToBottom);
 
   const onScroll = useCallback(() => {
     const el = document.scrollingElement;
@@ -504,18 +505,28 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
     }
   }, [scrollToBottom]);
 
+  // Both the controls sheet and bell can request a notification. Keep
+  // their state together while the host acknowledges it, even if opening
+  // the keyboard moves the bell between the overview and title.
+  const [notifyKey, setNotifyKey] = useState<string>();
+  useEffect(() => setNotifyKey(undefined), [id, relay?.state, relay?.target, relay?.notify_done]);
+  const controlRelay = relay && notifyKey ? { ...relay, notify_done: true } : relay;
+
   // A relay command is an ordinary message. Reuse its key on a transport retry.
   const sendCommand = useCallback((text: string) => {
     const key = newKey();
     const attempt = (): Promise<void> => {
+      if (text === "/notify-done") setNotifyKey(key);
       handleSending(true);
       return sendMessage(id, text, [], key).catch((e) => {
+        if (text === "/notify-done") setNotifyKey(current => current === key ? undefined : current);
         handleSending(false);
         toast(e instanceof Error ? e.message : "Could not send", "error", { label: "Retry", onClick: () => void attempt() });
       });
     };
     void attempt();
   }, [id, handleSending]);
+  const short = useWideLayout("short");
   const relayTarget = relay?.target || relay?.agent || relay?.name || "";
   const retryReceipt = useCallback((m: Message) => retryRelayMessage(m, relayTarget), [relayTarget]);
   const reuseText = useCallback((text: string) => composer.current?.reuse(text), [composer]);
@@ -585,6 +596,13 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   const who = agent || thread?.external_id;
   const archived = focusedMessage && !items.some(it => it.kind === "message" && it.m.id === focusedMessage.id);
   const canLoadRecent = hasOlder && !moreUnread && !finding;
+  // Keep pending questions in reach. Otherwise the agent controls can
+  // use the byline when the keyboard or landscape leaves little height.
+  const compact = short && !!relay && !pending?.length && !finding && !adjusting;
+  const controls = controlRelay && <>
+    <RelayBadge relay={controlRelay} onOpen={() => setRelayMenu(true)} />
+    <NotifyBell relay={controlRelay} onSend={sendCommand} />
+  </>;
   // On phones, share the fourth toolbar slot with Session explorer. If
   // both are useful, pin the gallery beside the scrollable overview.
   const mobileGallery = hasFiles && (attached || hasOlder);
@@ -620,6 +638,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
           ) : title
         }
         backTo={backTo}
+        subtitle={compact && <span className="short-controls">{controls}</span>}
         navigation={showList}
         switcher={{ current: id, open: () => setSwitching("pointer") }}
         right={
@@ -635,13 +654,13 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         status={loaded && !boundary ? <ThreadRefresh failed={load === "error"} retry={retry} /> : undefined}
         below={finding ? (
           <ThreadSearch thread={id} items={items} held={held} hasOlder={!!hasOlder} loading={loadingOlder} onEarlier={loadOlder} onMatch={setMatch} onClose={closeFind} />
-        ) : thread ? (
+        ) : thread && !compact ? (
           <ThreadOverview thread={thread} onDetails={() => setDetails(true)} onRename={() => setRenaming(true)}
             mobileFiles={mobileGallery && hasArtifacts && filesLink}
             lead={pending?.length || relay ? (
               <>
                 {!!pending?.length && <PendingQuestions questions={pending} />}
-                {relay && <><RelayBadge relay={relay} onOpen={() => setRelayMenu(true)} /><NotifyBell relay={relay} onSend={sendCommand} /></>}
+                {controls}
               </>
             ) : null} />
         ) : null}
@@ -745,7 +764,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         onQuote={setOriginal}
         handle={composer}
       />
-      {relayMenu && relay && <RelaySheet thread={id} relay={relay} onClose={() => setRelayMenu(false)} onSend={sendCommand} stopSession={stoppable ? { label: stoppable.stop?.label || "Stop session", onClick: () => { setRelayMenu(false); setStopOpen("stop"); } } : undefined} />}
+      {relayMenu && controlRelay && <RelaySheet thread={id} relay={controlRelay} onClose={() => setRelayMenu(false)} onSend={sendCommand} stopSession={stoppable ? { label: stoppable.stop?.label || "Stop session", onClick: () => { setRelayMenu(false); setStopOpen("stop"); } } : undefined} />}
       {stopOpen && stoppable && <StopSessionSheet session={stoppable} archive={stopOpen === "archive"} onClose={() => setStopOpen(false)} onArchived={() => { if (window.location.pathname === `/t/${id}`) goBack("/"); }} />}
       {viewing && <ImageViewer items={viewing.items} index={viewing.index} onClose={() => setViewing(null)} />}
 

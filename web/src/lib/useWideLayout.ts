@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 const layouts = {
   inbox: "(min-width: 760px)",
   thread: "(min-width: 960px)",
+  short: "(max-height: 600px)",
   reader: "(min-width: 960px) and (min-height: 520px)",
   beside: "(min-width: 1280px) and (min-height: 520px)",
   tablet: "(min-width: 760px) and (width < 960px) and (min-height: 500px)",

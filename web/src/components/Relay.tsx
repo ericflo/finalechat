@@ -117,7 +117,7 @@ export function RelayBadge({ relay, onOpen }: { relay: ThreadRelay; onOpen: () =
     <button type="button" className={`relay-badge ${relay.state}`} onClick={onOpen} aria-haspopup="dialog" aria-label={`${name}, ${status}. Controls`} title={`${relay.label || name}: ${relay.state}${status !== relay.state ? `, ${status}` : ""}`}>
       <span className="relay-dot" aria-hidden="true" />
       <span className="relay-badge-text">
-        {name} · {status}
+        <span className="relay-name">{name} · </span>{status}
       </span>
       <IconExpand aria-hidden="true" />
     </button>
@@ -127,11 +127,8 @@ export function RelayBadge({ relay, onOpen }: { relay: ThreadRelay; onOpen: () =
 /** The bell beside the badge while the agent works: one buzz when this turn
  * ends. Filled once armed; eagent confirms with meta.relay.notify_done. */
 export function NotifyBell({ relay, onSend }: { relay: ThreadRelay; onSend: (command: string) => void }) {
-  const [asked, setAsked] = useState(false);
-  // A new turn (or eagent's word) settles what was asked.
-  useEffect(() => setAsked(false), [relay.state, relay.notify_done]);
   if (relay.state !== "working") return null;
-  const armed = relay.notify_done || asked;
+  const armed = relay.notify_done;
   const label = armed ? "You'll get a buzz when this turn ends" : "Tell me when it's done";
   return (
     <button
@@ -141,10 +138,7 @@ export function NotifyBell({ relay, onSend }: { relay: ThreadRelay; onSend: (com
       aria-pressed={armed}
       title={label}
       disabled={armed}
-      onClick={() => {
-        setAsked(true);
-        onSend("/notify-done");
-      }}
+      onClick={() => onSend("/notify-done")}
     >
       <IconBell aria-hidden="true" fill={armed ? "currentColor" : "none"} />
     </button>

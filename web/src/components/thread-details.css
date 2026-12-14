@@ -118,3 +118,25 @@
 
 /* A pending question can sit many pages above the live conversation. */
 .thread-page .meta-strip:empty { display: none; }
+
+/* Two independent targets fit the 56px title row. If the bell doesn't
+   fit, the same notification action lives in the agent controls. */
+.topbar-title:has(.short-controls) .thread-heading { min-height: 26px; }
+.topbar-title:has(.short-controls) .thread-heading-name { display: block; white-space: nowrap; }
+.topbar-title:has(.short-controls) .thread-byline { display: none; }
+.short-controls { display: flex; gap: 2px; padding-bottom: 2px; }
+.short-controls :focus-visible { outline-offset: -2px; }
+.short-controls .relay-badge { flex-shrink: 1; min-width: 0; padding: 1px 4px; font-size: 12px; gap: 3px; }
+.short-controls .relay-badge.working { color: var(--accent-strong); }
+.short-controls .relay-bell:not(.armed) { background: none; border: none; }
+@container (width < 165px) {
+  .short-controls .relay-bell { display: none; }
+}
+@container (width < 128px) {
+  .short-controls .relay-name { display: none; }
+}
+/* Files also live in Thread options. Keep enough space to identify the
+   thread and agent on the smallest phones. */
+@media (width < 360px) {
+  .topbar-inner:has(.short-controls) .thread-files-link { display: none; }
+}
