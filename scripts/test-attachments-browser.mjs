@@ -277,13 +277,17 @@ try {
     await button('Quote point').click();
     const preview = page.locator('#quoted-text button bdi');
     await preview.waitFor();
-    assert.equal(await preview.textContent(), 'Image 8 · ' + images[7].filename + ' · (' + spot + ') px from top left · 2400 × 1260');
+    const exactQuote = 'Image 8 · ' + images[7].filename + ' · (' + spot + ') px from top left · 2400 × 1260';
+    assert.equal(await preview.textContent(), images[7].filename);
+    assert.equal(await page.locator('#quoted-text button').getAttribute('aria-label'), 'View original message — ' + exactQuote);
+    const caption = page.locator('.reply-image-label span');
+    assert.equal(await caption.innerText(), '8 / 8 · ' + spot + ' px');
+    assert.ok(await caption.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(await page.locator('.reply-preview').evaluate(el => el.offsetHeight <= 46));
     assert.equal(await composer.inputValue(), draft);
     assert.ok(await composer.evaluate(el => el === document.activeElement));
-    await preview.click();
     const source = page.getByRole('dialog', { name: 'Original message' });
     const detail = source.locator('.quoted-image');
-    await detail.locator('img').evaluate(img => img.decode());
     const [px, py] = spot.split(', ').map(Number);
     const verifyMark = async (target, ring) => {
       await ring.evaluate(el => Promise.all(el.parentElement.getAnimations({ subtree: true }).map(a => a.finished)));
@@ -294,6 +298,9 @@ try {
       assert.ok(Math.abs(cy - bounds.y - bounds.height * (py + .5) / 1260) < 1);
       assert.ok(cx > 0 && cx < width && cy > 0 && cy < height, 'point remains visible');
     };
+    await verifyMark(page.locator('#quoted-text img'), page.locator('#quoted-text .image-marker'));
+    await preview.click();
+    await detail.locator('img').evaluate(img => img.decode());
     await verifyMark(detail.locator('img'), detail.locator('.image-marker'));
     await detail.click();
     await dialog.waitFor();
@@ -305,6 +312,16 @@ try {
     assert.equal(await dialog.locator('.viewer-slide[aria-hidden=false] .image-marker').count(), 0);
     await button('Close').click();
     await source.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByLabel('Edit quote').click();
+    assert.equal(await composer.inputValue(), '> ' + exactQuote + '\n\n' + draft);
+    await composer.fill(draft);
+    await opener.click();
+    await reply.click();
+    await button('Quote image').click();
+    await preview.waitFor();
+    assert.equal(await preview.textContent(), images[7].filename);
+    assert.equal(await page.locator('#quoted-text .image-marker').count(), 0);
+    assert.equal(await composer.inputValue(), draft);
     await page.getByLabel('Remove quote').click();
     await composer.fill('');
     await page.locator('#message-m3 .att-image').last().click();

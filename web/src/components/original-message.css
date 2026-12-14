@@ -53,22 +53,6 @@
   margin-bottom: 12px; color: var(--text); font-size: 13px; line-height: 1.3;
 }
 .quoted-image:hover { border-color: var(--accent); }
-.quoted-image-window {
-  display: block; container-type: size; height: clamp(138px, 24dvh, 220px);
-  position: relative; overflow: hidden; background: #141419;
-}
-.quoted-image-fit { display: block; height: 100%; }
-.quoted-image-window img { display: block; width: 100%; height: 100%; max-width: none; }
-.quoted-image-fit img { object-fit: contain; }
-/* Center the point, stopping at each edge to keep as much context as possible. */
-.quoted-image-detail {
-  --w: max(100cqw, 100cqh * var(--ratio), var(--size));
-  --h: calc(var(--w) / var(--ratio));
-  position: absolute; width: var(--w); height: var(--h);
-  left: clamp(100cqw - var(--w), 50cqw - var(--x) * var(--w), 0px);
-  top: clamp(100cqh - var(--h), 50cqh - var(--y) * var(--h), 0px);
-}
-.quoted-image-detail .image-marker { left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); }
 .quoted-image-info {
   display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px;
   color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap;

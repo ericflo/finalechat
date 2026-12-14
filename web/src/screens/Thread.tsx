@@ -1567,7 +1567,7 @@ function Composer({ navigation, threadId, ended, relay, host, onSending, onComma
       >
         <div className="composer-tools">
           {(quote || uploads.length > 0) && (
-            <ReplyExtras threadId={threadId} quote={quote} uploads={uploads}
+            <ReplyExtras threadId={threadId} quote={quote} replyTo={replyTo} uploads={uploads}
               onOpen={replyTo ? () => onQuote({ quote, replyTo }) : undefined}
               onEdit={() => {
                 // Editing moves the quoted text into the field before selecting it.

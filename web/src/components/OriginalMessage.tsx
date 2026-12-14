@@ -9,6 +9,7 @@ import { getState, onMessageRemoved } from "../lib/store";
 import { fullDateTime } from "../lib/time";
 import type { Attachment, Message } from "../lib/types";
 import { AttachmentList, ImageViewer } from "./Attachments";
+import { ImageDetail } from "./ImageDetail";
 import { Sheet, Spinner } from "./Common";
 import { IconChevron, IconClose, IconDown, IconMaximize } from "./Icons";
 import { useMarkdownActions } from "./MarkdownActions";
@@ -155,21 +156,10 @@ export function OriginalContent({ message, quote, pattern, occurrence = 0, onOcc
 function QuotedImage({ item, point, index, count, onOpen }: {
   item: Attachment; point?: ImagePoint; index: number; count: number; onOpen: () => void;
 }) {
-  const [src, setSrc] = useState(item.display_url ?? item.url);
-  const { width, height } = item;
-  const detail = point && width && height ? {
-    "--ratio": width / height, "--size": Math.min(width, 1600) + "px",
-    "--x": (point.x + .5) / width, "--y": (point.y + .5) / height,
-  } as React.CSSProperties : undefined;
   return (
     <button type="button" className="quoted-image" aria-haspopup="dialog" onClick={onOpen}
       aria-label={`Open ${item.filename}${point ? ` at ${point.x}, ${point.y} px` : ""}`}>
-      <span className="quoted-image-window">
-        <span className={detail ? "quoted-image-detail" : "quoted-image-fit"} style={detail}>
-          <img src={src} alt={item.filename} onError={() => setSrc(item.url)} />
-          {detail && <span className="image-marker" />}
-        </span>
-      </span>
+      <ImageDetail item={item} point={point} />
       <span className="quoted-image-info">
         {count > 1 && <span>{index + 1} / {count}</span>}
         <bdi>{item.filename}</bdi>

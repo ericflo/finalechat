@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { removeUploads, upload, type PendingUpload } from "../lib/uploads";
+import { quotedImage } from "../lib/messageQuote";
+import { useStore } from "../lib/store";
+import { ImageDetail } from "./ImageDetail";
 import { UploadTray } from "./Attachments";
 import { Sheet } from "./Common";
 import { IconAlert, IconAttach, IconChevron, IconClose, IconEdit, IconReply } from "./Icons";
@@ -9,6 +12,7 @@ import "./reply-extras.css";
 type Props = {
   threadId: string;
   quote: string;
+  replyTo?: string;
   uploads: PendingUpload[];
   onOpen?: () => void;
   onEdit: () => void;
@@ -19,8 +23,16 @@ type Props = {
 // controls in one place so rotating the device never duplicates controls
 // or interrupts a retry. Mount the sheet outside the sticky composer so
 // it can cover the header and stay fixed to the viewport.
-export function ReplyExtras({ threadId, quote, uploads, onOpen, onEdit, onRemove }: Props) {
+export function ReplyExtras({ threadId, quote, replyTo, uploads, onOpen, onEdit, onRemove }: Props) {
   const [open, setOpen] = useState(false);
+  // Only enhance a quote whose source is already in this thread. A
+  // restored draft must not request missing history just for a preview.
+  const original = useStore(s => replyTo && quote.startsWith("Image ")
+    ? s.messages[threadId]?.find(m => m.id === replyTo && m.sender === "agent" && !m.deleted)
+    : undefined);
+  const image = useMemo(() => original?.attachments ? quotedImage(quote, original.attachments) : undefined,
+    [original, quote]);
+  const spot = image?.point ? `${image.point.x}, ${image.point.y} px` : "";
   const failed = uploads.some(u => u.error);
   const uploading = uploads.some(u => !u.attachment && !u.error);
   const files = uploads.length === 1 ? uploads[0]!.file.name : `${uploads.length} files`;
@@ -34,16 +46,25 @@ export function ReplyExtras({ threadId, quote, uploads, onOpen, onEdit, onRemove
     <>
       {quote && (
         <div className="reply-preview" role="group" aria-label="Quoted message">
-          <IconReply aria-hidden />
+          {!image && <IconReply aria-hidden />}
           <span id="quoted-text" role="status">
             {onOpen ? (
-              <button type="button" className="reply-original" aria-haspopup="dialog" title="View original message"
+              <button type="button" className="reply-original" aria-haspopup="dialog" title={image ? quote : "View original message"}
                 aria-label={`View original message — ${quote}`}
                 onMouseDown={e => {
                   if (document.activeElement?.matches(".composer textarea")) e.preventDefault();
                 }}
                 onClick={() => actOnQuote(onOpen)}>
-                <bdi>{quote}</bdi><IconChevron aria-hidden />
+                {image ? (
+                  <>
+                    <ImageDetail key={image.item.id} item={image.item} point={image.point} />
+                    <span className="reply-image-label">
+                      <bdi>{image.item.filename}</bdi>
+                      <span>{image.items.length > 1 ? `${image.index + 1} / ${image.items.length}` : "Image"}{spot && ` · ${spot}`}</span>
+                    </span>
+                  </>
+                ) : <bdi>{quote}</bdi>}
+                <IconChevron aria-hidden />
               </button>
             ) : <bdi>{quote}</bdi>}
           </span>
@@ -65,7 +86,7 @@ export function ReplyExtras({ threadId, quote, uploads, onOpen, onEdit, onRemove
       <button type="button" className={`extras-summary${failed ? " failed" : ""}`} aria-haspopup="dialog"
         aria-label={["Reply details", quote, uploads.length && fileStatus].filter(Boolean).join(", ")}
         onClick={() => setOpen(true)}>
-        {quote && <span><IconReply aria-hidden /><bdi>{quote}</bdi></span>}
+        {quote && <span><IconReply aria-hidden /><bdi>{image && spot ? `${spot} · ${image.item.filename}` : quote}</bdi></span>}
         {uploads.length > 0 && (
           <span>
             {failed ? <IconAlert aria-hidden /> : <IconAttach aria-hidden />}
