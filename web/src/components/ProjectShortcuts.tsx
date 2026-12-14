@@ -1,15 +1,19 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { IconChevron, IconFolder } from "./Icons";
-import "./project-filter.css";
+import { createPortal } from "react-dom";
+import type { ProjectGroup } from "../lib/inbox";
+import { Sheet } from "./Common";
+import { IconChevron, IconDown, IconFolder } from "./Icons";
+import { ProjectFilter } from "./ProjectFilter";
 
 type Props = {
-  names: string[];
+  projects: ProjectGroup[];
   onPick: (name: string, keyboard: boolean) => void;
   onEscape: () => void;
 };
 
-export function ProjectShortcuts({ names, onPick, onEscape }: Props) {
+export function ProjectShortcuts({ projects, onPick, onEscape }: Props) {
   const list = useRef<HTMLDivElement>(null);
+  const [picker, setPicker] = useState<"keyboard" | "touch" | null>(null);
   const [direction, setDirection] = useState<"next" | "start" | null>(null);
 
   useLayoutEffect(() => {
@@ -30,14 +34,17 @@ export function ProjectShortcuts({ names, onPick, onEscape }: Props) {
       observer.disconnect();
       el.removeEventListener("scroll", update);
     };
-  }, [names]);
+  }, [projects]);
 
-  return (
+  return <>
     <div className="project-shortcuts" role="group" aria-label="Search recent projects"
       onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); onEscape(); } }}>
       <div ref={list} tabIndex={-1}>
-        <span>Projects</span>
-        {names.map(name => (
+        <button type="button" className="browse-projects" aria-label="Browse recent projects" aria-haspopup="dialog"
+          onClick={e => setPicker(!e.detail || matchMedia("(pointer: fine)").matches ? "keyboard" : "touch")}>
+          Projects <IconDown aria-hidden />
+        </button>
+        {projects.slice(0, 6).map(({ name }) => (
           <button key={name} type="button" title={name} aria-label={`Filter by project ${name}`} onClick={e => onPick(name, e.detail === 0)}>
             <IconFolder aria-hidden /><bdi>{name}</bdi>
           </button>
@@ -49,5 +56,14 @@ export function ProjectShortcuts({ names, onPick, onEscape }: Props) {
           el.scrollLeft = direction === "start" ? 0 : el.scrollLeft + el.clientWidth * .8;
         }}><IconChevron aria-hidden /></button>}
     </div>
-  );
+    {picker && createPortal(
+      <Sheet className="thread-switcher project-picker" label="Choose a project" fitKeyboard onClose={() => setPicker(null)}>
+        <ProjectFilter projects={projects} dialog autoFocus={picker === "keyboard"} onCancel={() => setPicker(null)}
+          onPick={(name, keyboard) => {
+            setPicker(null);
+            onPick(name, keyboard);
+          }} />
+      </Sheet>, document.body,
+    )}
+  </>;
 }

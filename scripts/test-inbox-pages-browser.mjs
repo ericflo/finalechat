@@ -266,6 +266,41 @@ try {
     assert.equal(await field.inputValue(), 'Launch');
     assert.equal((await titles()).length, 6);
     assert.deepEqual(requests.filter(r => r.q).map(r => r.q), ['Launch', 'Launch', 'Launch']);
+    // The quick row stays compact while a project beyond it remains
+    // reachable by name on a phone and from the keyboard.
+    await field.press('Escape');
+    await field.blur();
+    for (let i = 0; i < 8; i++) {
+      await post(thread('tool-' + i, 'Review tool ' + i, {
+        last_activity_at: ago(100 + i), meta: { project: '/dev/tool-' + i },
+      }));
+    }
+    await page.getByText('Review tool 7').waitFor();
+    await field.focus();
+    const browse = button('Browse recent projects');
+    const dialog = page.getByRole('dialog', { name: 'Choose a project' });
+    const filter = dialog.getByRole('searchbox');
+    assert.equal(await page.locator('.project-shortcuts bdi').count(), 6);
+    assert.equal(await button('Filter by project tool-7').count(), 0);
+    await browse.press('Enter');
+    await filter.waitFor();
+    assert.ok(await filter.evaluate(el => document.activeElement === el));
+    await filter.fill('tool-7');
+    await filter.press('Escape');
+    assert.equal(await filter.inputValue(), '');
+    await filter.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await browse.evaluate(el => document.activeElement === el));
+    await browse.click();
+    await capture('all-projects');
+    if (name === 'phone') await page.setViewportSize({ width, height: 340 });
+    await filter.fill('tool-7');
+    await capture('find-project');
+    await filter.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.deepEqual(await titles(), ['Review tool 7']);
+    assert.ok(await field.evaluate(el => document.activeElement === el));
     await page.close();
   }
   assert.deepEqual(errors, []);

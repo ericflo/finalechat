@@ -256,12 +256,16 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   position: relative; display: flex; flex: 1; align-items: center; gap: 6px; overflow-x: auto;
   overscroll-behavior-inline: contain; scrollbar-width: none; scroll-snap-type: x proximity;
 }
-.project-shortcuts span { scroll-snap-align: start; font-size: 12px; color: var(--text-2); font-weight: 600; margin-inline: 3px; }
 .project-shortcuts button {
   display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: min(65vw, 210px); min-height: 38px;
   border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; padding: 0 10px;
   scroll-snap-align: start;
 }
+.project-shortcuts .browse-projects {
+  background: transparent; border-color: transparent; color: var(--accent-strong); font-size: 13px;
+  font-weight: 600; padding-inline: 3px; gap: 2px;
+}
+.project-shortcuts .browse-projects svg { width: 14px; }
 .project-shortcuts button:focus-visible { outline-offset: -2px; }
 .project-shortcuts button:hover { border-color: var(--accent); color: var(--accent-strong); }
 .project-shortcuts svg { color: var(--accent-strong); width: 16px; height: 16px; flex: none; }
@@ -486,7 +490,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
   .match-compact { display: none; }
 }
 .thread-row :is(.thread-summary, .thread-title):has(mark) { -webkit-line-clamp: 4; }
-.thread-row mark, .sidebar-row mark { color: var(--text); background: color-mix(in srgb, var(--amber) 34%, transparent); border-radius: 3px; }
+.thread-row mark, .sidebar-row mark, .project-filter mark { color: var(--text); background: color-mix(in srgb, var(--amber) 34%, transparent); border-radius: 3px; }
 .thread-match, .thread-foot .foot-text:has(mark), .thread-agent:has(mark) {
   white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden;

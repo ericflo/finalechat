@@ -15,3 +15,14 @@
 }
 .search .selected-project svg { color: inherit; }
 .search .selected-project:hover { box-shadow: inset 0 0 0 1px currentColor; }
+
+.project-picker .sheet-title span { font-size: 13px; font-weight: 550; color: var(--text-2); }
+.project-picker .project-filter { --switch-height: auto; padding-top: 6px; }
+.project-picker .project-filter bdi {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.28;
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .project-picker .grabber { display: none; }
+  .project-picker .project-filter button { min-height: 36px; }
+}

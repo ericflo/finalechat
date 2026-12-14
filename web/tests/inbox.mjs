@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionHints, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, recentProjectNames, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionHints, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, searchableProjects, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -77,7 +77,7 @@ describe("recent project suggestions", () => {
       thread({ meta: { cwd: "/work/atlas/" }, last_activity_at: iso(now - 10) }),
       thread({ meta: { project: "/work/hidden" }, archived_at: iso(now) }),
     ];
-    assert.deepEqual(recentProjectNames(input), ["atlas", "Studio"]);
+    assert.deepEqual(searchableProjects(input).map(group => group.name), ["atlas", "Studio"]);
     assert.equal(input[0].meta.project, "/work/ATLAS");
   });
   it("counts recent threads once across hosts and keeps incidental mentions out", () => {
@@ -93,10 +93,10 @@ describe("recent project suggestions", () => {
       { name: "tools", count: 1, unread: 0 },
     ]);
   });
-  it("skips roots, malformed metadata and multiline text, and limits the row to six", () => {
+  it("keeps searchable folders beyond the first six and skips roots or malformed paths", () => {
     const input = ["/", "C:\\", "~", ".", "..", null, ["path"], "/foo\nbar", "a".repeat(205), ...Array.from("abcdefg")]
       .map(project => thread({ meta: { project } }));
-    assert.deepEqual(recentProjectNames(input), Array.from("abcdef"));
+    assert.deepEqual(searchableProjects(input).map(group => group.name), Array.from("abcdefg"));
   });
 });
 

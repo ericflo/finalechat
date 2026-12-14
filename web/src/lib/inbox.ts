@@ -168,8 +168,8 @@ export function projectGroups(threads: Thread[]) {
 
 /** Only suggest project names that fit the thread search request.
  * A session's starting folder is more stable than its current subfolder. */
-export function recentProjectNames(threads: Thread[]) {
-  return projectGroups(threads).map(group => group.name).filter(name => name.length <= 200).slice(0, 6);
+export function searchableProjects(threads: Thread[]) {
+  return projectGroups(threads).filter(group => Array.from(group.name).length <= 200);
 }
 
 // A token may mirror a terminal prompt with sender=user. Older cached

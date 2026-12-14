@@ -7,9 +7,10 @@ import "./project-filter.css";
 
 // Use the switcher's own space, including when a phone keyboard is open.
 // The caller supplies one snapshot so arrivals can't move a tap target.
-export function ProjectFilter({ projects, autoFocus, onPick, onCancel }: {
+export function ProjectFilter({ projects, autoFocus, onPick, onCancel, dialog = false }: {
   projects: ProjectGroup[];
   autoFocus: boolean;
+  dialog?: boolean;
   onPick: (name: string, keyboard: boolean) => void;
   onCancel: () => void;
 }) {
@@ -19,8 +20,14 @@ export function ProjectFilter({ projects, autoFocus, onPick, onCancel }: {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (autoFocus || matchMedia("(pointer: fine)").matches) input.current?.focus({ preventScroll: true });
-  }, [autoFocus]);
+    if (!dialog && (autoFocus || matchMedia("(pointer: fine)").matches)) input.current?.focus({ preventScroll: true });
+  }, [autoFocus, dialog]);
+  // A small picker can hug the list. Hold the initial height while
+  // filtering so the field stays under the pointer on a bottom sheet.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (dialog && el) el.style.setProperty("--switch-height", el.scrollHeight + "px");
+  }, [dialog]);
   useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0; }, [query]);
 
   const navigate = (e: React.KeyboardEvent) => {
@@ -44,15 +51,27 @@ export function ProjectFilter({ projects, autoFocus, onPick, onCancel }: {
     }
   };
 
+  const heading = <>Recent projects <span>{shown.length}</span></>;
   return <>
+    {dialog && (
+      <div className="sheet-title">
+        {heading}
+        <button type="button" className="icon-btn" aria-label="Close project list" onClick={onCancel}><IconClose /></button>
+      </div>
+    )}
     <div className="search" onKeyDown={navigate}>
       <IconSearch aria-hidden />
-      <input type="search" aria-label="Find project" placeholder="Find project" ref={input}
+      <input type="search" aria-label="Find project" placeholder="Find project" ref={input} data-sheet-focus={dialog && autoFocus ? "" : undefined}
         autoComplete="off" value={query} onChange={e => setQuery(e.target.value)} />
-      <button type="button" aria-label="Back to threads" onClick={onCancel}><IconClose /></button>
+      {dialog ? query && (
+        <button type="button" aria-label="Clear project search" onClick={() => {
+          setQuery("");
+          input.current?.focus();
+        }}><IconClose /></button>
+      ) : <button type="button" aria-label="Back to threads" onClick={onCancel}><IconClose /></button>}
     </div>
     <div className="sidebar-list project-filter" ref={list} onKeyDown={navigate}>
-      <h2>Recent projects <span>{shown.length}</span></h2>
+      {!dialog && <h2>{heading}</h2>}
       {shown.map(({ name, count, unread }) => (
         <button type="button" key={name} title={name} onClick={e => onPick(name, e.detail === 0)}>
           <IconFolder aria-hidden />

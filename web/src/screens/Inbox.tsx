@@ -69,7 +69,7 @@ import {
   inView,
   isWorking,
   needsUser,
-  recentProjectNames,
+  searchableProjects,
   relayBlocked,
   replySource,
   sessionHints,
@@ -135,7 +135,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
   const [quickSearch, setQuickSearch] = useState(false);
   // Snapshot the names on focus so live updates cannot move a button
   // between a press and its release.
-  const [projects, setProjects] = useState<string[]>([]);
+  const [projects, setProjects] = useState<ReturnType<typeof searchableProjects>>([]);
   const [revealQuestions, setRevealQuestions] = useState(false);
   const hasAnswerDraft = useStore(s => s.pending.some(q => {
     const draft = s.questionDrafts[q.id];
@@ -413,7 +413,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
     <div className={`page inbox${pending.length > 0 && showThreads ? " with-questions" : ""}`}
       onClickCapture={event => {
         // Waiting for click (not blur) keeps the row the user tapped in place.
-        if (projects.length && !(event.target as Element).closest(".inbox-tools .search, .project-shortcuts")) setProjects([]);
+        if (projects.length && !(event.target as Element).closest(".inbox-tools .search, .project-shortcuts, .project-picker")) setProjects([]);
       }}>
       <TopBar
         big
@@ -598,7 +598,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
                         aria-label="Search threads"
                         placeholder={project ? "Filter" : "Search threads"}
                         onFocus={() => {
-                          if (!selectMode && view === "all") setProjects(recentProjectNames(all));
+                          if (!selectMode && view === "all") setProjects(searchableProjects(all));
                           if (singleColumn) {
                             setQuickSearch(true);
                             setRevealQuestions(false);
@@ -617,7 +617,7 @@ function InboxContent({ filter, view, hosts, preview = false }: InboxProps & { h
                       )}
                     </div>
                     {!query && !project && !selectMode && view === "all" && projects.length > 0 && (
-                      <ProjectShortcuts names={projects} onEscape={() => searchInput.current?.focus()}
+                      <ProjectShortcuts projects={projects} onEscape={() => searchInput.current?.focus()}
                         onPick={(name, keyboard) => {
                           setProject(name);
                           if (keyboard) searchInput.current?.focus({ preventScroll: true });
