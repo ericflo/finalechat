@@ -168,7 +168,7 @@ type RelayView = "menu" | "model" | "switch" | "autopilot" | "upgrade" | "restar
  * `onSend`, the same way a typed message goes. What interrupts the agent
  * mid-step is not here: that is the stop button in the composer. The ones
  * that end or restart it sit at the bottom, and ask first. */
-export function RelaySheet({ thread, relay, onClose, onSend, stopSession }: { thread: string; relay: ThreadRelay; onClose: () => void; onSend: (command: string) => void; stopSession?: { label: string; onClick: () => void } }) {
+export function RelaySheet({ thread, relay, requestingScreen, onClose, onSend, stopSession }: { thread: string; relay: ThreadRelay; requestingScreen: boolean; onClose: () => void; onSend: (command: string) => void; stopSession?: { label: string; onClick: () => void } }) {
   const [view, setView] = useState<RelayView>("menu");
   const name = relayAgent(relay);
   const stopped = relay.state === "stopped";
@@ -209,7 +209,7 @@ export function RelaySheet({ thread, relay, onClose, onSend, stopSession }: { th
       </div>
       {!stopped && <Item icon={IconCpu} label="Model" hint={relay.pending ? `${runs ? `${runs}. ` : ""}Next: ${relay.pending}, when this turn ends` : runs || "Its model and reasoning effort"} onClick={() => setView("model")} />}
       {relay.state === "working" && <Item icon={IconBell} label="Tell me when it's done" hint={relay.notify_done ? "You'll get a buzz" : "One buzz when this turn ends"} disabled={relay.notify_done} onClick={() => send("/notify-done")} />}
-      {!stopped && <Item icon={IconTerminal} label="Screen" hint="Show its terminal here" onClick={() => send("/screen")} />}
+      {!stopped && <Item icon={IconTerminal} label="Screen" disabled={requestingScreen} hint={requestingScreen ? "Screen requested" : "Show its terminal here"} onClick={() => send("/screen")} />}
       {!stopped && others.length > 0 && <Item icon={IconSwap} label="Switch agent…" hint={`Hand the work to ${orList(others.map((p) => agentName(p)))}`} onClick={() => setView("switch")} />}
       {!ended(relay) && <Item icon={IconRepeat} label="Autopilot…" hint={relay.autopilot ? `On: ${relayStatus(relay)}` : "Keep it working on its own"} onClick={() => setView("autopilot")} />}
       {relay.attach && <Item icon={IconCopy} label="Copy attach command" onClick={() => void copyAttach()} />}

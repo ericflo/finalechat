@@ -255,7 +255,9 @@ Something long the agent wrote while it was still working comes the same
 way with meta `mid_turn` true and none of the turn's figures; the app marks
 that card "while working".
 A `relay_screen` is a snapshot of its terminal as a fenced block, shown
-unwrapped. Two more commands: `/screen` posts such a snapshot, and
+unwrapped. The `/screen` command requests a snapshot in the thread. While
+a live agent is blocked on a prompt, **Show screen** beside its waiting
+status sends the same command and leaves your draft intact.
 `/notify-done` arms the buzz (the bell beside the badge sends it). In relay
 threads the composer shows who gets the next message as a small avatar in
 the field; tapping it switches between the agent and eagent, which sends

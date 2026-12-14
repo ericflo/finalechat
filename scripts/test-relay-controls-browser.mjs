@@ -96,6 +96,7 @@ try {
       id: 'export', thread_id: 'blocked', message_id: 'r1', kind: 'file', size: 500, filename: 'January.pdf', url: '/invoice.pdf',
     }];
     const sent = [];
+    const screens = [];
     let projectSettings = true;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, serviceWorkers: 'block' });
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -117,6 +118,11 @@ try {
       const m = p.match(/^\/threads\/(\w+)\/messages$/);
       if (m && req.method() === 'POST') {
         const body = req.postDataJSON();
+        if (body.body === '/screen') {
+          assert.equal(m[1], 'blocked');
+          screens.push(body.client_key);
+          if (screens.length === 1) return json({ error: { message: 'Screen request failed' } }, 503);
+        }
         sent.push(body.body);
         return json({ message: { id: 'm' + sent.length, thread_id: m[1], sender: 'user', kind: 'message', body: body.body, meta: {}, attachments: [], created_at: now() }, thread: threads[m[1]], created: true }, 201);
       }
@@ -376,6 +382,33 @@ try {
       await page.screenshot({ path: process.env.FINALECHAT_PARTS_SHOT });
     }
     await page.screenshot({ path: `${shots}/${name}-blocked-thread.png` });
+    const screen = waiting.getByRole('button', { name: 'Show screen' });
+    const draft = page.locator('.composer textarea');
+    await draft.fill('Keep the audit totals.');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await screen.click({ trial: true });
+    assert.ok(await screen.evaluate(el => el.getBoundingClientRect().bottom <=
+      document.querySelector('.composer-wrap').getBoundingClientRect().top));
+    await page.screenshot({ path: `${shots}/${name}-request-screen.png` });
+    assert.deepEqual(screens, [], 'a blocked status never requests a screen on its own');
+    await screen.click();
+    const error = page.locator('.toast', { hasText: 'Screen request failed' });
+    await error.getByRole('button', { name: 'Retry' }).click();
+    await page.getByText('/screen', { exact: true }).first().waitFor();
+    assert.ok(screens[0]);
+    assert.deepEqual(screens, [screens[0], screens[0]], 'retry must reuse the command key');
+    await waiting.getByRole('button', { name: 'Requested' }).waitFor();
+    await page.locator('.relay-badge').click();
+    const item = page.locator('.relay-sheet').getByRole('button', { name: /^Screen/ });
+    await item.waitFor();
+    assert.ok(await item.isDisabled(), 'the same request is pending in the menu');
+    await page.keyboard.press('Escape');
+    await screen.dblclick();
+    await waiting.getByRole('button', { name: 'Requested' }).waitFor();
+    assert.equal(screens.length, 3, 'double click posted two commands');
+    assert.notEqual(screens[2], screens[0]);
+    assert.equal(await draft.inputValue(), 'Keep the audit totals.');
+    await draft.fill('');
     // In the inbox, the row says so under its summary, in amber; a relay
     // that is only ready says nothing there.
     await page.goto(base + '/');

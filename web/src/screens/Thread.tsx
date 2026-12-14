@@ -512,17 +512,32 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
   useEffect(() => setNotifyKey(undefined), [id, relay?.state, relay?.target, relay?.notify_done]);
   const controlRelay = relay && notifyKey ? { ...relay, notify_done: true } : relay;
 
+  // Screen requests can come from the controls, the waiting line or Retry.
+  // Acknowledge the post briefly. The snapshot itself arrives separately.
+  const [screenRequest, setScreenRequest] = useState<{ key: string; sent: boolean }>();
+  useEffect(() => setScreenRequest(undefined), [id, relay?.target, relay?.state]);
+  useEffect(() => {
+    if (!screenRequest?.sent) return;
+    const timer = window.setTimeout(() => setScreenRequest(undefined), 3000);
+    return () => window.clearTimeout(timer);
+  }, [screenRequest]);
+
   // A relay command is an ordinary message. Reuse its key on a transport retry.
   const sendCommand = useCallback((text: string) => {
     const key = newKey();
-    const attempt = (): Promise<void> => {
+    const attempt = async () => {
       if (text === "/notify-done") setNotifyKey(key);
+      if (text === "/screen") setScreenRequest({ key, sent: false });
       handleSending(true);
-      return sendMessage(id, text, [], key).catch((e) => {
+      try {
+        await sendMessage(id, text, [], key);
+        if (text === "/screen") setScreenRequest(current => current?.key === key ? { key, sent: true } : current);
+      } catch (e) {
+        if (text === "/screen") setScreenRequest(current => current?.key === key ? undefined : current);
         if (text === "/notify-done") setNotifyKey(current => current === key ? undefined : current);
         handleSending(false);
         toast(e instanceof Error ? e.message : "Could not send", "error", { label: "Retry", onClick: () => void attempt() });
-      });
+      }
     };
     void attempt();
   }, [id, handleSending]);
@@ -753,7 +768,14 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
             );
           })}
         </MessageActionProvider>
-        {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)} />}
+        {activity && <ActivityBubble a={activity} blocked={relayBlocked(thread)}
+          screenAction={session && !stopping && !thread?.archived_at && relay?.state === "blocked" && (
+            <button type="button" className="request-screen" disabled={!!screenRequest} onClick={() => sendCommand("/screen")}
+              title="Send /screen to post a terminal snapshot in this thread">
+              <IconTerminal aria-hidden />
+              {!screenRequest ? "Show screen" : screenRequest.sent ? "Requested" : "Requesting…"}
+            </button>
+          )} />}
         <div ref={bottomRef} />
       </div>
       {loaded && !finding && <PromptNavigation items={items} list={listRef} onJump={jumpToMessage} />}
@@ -776,7 +798,7 @@ export function ThreadScreen({ id, showList, highlightQuestion, highlightMessage
         onQuote={setOriginal}
         handle={composer}
       />
-      {relayMenu && controlRelay && <RelaySheet thread={id} relay={controlRelay} onClose={() => setRelayMenu(false)} onSend={sendCommand} stopSession={stoppable ? { label: stoppable.stop?.label || "Stop session", onClick: () => { setRelayMenu(false); setStopOpen("stop"); } } : undefined} />}
+      {relayMenu && controlRelay && <RelaySheet thread={id} relay={controlRelay} requestingScreen={!!screenRequest} onClose={() => setRelayMenu(false)} onSend={sendCommand} stopSession={stoppable ? { label: stoppable.stop?.label || "Stop session", onClick: () => { setRelayMenu(false); setStopOpen("stop"); } } : undefined} />}
       {stopOpen && stoppable && <StopSessionSheet session={stoppable} archive={stopOpen === "archive"} onClose={() => setStopOpen(false)} onArchived={() => { if (window.location.pathname === `/t/${id}`) goBack("/"); }} />}
       {viewing && <ImageViewer items={viewing.items} index={viewing.index} onClose={() => setViewing(null)} />}
 
@@ -1117,12 +1139,17 @@ function TranscriptBubble({ m, transcriptAgent, grouped, showMeta, inspectThread
 }
 
 /** The agent's live status: "running tests…" with a timer once it has taken a while. */
-function ActivityBubble({ a, blocked }: { a: Activity; blocked?: boolean }) {
+function ActivityBubble({ a, blocked, screenAction }: { a: Activity; blocked?: boolean; screenAction?: ReactNode }) {
   const elapsed = useElapsed(a.since);
   if (a.kind === "waiting") {
     // A relayed agent stopped on its screen waits on the user to look: it
     // reads like a question waiting, not like an agent at rest.
-    return <div className={`activity-waiting${blocked ? " blocked" : ""}`} role="status" aria-live="polite">{a.text === "Waiting for your next message" ? "Ready for your message" : a.text}</div>;
+    return (
+      <div className={`activity-waiting${blocked ? " blocked" : ""}`}>
+        <span role="status">{a.text === "Waiting for your next message" ? "Ready for your message" : a.text}</span>
+        {screenAction}
+      </div>
+    );
   }
   // Only the text is live: the timer ticks every second and would otherwise
   // be re-announced by a screen reader for as long as the agent works.
