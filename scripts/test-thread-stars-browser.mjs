@@ -208,6 +208,8 @@ try {
     // The small-screen switcher shows the same stars, current row and
     // drafts. It closes on navigation, including choosing the current row.
     const back = button('Back');
+    const backCount = back.locator('.back-count');
+    assert.equal(await backCount.isVisible(), width < 960, 'only show a count when the sidebar is hidden');
     const switcher = page.getByRole('dialog', { name: 'Switch threads' });
     const filter = switcher.getByRole('searchbox', { name: 'Filter threads' });
     await page.locator('.composer textarea').fill('Please try the second sketch.');
@@ -319,6 +321,8 @@ try {
       // This unread conversation is much older than the quiet ones.
       await update({ ...entries[0], last_activity_at: ago(800), meta: { project: '/work/studio' } });
       await update({ ...entries[3], title: entries[0].title, meta: { project: '/work/store' } });
+      assert.equal(await backCount.textContent(), '1');
+      await capture('back-count');
       await pull('Start', 0, 0);
       await pull('Move', 3, 68);
       await selected.getByText('Design review').waitFor();
@@ -330,6 +334,7 @@ try {
       await picks.getByText('store', { exact: true }).waitFor();
       await update({ ...entries[4], unread_count: 3, last_activity_at: ago(0), preview: 'Added the new receipt.' });
       await picks.getByText('Added the new receipt.').waitFor();
+      assert.equal(await backCount.textContent(), '2');
       assert.equal(await selected.getByText('studio').count(), 1, 'incoming message must not move the target');
       await capture('pull-unread');
       await pull('Move', 134, 120);
@@ -337,6 +342,12 @@ try {
       await pull('End', 134, 120);
       await picks.waitFor({ state: 'detached' });
       assert.equal(new URL(page.url()).pathname, '/t/2');
+      await update({ ...entries[4], pending_questions: 1, unread_count: 3 });
+      await back.locator('[data-pending]').waitFor();
+      assert.equal(await backCount.textContent(), '2');
+      assert.deepEqual(await back.boundingBox(), box);
+      await capture('back-question');
+      await update({ ...entries[4], unread_count: 3, last_activity_at: ago(0), preview: 'Added the new receipt.' });
       await page.evaluate(() => Object.defineProperty(visualViewport, 'height', { configurable: true, value: 273 }));
       await pull('Start', 0, 0);
       await pull('Move', 2, 122);

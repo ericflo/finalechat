@@ -206,6 +206,26 @@ function byActivity(a: Thread, b: Thread) {
   return a.id < b.id ? 1 : -1;
 }
 
+// The app badge includes unread messages and questions, once per thread.
+// Back excludes the open conversation and also flags fresh blocked agents.
+export function otherAttention(threads: Record<string, Thread>, current: string, now: number, live: Record<string, unknown>, pagedTotal = 0) {
+  let count = 0, blockedOnly = 0, needsReply = false;
+  for (const t of Object.values(threads)) {
+    if (t.muted || t.archived_at) continue;
+    const unread = inView(t, "unread", now);
+    if (t.id === current) {
+      if (unread) pagedTotal--;
+      continue;
+    }
+    if (unread) count++;
+    if (needsUser(t, now, live)) {
+      needsReply = true;
+      if (!unread) blockedOnly++;
+    }
+  }
+  return { count: Math.max(count, pagedTotal) + blockedOnly, needsReply };
+}
+
 // The first stop of a pull is always the way back. Use the limited
 // space after it for questions and unread conversations. Muted threads
 // remain reachable in recency order without taking priority.

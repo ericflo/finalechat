@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { listenForDrag } from "../lib/drag";
-import { inView, quickThreads, rowState, sessionHints, threadSummary, threadTitle, type SessionHint } from "../lib/inbox";
+import { inView, otherAttention, quickThreads, rowState, sessionHints, threadSummary, threadTitle, type SessionHint } from "../lib/inbox";
 import { goBack, navigate } from "../lib/router";
 import { getState, useDraftPreview, useStore } from "../lib/store";
 import { lastReadingEntry, previousThread } from "../lib/threadPlace";
-import { compactTime, serverNow } from "../lib/time";
+import { compactTime, serverNow, useNow } from "../lib/time";
 import { sheetsOpen } from "./Common";
 import { IconBack, IconBellOff, IconChevron, IconSearch } from "./Icons";
 import { SessionLabel } from "./SessionMatch";
@@ -53,6 +53,23 @@ function pick(id: string) {
 }
 
 export function BackButton({ to, switcher }: { to: string; switcher?: BackSwitcher }) {
+  if (switcher && to === "/") return <InboxBack switcher={switcher} />;
+  return <BackControl to={to} switcher={switcher} />;
+}
+
+function InboxBack({ switcher }: { switcher: BackSwitcher }) {
+  const threads = useStore(s => s.threads);
+  const live = useStore(s => s.live);
+  const total = useStore(s => s.inboxCursor ? s.counts.attention : 0);
+  const now = useNow();
+  const attention = useMemo(() => otherAttention(threads, switcher.current, now, live, total),
+    [threads, switcher.current, now, live, total]);
+  return <BackControl to="/" switcher={switcher} attention={attention} />;
+}
+
+function BackControl({ to, switcher, attention }: { to: string; switcher?: BackSwitcher; attention?: ReturnType<typeof otherAttention> }) {
+  const count = attention?.count ?? 0;
+  const summary = count ? `${count} other ${count === 1 ? "thread needs" : "threads need"} attention. ` : "";
   const destination = to.startsWith("/settings") ? "Settings" : to.startsWith("/saved") ? "Saved messages"
     : to === "/board" ? "Watchlist" : to === "/search" ? "Message search" : to.startsWith("/t/") ? "Thread" : "Inbox";
   const [pull, setPull] = useState<Pull>();
@@ -113,7 +130,7 @@ export function BackButton({ to, switcher }: { to: string; switcher?: BackSwitch
       <button type="button" className="icon-btn" aria-label="Back"
         title={switcher ? `${destination} · Hold to switch threads` : destination}
         data-pull-threads={switcher ? "" : undefined}
-        aria-description={switcher ? "Pull down to switch threads. Hold or press Alt and Down Arrow for the full list." : undefined}
+        aria-description={switcher ? summary + "Pull down to switch threads. Hold or press Alt and Down Arrow for the full list." : undefined}
         aria-keyshortcuts={switcher ? "Alt+ArrowDown" : undefined}
         onPointerDown={e => start(e.nativeEvent)}
         onContextMenu={e => {
@@ -129,6 +146,9 @@ export function BackButton({ to, switcher }: { to: string; switcher?: BackSwitch
           goBack(to);
         }}>
         <IconBack />
+        {count > 0 && <span className="back-count" aria-hidden data-pending={attention?.needsReply || undefined}>
+          {count > 99 ? "99+" : count}
+        </span>}
       </button>
       {pull && createPortal(<QuickSwitch {...pull} />, document.body)}
     </>

@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionHints, sessionMatch, sessionStatus, needsUser, orderHoldMs, parseInboxView, projectGroups, quickThreads, searchableProjects, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
+const { agentsDiffer, busyFor, byAttentionThenActivity, eagentSessionId, heldOrder, inboxViewPath, inView, isWorking, matchesThread, sessionHints, sessionMatch, sessionStatus, needsUser, orderHoldMs, otherAttention, parseInboxView, projectGroups, quickThreads, searchableProjects, relayBlocked, replySource, rowState, sameOrder, threadSummary, threadTitle } = await import("../src/lib/inbox.ts");
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -28,6 +28,23 @@ const thread = (over = {}) => ({
 const busy = (kind = "working", expiresIn = 60000) => ({ text: "Running tests", kind, at: iso(now - 5000), since: iso(now - 12 * 60000), expires_at: iso(now + expiresIn) });
 
 describe("pulling from Back", () => {
+  it("counts other unmuted threads once and includes live blockers beyond the server unread total", () => {
+    const rows = {
+      here: thread({ id: "here", pending_questions: 1, unread_count: 5 }),
+      asked: thread({ id: "asked", pending_questions: 2, unread_count: 1 }),
+      read: thread({ id: "read" }),
+      old: thread({ id: "old", archived_at: iso(now), unread_count: 4 }),
+      muted: thread({ id: "muted", muted: true, pending_questions: 3 }),
+      prompt: thread({ id: "prompt", activity: busy("waiting"), meta: { relay: { state: "blocked" } } }),
+    };
+    assert.deepEqual(otherAttention(rows, "here", now, {}), { count: 1, needsReply: true });
+    assert.deepEqual(otherAttention(rows, "here", now, { prompt: true }, 8), { count: 8, needsReply: true });
+    rows.asked.pending_questions = 0;
+    assert.deepEqual(otherAttention(rows, "here", now + 60001, { prompt: true }), { count: 1, needsReply: false });
+    rows.asked.unread_count = 0;
+    assert.deepEqual(otherAttention(rows, "here", now, {}), { count: 0, needsReply: false });
+  });
+
   it("keeps the previous thread first, then unmuted requests and unread updates, then recent threads", () => {
     const input = [
       thread({ id: "current", unread_count: 8 }),
