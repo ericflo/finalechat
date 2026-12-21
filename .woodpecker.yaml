@@ -4,7 +4,7 @@
 
 steps:
   - name: test-server
-    image: localhost:32000/epsilon-ci-go:main-20261209035005-39cdc39c0b45@sha256:3062329e018a79b50819b75524d63db2bf5d511095f1ce2b9d5846632549714b
+    image: localhost:32000/epsilon-ci-go:main-20261220193849-d7eab3cb15ad@sha256:38e53083eb24edb3b55985c44301087d87e0ab1c70c92214f146e0af04b22313
     commands:
       - export HOME=/tmp/finalechat-home GOCACHE=/tmp/finalechat-go-build GOMODCACHE=/tmp/finalechat-go-mod GOFLAGS=-buildvcs=false
       - mkdir -p "$HOME" "$GOCACHE" "$GOMODCACHE"
@@ -35,7 +35,7 @@ steps:
           capabilities: {drop: [ALL]}
 
   - name: test-web
-    image: localhost:32000/epsilon-ci-node22:main-20261209145643-bf0de93840a8@sha256:7eaa220634d26365875a37e19069c5c4284a54aa31f38d7561de56c08efbb3bc
+    image: localhost:32000/epsilon-ci-node22:main-20261220193849-d7eab3cb15ad@sha256:aa44d7a654744875fdcac1185db670f9cb004d15eccc41f45c3ddbd77b83f78f
     commands:
       - export HOME=/tmp/finalechat-home npm_config_cache=/tmp/finalechat-npm
       - mkdir -p "$HOME"
@@ -59,7 +59,7 @@ steps:
           capabilities: {drop: [ALL]}
 
   - name: test-cli
-    image: localhost:32000/epsilon-ci-python313:main-20261208205251-ff31ecea2d25@sha256:2d26fbc9c73f6c2dd684a90f33c516a923498e70958214c010e079acb9c3d6d6
+    image: localhost:32000/epsilon-ci-python313:main-20261220193849-d7eab3cb15ad@sha256:5f6c57a0b47a385be804a3395fcc5dffb7261e4c5a77ed451884fab65e76ce2d
     commands:
       - python3 -m py_compile cli/finalechat
       - python3 cli/finalechat --help >/dev/null
@@ -82,7 +82,7 @@ steps:
           capabilities: {drop: [ALL]}
 
   - name: publish-immutable-image
-    image: localhost:32000/epsilon-buildkit:main-20261208233508-9779f62cde7e@sha256:1ba39e46dd1cedfc859bcab064e3e849beb5f3d7cf316693a9aca18eb305db06
+    image: localhost:32000/epsilon-buildkit:main-20261220193849-d7eab3cb15ad@sha256:04a3e3fb5e47453dcea987e48d0b2e99f560a311063db8c3f14345a2d9292926
     depends_on: [test-server, test-web, test-cli]
     when:
       - evaluate: 'CI_PIPELINE_EVENT == "push" && CI_COMMIT_BRANCH == CI_REPO_DEFAULT_BRANCH'
