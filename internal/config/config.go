@@ -147,7 +147,7 @@ func Load(version string) (Config, error) {
 	default:
 		return cfg, errors.New("FINALECHAT_SIGNUP must be first, open, invite or closed")
 	}
-	quota, err := parseBytes(getenv("FINALECHAT_ATTACHMENT_QUOTA_BYTES", "5GiB"))
+	quota, err := ParseBytes(getenv("FINALECHAT_ATTACHMENT_QUOTA_BYTES", "5GiB"))
 	if err != nil {
 		return cfg, fmt.Errorf("FINALECHAT_ATTACHMENT_QUOTA_BYTES is invalid: %w", err)
 	}
@@ -155,7 +155,7 @@ func Load(version string) (Config, error) {
 	cfg.MemoryLimit = memoryLimit("/proc/self/cgroup", "/sys/fs/cgroup")
 	cfg.ImageMemory = ImageMemoryFor(cfg.MemoryLimit)
 	if v := os.Getenv("FINALECHAT_IMAGE_MEMORY"); v != "" {
-		n, err := parseBytes(v)
+		n, err := ParseBytes(v)
 		if err != nil || n < 16<<20 {
 			return cfg, errors.New("FINALECHAT_IMAGE_MEMORY is invalid: it is a size of at least 16MiB, such as 144MiB")
 		}
@@ -238,9 +238,9 @@ func getenvInt(name string, def int) int {
 	return n
 }
 
-// parseBytes reads a byte count such as "5368709120", "5GiB", "500MB" or
+// ParseBytes reads a byte count such as "5368709120", "5GiB", "500MB" or
 // "2G"; both binary and decimal suffixes mean powers of 1024.
-func parseBytes(v string) (int64, error) {
+func ParseBytes(v string) (int64, error) {
 	v = strings.TrimSpace(strings.ToUpper(v))
 	if v == "" {
 		return 0, nil

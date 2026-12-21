@@ -44,9 +44,15 @@ func main() {
 		case "version":
 			fmt.Println(version)
 			return
+		case "quota":
+			if err := runQuota(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, "finalechat:", err)
+				os.Exit(1)
+			}
+			return
 		case "serve":
 		default:
-			fmt.Fprintf(os.Stderr, "usage: finalechat [serve|vapid|version]\n")
+			fmt.Fprintf(os.Stderr, "usage: finalechat [serve|vapid|version|quota]\n")
 			os.Exit(2)
 		}
 	}
@@ -196,4 +202,72 @@ func newLogger(cfg config.Config) *slog.Logger {
 	logger := slog.New(handler)
 	slog.SetDefault(logger)
 	return logger
+}
+
+// parseQuotaArg parses a per-account quota override: "default" clears the
+// override (nil), "unlimited" removes the cap (0), and any byte count such as
+// "50GiB" or "0" sets an explicit byte limit.
+func parseQuotaArg(raw string) (*int64, error) {
+	v := strings.TrimSpace(raw)
+	switch strings.ToLower(v) {
+	case "default":
+		return nil, nil
+	case "unlimited":
+		z := int64(0)
+		return &z, nil
+	case "":
+		return nil, errors.New("quota value is empty (use a size like 50GiB, unlimited, or default)")
+	}
+	n, err := config.ParseBytes(v)
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
+func formatQuota(q *int64) string {
+	if q == nil {
+		return "default"
+	}
+	if *q == 0 {
+		return "unlimited"
+	}
+	return fmt.Sprintf("%d bytes", *q)
+}
+
+func runQuota(args []string) error {
+	if len(args) < 1 || len(args) > 2 {
+		return errors.New("usage: finalechat quota <email> [<size>|unlimited|default]")
+	}
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := db.Open(ctx, dbURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	st := store.New(pool)
+	email := strings.ToLower(strings.TrimSpace(args[0]))
+	if len(args) == 1 {
+		u, _, err := st.GetUserByEmail(ctx, email)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s: %s\n", u.Email, formatQuota(u.AttachmentQuotaBytes))
+		return nil
+	}
+	quota, err := parseQuotaArg(args[1])
+	if err != nil {
+		return err
+	}
+	u, err := st.SetUserAttachmentQuotaByEmail(ctx, email, quota)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s: %s\n", u.Email, formatQuota(u.AttachmentQuotaBytes))
+	return nil
 }

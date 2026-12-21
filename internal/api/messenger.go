@@ -485,7 +485,7 @@ func (c *mchat) postFiles() error {
 			c.say("One file could not be fetched from Messenger (files must be under 10 MB). Try again or describe it.", nil)
 			continue
 		}
-		a, err := c.s.storeAttachment(c.ctx, c.user.ID, thread.ID, contentType, inboundFilename(f, contentType), bytes.NewReader(data))
+		a, err := c.s.storeAttachment(c.ctx, c.user, thread.ID, contentType, inboundFilename(f, contentType), bytes.NewReader(data))
 		if err != nil {
 			var ae *apiError
 			if errors.As(err, &ae) {

@@ -391,7 +391,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
-		resp["storage"] = map[string]any{"attachment_bytes": used, "attachment_quota_bytes": s.cfg.AttachmentQuotaBytes}
+		resp["storage"] = map[string]any{"attachment_bytes": used, "attachment_quota_bytes": s.attachmentQuota(p.user)}
 	}
 	if p.token != nil {
 		resp["token"] = p.token

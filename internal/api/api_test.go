@@ -2126,6 +2126,118 @@ func TestAttachmentQuota(t *testing.T) {
 	a.must(http.StatusOK, "DELETE", "/api/v1/threads/"+threadID, nil)
 }
 
+func TestAttachmentQuotaOverride(t *testing.T) {
+	b, a := setup(t)
+	ctx := context.Background()
+
+	me := b.must(http.StatusOK, "GET", "/api/v1/me", nil)
+	userID, err := uuid.Parse(str(sub(me, "user"), "id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	used, _ := sub(me, "storage")["attachment_bytes"].(float64)
+
+	// Server default cap: tight enough to block a 100-byte upload for standard accounts.
+	testAPI.cfg.AttachmentQuotaBytes = int64(used) + 50
+	defer func() {
+		testAPI.cfg.AttachmentQuotaBytes = 0
+		_, _ = testAPI.store.SetUserAttachmentQuota(ctx, userID, nil)
+	}()
+
+	// Register a second account under open signup to confirm it stays at the server default.
+	testAPI.cfg.Signup = "open"
+	defer func() { testAPI.cfg.Signup = "" }()
+	other := newBrowser(t)
+	otherReg := other.must(http.StatusCreated, "POST", "/api/v1/auth/register", map[string]any{
+		"email": "quota-other@example.com", "password": "correct-horse-battery", "display_name": "Other",
+	})
+	otherID, err := uuid.Parse(str(sub(otherReg, "user"), "id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = testAPI.store.DeleteUser(ctx, otherID) }()
+	otherTok := other.must(http.StatusCreated, "POST", "/api/v1/tokens", map[string]any{"name": "other"})
+	otherAgent := &client{t: t, http: &http.Client{}, token: str(otherTok, "secret")}
+
+	upload := func(c *client, threadID, name string, body []byte) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", testSrv.URL+"/api/v1/threads/"+threadID+"/attachments", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		req.Header.Set("Content-Type", "text/plain")
+		req.Header.Set("X-Filename", name)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+
+	msg := a.must(http.StatusCreated, "POST", "/api/v1/threads/ext:quota-override/messages", map[string]any{"title": "override", "body": "hello"})
+	threadID := str(sub(msg, "message"), "thread_id")
+	defer a.must(http.StatusOK, "DELETE", "/api/v1/threads/"+threadID, nil)
+
+	// Without an override, the server default blocks a 100-byte upload.
+	if status, out := upload(a, threadID, "blocked.txt", bytes.Repeat([]byte("a"), 100)); status != http.StatusRequestEntityTooLarge || str(sub(out, "error"), "code") != "storage_quota" {
+		t.Fatalf("expected server default storage_quota, got %d %v", status, out)
+	}
+
+	// Override to unlimited (0): both session and token /me report 0, and uploads pass the server default.
+	zero := int64(0)
+	if _, err := testAPI.store.SetUserAttachmentQuota(ctx, userID, &zero); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]*client{"session": b, "token": a} {
+		gotMe := c.must(http.StatusOK, "GET", "/api/v1/me", nil)
+		if q, _ := sub(gotMe, "storage")["attachment_quota_bytes"].(float64); int64(q) != 0 {
+			t.Fatalf("%s /me: expected unlimited quota 0, got %v", name, q)
+		}
+	}
+	if status, out := upload(a, threadID, "unlimited.txt", bytes.Repeat([]byte("b"), 100)); status != http.StatusCreated {
+		t.Fatalf("upload under unlimited override: %d %v", status, out)
+	}
+
+	// Meanwhile, the non-overridden account still gets the server default quota.
+	otherMe := other.must(http.StatusOK, "GET", "/api/v1/me", nil)
+	if q, _ := sub(otherMe, "storage")["attachment_quota_bytes"].(float64); int64(q) != testAPI.cfg.AttachmentQuotaBytes {
+		t.Fatalf("other /me: expected server default %d, got %v", testAPI.cfg.AttachmentQuotaBytes, q)
+	}
+	otherMsg := otherAgent.must(http.StatusCreated, "POST", "/api/v1/threads/ext:quota-other/messages", map[string]any{"title": "other", "body": "hi"})
+	otherThreadID := str(sub(otherMsg, "message"), "thread_id")
+	if status, out := upload(otherAgent, otherThreadID, "too-big.txt", bytes.Repeat([]byte("x"), int(testAPI.cfg.AttachmentQuotaBytes)+1)); status != http.StatusRequestEntityTooLarge || str(sub(out, "error"), "code") != "storage_quota" {
+		t.Fatalf("other account should hit server default quota, got %d %v", status, out)
+	}
+
+	// Override to an explicit positive cap: enforced and shown in both /me and the 413 message.
+	custom := int64(used) + 150
+	if _, err := testAPI.store.SetUserAttachmentQuotaByEmail(ctx, "ERIC@EXAMPLE.COM", &custom); err != nil {
+		t.Fatal(err)
+	}
+	gotMe := a.must(http.StatusOK, "GET", "/api/v1/me", nil)
+	if q, _ := sub(gotMe, "storage")["attachment_quota_bytes"].(float64); int64(q) != custom {
+		t.Fatalf("expected custom quota %d in /me, got %v", custom, q)
+	}
+	if status, out := upload(a, threadID, "over-custom.txt", bytes.Repeat([]byte("c"), 60)); status != http.StatusRequestEntityTooLarge || str(sub(out, "error"), "code") != "storage_quota" {
+		t.Fatalf("expected custom storage_quota, got %d %v", status, out)
+	} else if !strings.Contains(str(sub(out, "error"), "message"), humanBytes(custom)) {
+		t.Fatalf("expected custom quota %q in error message, got %q", humanBytes(custom), str(sub(out, "error"), "message"))
+	}
+	if status, out := upload(a, threadID, "fit-custom.txt", bytes.Repeat([]byte("d"), 50)); status != http.StatusCreated {
+		t.Fatalf("upload fitting custom quota: %d %v", status, out)
+	}
+
+	// Clearing the override restores the server default.
+	if _, err := testAPI.store.SetUserAttachmentQuota(ctx, userID, nil); err != nil {
+		t.Fatal(err)
+	}
+	gotMe = a.must(http.StatusOK, "GET", "/api/v1/me", nil)
+	if q, _ := sub(gotMe, "storage")["attachment_quota_bytes"].(float64); int64(q) != testAPI.cfg.AttachmentQuotaBytes {
+		t.Fatalf("expected restored server default %d in /me, got %v", testAPI.cfg.AttachmentQuotaBytes, q)
+	}
+}
+
 func TestBulkThreads(t *testing.T) {
 	_, a := setup(t)
 

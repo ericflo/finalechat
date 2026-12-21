@@ -23,19 +23,20 @@ type Settings struct {
 
 // User is an account.
 type User struct {
-	ID          uuid.UUID `json:"id"`
-	Email       string    `json:"email"`
-	DisplayName string    `json:"display_name"`
-	Settings    Settings  `json:"settings"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID                   uuid.UUID `json:"id"`
+	Email                string    `json:"email"`
+	DisplayName          string    `json:"display_name"`
+	Settings             Settings  `json:"settings"`
+	AttachmentQuotaBytes *int64    `json:"-"`
+	CreatedAt            time.Time `json:"created_at"`
 }
 
-const userColumns = "id, email, display_name, settings, created_at"
+const userColumns = "id, email, display_name, settings, attachment_quota_bytes, created_at"
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
 	var settings []byte
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.AttachmentQuotaBytes, &u.CreatedAt); err != nil {
 		return nil, translate(err)
 	}
 	if len(settings) > 0 {
@@ -70,7 +71,7 @@ func (s *Store) GetUserByEmail(ctx context.Context, email string) (*User, string
 	var settings []byte
 	var hash string
 	err := s.pool.QueryRow(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE email = $1", strings.TrimSpace(email)).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.CreatedAt, &hash)
+		Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.AttachmentQuotaBytes, &u.CreatedAt, &hash)
 	if err != nil {
 		return nil, "", translate(err)
 	}
@@ -99,6 +100,19 @@ func (s *Store) UpdateUserSettings(ctx context.Context, id uuid.UUID, patch Sett
 // UpdateUserProfile changes the display name.
 func (s *Store) UpdateUserProfile(ctx context.Context, id uuid.UUID, displayName string) (*User, error) {
 	return scanUser(s.pool.QueryRow(ctx, `UPDATE users SET display_name = $2, updated_at = now() WHERE id = $1 RETURNING `+userColumns, id, strings.TrimSpace(displayName)))
+}
+
+// SetUserAttachmentQuota sets or clears an account's attachment storage quota
+// override: nil inherits the server default, 0 removes the cap, and a positive
+// value sets the account's cap in bytes.
+func (s *Store) SetUserAttachmentQuota(ctx context.Context, id uuid.UUID, quota *int64) (*User, error) {
+	return scanUser(s.pool.QueryRow(ctx, `UPDATE users SET attachment_quota_bytes = $2, updated_at = now() WHERE id = $1 RETURNING `+userColumns, id, quota))
+}
+
+// SetUserAttachmentQuotaByEmail updates an account's attachment storage quota
+// override by email address.
+func (s *Store) SetUserAttachmentQuotaByEmail(ctx context.Context, email string, quota *int64) (*User, error) {
+	return scanUser(s.pool.QueryRow(ctx, `UPDATE users SET attachment_quota_bytes = $2, updated_at = now() WHERE email = $1 RETURNING `+userColumns, strings.TrimSpace(email), quota))
 }
 
 // DeleteUser removes an account; the schema cascades to everything it owns.
@@ -149,10 +163,10 @@ func (s *Store) ResolveSession(ctx context.Context, tokenHash []byte, ttl time.D
 	var u User
 	var settings []byte
 	var lastSeen time.Time
-	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.display_name, u.settings, u.created_at, s.last_seen_at
+	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.display_name, u.settings, u.attachment_quota_bytes, u.created_at, s.last_seen_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now()`, tokenHash).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.CreatedAt, &lastSeen)
+		Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.AttachmentQuotaBytes, &u.CreatedAt, &lastSeen)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -239,11 +253,11 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash []byte) (*User, *
 	var u User
 	var t APIToken
 	var settings []byte
-	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.display_name, u.settings, u.created_at,
+	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.display_name, u.settings, u.attachment_quota_bytes, u.created_at,
 			t.id, t.user_id, t.name, t.prefix, t.created_at, t.last_used_at, t.revoked_at
 		FROM api_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = $1 AND t.revoked_at IS NULL`, tokenHash).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.CreatedAt,
+		Scan(&u.ID, &u.Email, &u.DisplayName, &settings, &u.AttachmentQuotaBytes, &u.CreatedAt,
 			&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsedAt, &t.RevokedAt)
 	if err != nil {
 		return nil, nil, translate(err)

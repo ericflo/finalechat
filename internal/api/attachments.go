@@ -92,15 +92,25 @@ func megapixels(pixels float64) string {
 
 func displayKey(id uuid.UUID) string { return fmt.Sprintf("a/%s/display.jpg", id) }
 
+// attachmentQuota returns the effective attachment storage cap in bytes for u,
+// honouring a per-account override before falling back to the server default.
+// Zero removes the cap.
+func (s *Server) attachmentQuota(u *store.User) int64 {
+	if u != nil && u.AttachmentQuotaBytes != nil {
+		return *u.AttachmentQuotaBytes
+	}
+	return s.cfg.AttachmentQuotaBytes
+}
+
 // storeUpload validates one uploaded file, renders a thumbnail for images,
 // writes the bytes to object storage, and records a pending attachment.
 func (s *Server) storeUpload(r *http.Request, threadID uuid.UUID, contentType, filename string, body io.Reader) (*store.Attachment, error) {
-	return s.storeAttachment(r.Context(), principalFrom(r.Context()).user.ID, threadID, contentType, filename, body)
+	return s.storeAttachment(r.Context(), principalFrom(r.Context()).user, threadID, contentType, filename, body)
 }
 
 // storeAttachment is storeUpload for callers without a request (the
 // Messenger connector storing a photo the user sent).
-func (s *Server) storeAttachment(ctx context.Context, userID, threadID uuid.UUID, contentType, filename string, body io.Reader) (*store.Attachment, error) {
+func (s *Server) storeAttachment(ctx context.Context, user *store.User, threadID uuid.UUID, contentType, filename string, body io.Reader) (*store.Attachment, error) {
 	if s.blobs == nil {
 		return nil, errAttachmentsDisabled
 	}
@@ -117,13 +127,14 @@ func (s *Server) storeAttachment(ctx context.Context, userID, threadID uuid.UUID
 	// A full account is refused before any decoding or upload work; the
 	// insert repeats the check under a per-account lock so concurrent
 	// uploads cannot slip past it together.
-	if s.cfg.AttachmentQuotaBytes > 0 {
-		used, err := s.store.AttachmentBytesUsed(ctx, userID)
+	quota := s.attachmentQuota(user)
+	if quota > 0 {
+		used, err := s.store.AttachmentBytesUsed(ctx, user.ID)
 		if err != nil {
 			return nil, err
 		}
-		if used+int64(len(data)) > s.cfg.AttachmentQuotaBytes {
-			return nil, s.errStorageQuota()
+		if used+int64(len(data)) > quota {
+			return nil, s.errStorageQuota(quota)
 		}
 	}
 	contentType = normalizeContentType(contentType, filename, data)
@@ -203,11 +214,11 @@ func (s *Server) storeAttachment(ctx context.Context, userID, threadID uuid.UUID
 	}
 	in.ObjectID = obj.ID
 	stored = append(stored, blob.Object{Key: in.ObjectKey, ID: obj.ID})
-	a, err := s.store.CreateAttachment(ctx, userID, threadID, in, s.cfg.AttachmentQuotaBytes)
+	a, err := s.store.CreateAttachment(ctx, user.ID, threadID, in, quota)
 	if err != nil {
 		discard()
 		if errors.Is(err, store.ErrAttachmentQuota) {
-			return nil, s.errStorageQuota()
+			return nil, s.errStorageQuota(quota)
 		}
 		return nil, err
 	}
@@ -218,8 +229,8 @@ func (s *Server) storeAttachment(ctx context.Context, userID, threadID uuid.UUID
 var errStorage = &apiError{Status: http.StatusBadGateway, Code: "storage_unavailable", Message: "The file could not be stored right now. Try again.", RetryAfter: 10}
 
 // errStorageQuota reports that the account's attachment storage is full.
-func (s *Server) errStorageQuota() *apiError {
-	return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "storage_quota", Message: fmt.Sprintf("This account's attachment storage is full (%s). Delete threads or messages that carry attachments to free space.", humanBytes(s.cfg.AttachmentQuotaBytes))}
+func (s *Server) errStorageQuota(quota int64) *apiError {
+	return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "storage_quota", Message: fmt.Sprintf("This account's attachment storage is full (%s). Delete threads or messages that carry attachments to free space.", humanBytes(quota))}
 }
 
 // humanBytes formats a byte count for people.
