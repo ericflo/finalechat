@@ -11,21 +11,8 @@ permissions:
 jobs:
   server:
     name: Server (Go + PostgreSQL)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: finalechat
-          POSTGRES_PASSWORD: finalechat
-          POSTGRES_DB: finalechat_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U finalechat"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
+    # Ubuntu 24.04 ships PostgreSQL 16 and the citext extension.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -39,10 +26,18 @@ jobs:
           fi
       - run: go vet ./...
       - run: go build ./...
-      - name: go test
-        env:
-          FINALECHAT_TEST_DATABASE_URL: postgres://finalechat:finalechat@127.0.0.1:5432/finalechat_test?sslmode=disable
-        run: go test -count=1 ./...
+      - name: Go tests with a disposable PostgreSQL 16 cluster
+        run: |
+          set -euo pipefail
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          PGHOST="$(mktemp -d)"
+          export PGHOST PGDATA="$PGHOST/data" PGUSER=finalechat
+          initdb -U "$PGUSER" --encoding=UTF8 --locale=C.UTF-8 --auth-local=trust --auth-host=reject
+          pg_ctl -o "-h '' -k $PGHOST" -l "$PGHOST/postgres.log" -w start
+          trap 'pg_ctl -m fast -w stop' EXIT
+          createdb finalechat_test
+          export FINALECHAT_TEST_DATABASE_URL="postgres://finalechat@/finalechat_test?host=$PGHOST&sslmode=disable"
+          go test -count=1 ./...
 
   web:
     name: Web app
