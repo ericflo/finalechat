@@ -35,7 +35,7 @@ steps:
           capabilities: {drop: [ALL]}
 
   - name: test-web
-    image: localhost:32000/epsilon-ci-node22:main-20261220193849-d7eab3cb15ad@sha256:aa44d7a654744875fdcac1185db670f9cb004d15eccc41f45c3ddbd77b83f78f
+    image: localhost:32000/epsilon-ci-node22:main-20270101100148-fab7177a311a@sha256:233d585656d85d04ddbf97eabfe5297e9f428c8b1920817690469c32c0dc7aec
     commands:
       - export HOME=/tmp/finalechat-home npm_config_cache=/tmp/finalechat-npm
       - mkdir -p "$HOME"
