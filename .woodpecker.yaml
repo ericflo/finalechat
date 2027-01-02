@@ -61,9 +61,11 @@ steps:
   - name: test-cli
     image: localhost:32000/epsilon-ci-python313:main-20261220193849-d7eab3cb15ad@sha256:5f6c57a0b47a385be804a3395fcc5dffb7261e4c5a77ed451884fab65e76ce2d
     commands:
+      - python3 scripts/build-cli-integrations.py --check
       - python3 -m py_compile cli/finalechat
       - python3 cli/finalechat --help >/dev/null
       - python3 cli/finalechat selftest
+      - python3 -m unittest discover -s cli -p 'test_*.py'
       - sh -n cli/install.sh
       - python3 -c "import json; json.load(open('docs/openapi.json'))"
     backend_options:
