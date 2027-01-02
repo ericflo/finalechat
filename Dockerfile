@@ -1,7 +1,15 @@
 # syntax=docker/dockerfile:1@sha256:87999aa3d42bdc6bea60565083ee17e86d1f3339802f543c0d03998580f9cb89
 
 # ---- Web app ---------------------------------------------------------------
-FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
+# An ordinary Docker build uses the Node image's npm. Woodpecker supplies
+# its patched copy as a named context before any project packages are read.
+ARG NPM_SOURCE=node-base
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node-base
+FROM ${NPM_SOURCE} AS npm-source
+FROM node-base AS web
+RUN rm -rf /usr/local/lib/node_modules/npm
+COPY --from=npm-source /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/
+RUN npm --version
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -18,6 +26,7 @@ RUN npm run build
 # runs against the same PostgreSQL major as production. The Go toolchain is
 # copied from the official image into the postgres image; both are Alpine.
 FROM golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674 AS toolchain
+RUN apk upgrade --no-cache
 # Build PostgreSQL's exact gosu release against the patched Go runtime.
 ADD --checksum=sha256:2b70da8a5480fafedc16bb1fc91b572f064d03df736cbd91a616af2f1b66ab51 \
     https://codeload.github.com/tianon/gosu/tar.gz/29b939aa5bd4dc588af765b8248f6e39150d2565 /tmp/gosu.tar.gz
@@ -52,6 +61,7 @@ RUN --mount=type=cache,id=finalechat-go-mod,target=/go/pkg/mod,sharing=locked \
 
 # ---- Server ----------------------------------------------------------------
 FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
+RUN apt-get -o APT::Update::Error-Mode=any update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS=-mod=readonly
 COPY go.mod go.sum ./

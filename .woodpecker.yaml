@@ -39,6 +39,7 @@ steps:
     commands:
       - export HOME=/tmp/finalechat-home npm_config_cache=/tmp/finalechat-npm
       - mkdir -p "$HOME"
+      - tar -cf .ci-npm.tar -C / usr/local/lib/node_modules/npm
       - cd web
       - npm ci --no-audit --no-fund
       - npm run typecheck
@@ -91,6 +92,11 @@ steps:
     commands:
       - |-
         set -eu
+        npm_dir="$$(mktemp -d)"
+        trap 'rm -rf "$$npm_dir"' EXIT
+        tar -xf .ci-npm.tar -C "$$npm_dir"
+        rm .ci-npm.tar
+        test -f "$$npm_dir/usr/local/lib/node_modules/npm/bin/npm-cli.js"
         buildkit_addr=tcp://buildkit.ci-build.svc.cluster.local:1234
         attempt=0
         until buildctl --addr "$${buildkit_addr}" debug workers >/dev/null 2>&1; do
@@ -104,6 +110,9 @@ steps:
         registry=registry.clouderic.svc.cluster.local:5000
         cache_ref="$${registry}/finalechat-build-cache:main"
         buildctl --addr "$${buildkit_addr}" build \
+          --local "npm-source-files=$$npm_dir" \
+          --opt context:ci-npm=local:npm-source-files \
+          --opt build-arg:NPM_SOURCE=ci-npm \
           --frontend dockerfile.v0 --local context=. --local dockerfile=. \
           --opt filename=Dockerfile --opt platform=linux/amd64 \
           --opt "build-arg:VERSION=$${image_tag}" \
